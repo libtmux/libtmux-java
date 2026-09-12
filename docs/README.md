@@ -117,10 +117,21 @@ guide and README, and checks the claims around it.
 $ ./gradlew :docs:test
 ```
 
-One case per snippet, named for the file and line it came from, so a failure says
-where to look. One tmux server per case, from
-[`libtmux-junit5`](../libtmux-junit5/), so a snippet that makes a session gets a
-server nobody else is using.
+Each Java case names its source file and line. By default,
+[`libtmux-junit5`](../libtmux-junit5/) gives it a private tmux server.
+
+### Lend a server to the Java snippets
+
+Run `./gradlew :docs:test` with a nonempty `LIBTMUX_ARENA_DESCRIPTOR`,
+`LIBTMUX_ARENA_ARTIFACT=java-docs-tests`, the executable in `LIBTMUX_TMUX_BIN`,
+and the socket path in `LIBTMUX_SOCKET_PATH`. Set the global tmux option
+`@libtmux_arena_challenge` on the lent server before starting the run.
+
+The suite checks the live PID, socket and challenge before and after the run.
+Each `LIBTMUX_ARENA_EVIDENCE=` record names a document the suite processed.
+Cases requiring an untouched server run on a private fixture and print
+`NEEDS_A_FRESH_SERVER=` with the reason. The suite skips a snippet that would
+stop the lent server.
 
 ### What a snippet is checked for
 

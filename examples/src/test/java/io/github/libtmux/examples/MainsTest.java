@@ -112,7 +112,7 @@ final class MainsTest {
         try (Stream<Path> files = Files.list(sources)) {
             return files.filter(Files::isRegularFile)
                     .map(file -> file.getFileName().toString().replaceFirst("\\.(java|kt)$", ""))
-                    .filter(name -> !name.equals("package-info"))
+                    .filter(name -> !name.equals("package-info") && !name.equals("ArenaSupport"))
                     .toList();
         }
     }

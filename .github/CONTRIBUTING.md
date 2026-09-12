@@ -69,6 +69,11 @@ starts its children from a task action, with the same scrub and a
 start tmux only inside probe builds that apply the plugin, or on a socket they
 name.
 
+The documentation arena can explicitly lend a server to the Java snippets in
+`:docs:test`. The task passes the requested socket through a property read by
+the snippet fixture. The worker still clears its ambient socket selectors.
+See [Lend a server to the Java snippets](../docs/README.md#lend-a-server-to-the-java-snippets).
+
 Development runs are not quarantined. `runDevelopment`, the `run` tasks of
 `libtmux-mcp` and `mcp-swap`, `scalaModeBenchmark` and every other `JavaExec`
 task keep the environment Gradle was started in, so they follow your `TMUX`.

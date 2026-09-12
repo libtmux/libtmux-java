@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.fail;
 import io.github.libtmux.Options;
 import io.github.libtmux.Pane;
 import io.github.libtmux.Server;
+import io.github.libtmux.ServerConfig;
+import io.github.libtmux.ServerEndpoint;
+import io.github.libtmux.ServerLaunch;
 import io.github.libtmux.Session;
 import io.github.libtmux.TmuxVersion;
 import io.github.libtmux.Window;
 import io.github.libtmux.exception.UnsupportedFeatureException;
-import io.github.libtmux.junit5.TmuxExtension;
 import io.github.libtmux.junit5.TmuxSocketPath;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -39,11 +42,13 @@ import org.junit.jupiter.params.provider.MethodSource;
  * silently, and a stale snippet is worse than no snippet: it reads exactly as well as a working one.
  *
  * <p>One case per snippet, named for the file and line it came from, so a failure says where to look
- * rather than that "the docs" are broken. One tmux server per case, from {@link TmuxExtension},
+ * rather than that "the docs" are broken. One tmux server per case, from {@link DocumentationArena},
  * which puts every socket under this port's own root and removes it afterwards — a snippet that
- * makes a session gets a server nobody else is using, and cannot disturb the next one.
+ * makes a session gets a server nobody else is using, and cannot disturb the next one. When an
+ * outside arena lends a server instead, {@link DocumentationArena} gives each case a session of its
+ * own on that server rather than a server of its own.
  */
-@ExtendWith(TmuxExtension.class)
+@ExtendWith(DocumentationArena.class)
 final class DocumentationSnippetsTest {
 
     private static final Path ROOT = Path.of(System.getProperty("libtmux.docs.root", "."));
@@ -105,6 +110,17 @@ final class DocumentationSnippetsTest {
     @MethodSource("snippets")
     @Timeout(value = 15, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void theSnippetIsWhatItClaimsToBe(Snippet snippet, Server server, TmuxSocketPath socket) throws Throwable {
+        Optional<ServerConfig> arena = DocumentationArena.config();
+        DocumentationArena.audited(snippet.file(), arena);
+        runCase(snippet, server, socket, arena);
+    }
+
+    /**
+     * The per-snippet check, taking the arena state as a parameter rather than reading it from this
+     * process's environment, so a test can supply one without touching that environment.
+     */
+    static void runCase(Snippet snippet, Server server, TmuxSocketPath socket, Optional<ServerConfig> arena)
+            throws Throwable {
         if (snippet.expectation() == Snippet.Expectation.SKIPPED) {
             return;
         }
@@ -126,45 +142,75 @@ final class DocumentationSnippetsTest {
                 fail(snippet.where() + " does not compile:\n  " + String.join("\n  ", compiled.errors()) + "\n"
                         + indented(snippet.code()));
             }
-            if (snippet.shape() != Snippet.Shape.STATEMENTS) {
-                return; // A type declaration has nothing to run; compiling it is the whole check.
-            }
-            if (snippet.expectation() == Snippet.Expectation.THROWS) {
-                Throwable thrown = null;
-                try {
-                    compiler.run(compiled, bindings(server, socket));
-                } catch (Throwable e) {
-                    thrown = e;
-                }
-                assertNotNull(
-                        thrown, snippet.where() + " ran without failing, but the documentation says it is refused");
-                assertEquals(
-                        snippet.detail(),
-                        thrown.getClass().getSimpleName(),
-                        snippet.where() + " failed with the wrong thing: " + thrown);
+            if (snippet.shape() != Snippet.Shape.STATEMENTS || snippet.expectation() == Snippet.Expectation.COMPILES) {
                 return;
             }
-            if (snippet.expectation() == Snippet.Expectation.CONTROL) {
-                TmuxVersion version = server.version();
-                if (!io.github.libtmux.internal.ControlAcquisition.supports(version)) {
-                    assertThrows(
-                            UnsupportedFeatureException.class, () -> compiler.run(compiled, bindings(server, socket)));
-                    assertTrue(server.clients().isEmpty(), "a refused snippet attached a client");
-                    return;
+            Optional<DocumentationArena.Exemption> exemption =
+                    arena.isPresent() ? DocumentationArena.exemptionFor(snippet) : Optional.empty();
+            if (exemption.isPresent()) {
+                System.out.println("NEEDS_A_FRESH_SERVER=" + snippet.where() + ": "
+                        + exemption.orElseThrow().reason());
+                try (Server fresh = Server.start(ServerLaunch.builder()
+                        .binary(server.config().binary())
+                        .root(Path.of("/tmp/libtmux-java-test"))
+                        .build())) {
+                    fresh.newSession("libtmux");
+                    ServerEndpoint.SocketPath endpoint =
+                            (ServerEndpoint.SocketPath) fresh.config().endpoint();
+                    runCompiled(
+                            snippet, compiler, compiled, fresh, new TmuxSocketPath(endpoint.path()), Optional.empty());
                 }
-            }
-            if (snippet.expectation() == Snippet.Expectation.RUNS
-                    || snippet.expectation() == Snippet.Expectation.CONTROL) {
-                compiler.run(compiled, bindings(server, socket));
+            } else {
+                DocumentationArena.refuseIfStopsTheServer(snippet, arena);
+                runCompiled(snippet, compiler, compiled, server, socket, arena);
             }
         } finally {
             SnippetCompiler.discard(compiled.classes());
         }
     }
 
+    private static void runCompiled(
+            Snippet snippet,
+            SnippetCompiler compiler,
+            SnippetCompiler.Compiled compiled,
+            Server server,
+            TmuxSocketPath socket,
+            Optional<ServerConfig> arena)
+            throws Throwable {
+        if (snippet.expectation() == Snippet.Expectation.THROWS) {
+            Throwable thrown = null;
+            try {
+                compiler.run(compiled, bindings(server, socket, arena));
+            } catch (Throwable e) {
+                thrown = e;
+            }
+            assertNotNull(thrown, snippet.where() + " ran without failing, but the documentation says it is refused");
+            assertEquals(
+                    snippet.detail(),
+                    thrown.getClass().getSimpleName(),
+                    snippet.where() + " failed with the wrong thing: " + thrown);
+            return;
+        }
+        if (snippet.expectation() == Snippet.Expectation.CONTROL) {
+            TmuxVersion version = server.version();
+            if (!io.github.libtmux.internal.ControlAcquisition.supports(version)) {
+                assertThrows(
+                        UnsupportedFeatureException.class,
+                        () -> compiler.run(compiled, bindings(server, socket, arena)));
+                assertTrue(server.clients().isEmpty(), "a refused snippet attached a client");
+                return;
+            }
+        }
+        if (snippet.expectation() == Snippet.Expectation.RUNS || snippet.expectation() == Snippet.Expectation.CONTROL) {
+            compiler.run(compiled, bindings(server, socket, arena));
+        }
+    }
+
     /** What the harness's fields hold: a running server and the things a reader would already have. */
-    private static Map<String, Object> bindings(Server server, TmuxSocketPath socket) {
-        Session session = server.sessions().get(0);
+    private static Map<String, Object> bindings(Server server, TmuxSocketPath socket, Optional<ServerConfig> arena) {
+        Session session = arena.isPresent()
+                ? server.newSession(spec -> {})
+                : server.sessions().get(0);
         Window window = session.windows().get(0);
         Pane pane = window.panes().get(0);
         Options options = session.options();
