@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <pre>{@code
  * // Given: Session session
- * Window logs = session.newWindow(w -> w.named("logs").running("journalctl", "-f"));
+ * Window logs = session.newWindow(w -> w.named("logs").running("top"));
  * }</pre>
  */
 public final class WindowSpec {
