@@ -250,7 +250,11 @@ One call sends the command, waits, and returns the output and the exit status:
 ```
 
 ```json
-{"outcome": "SIGNALLED", "exit_status": 1, "output": ["...", "1 failed, 84 passed"]}
+{
+  "outcome": "SIGNALLED",
+  "exit_status": 1,
+  "output": ["...", "1 failed, 84 passed"]
+}
 ```
 
 `outcome` says how the wait ended:
