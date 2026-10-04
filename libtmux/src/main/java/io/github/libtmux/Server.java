@@ -926,7 +926,8 @@ public final class Server implements AutoCloseable {
      *
      * <pre>{@code
      * // Given: Server server
-     * List<String> screen = server.within(Duration.ofMillis(500)).panes().get(0).capture();
+     * Server quick = server.within(Duration.ofMillis(500));
+     * List<String> screen = quick.panes().get(0).capture();
      * }</pre>
      *
      * <p>Shares this server's transport, so it has the same identity and its handles compare equal
