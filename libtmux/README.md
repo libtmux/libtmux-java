@@ -184,8 +184,9 @@ can go wrong:
 // Given: Server server
 server.newSession("build");
 
+var sessions = server.sessions().stream();
 Session build = Selections.exactlyOne(
-        server.sessions().stream().filter(Session_.name().is("build")).toList());
+        sessions.filter(Session_.name().is("build")).toList());
 
 build.name();                        // → build
 ```
