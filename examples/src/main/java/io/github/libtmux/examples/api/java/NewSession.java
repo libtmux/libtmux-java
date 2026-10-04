@@ -9,17 +9,23 @@ public final class NewSession {
 
     public static void main(String[] args) {
         try {
-            try (Server server = Server.start()) {
-                var session = server.newSession(SessionSpec.builder()
-                        .named("api-session")
-                        .running("/bin/cat")
-                        .build());
-                System.out.println("created=" + session.name());
-            }
+            run();
         } catch (Exception error) {
-            if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             System.err.println("Example failed: " + error.getMessage());
             System.exit(1);
+        }
+    }
+
+    private static void run() throws Exception {
+        try (Server server = Server.start()) {
+            var session = server.newSession(SessionSpec.builder()
+                    .named("api-session")
+                    .running("/bin/cat")
+                    .build());
+            System.out.println("created=" + session.name());
         }
     }
 }
