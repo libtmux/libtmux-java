@@ -238,7 +238,7 @@ public final class Session {
      *
      * <pre>{@code
      * // Given: Session session
-     * Window logs = session.newWindow(w -> w.named("logs").running("journalctl", "-f"));
+     * Window top = session.newWindow(w -> w.named("top").running("top"));
      * }</pre>
      *
      * @param configure receives a builder holding tmux's defaults
