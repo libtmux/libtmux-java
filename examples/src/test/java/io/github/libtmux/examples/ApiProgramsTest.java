@@ -95,8 +95,8 @@ final class ApiProgramsTest {
     }
 
     private static Set<String> setupFiles() {
-        return Set.of("settings.gradle.kts", "build.gradle.kts",
-                "gradle.properties");
+        String properties = "gradle.properties";
+        return Set.of("settings.gradle.kts", "build.gradle.kts", properties);
     }
 
     private static Set<String> sourceFiles() throws IOException {

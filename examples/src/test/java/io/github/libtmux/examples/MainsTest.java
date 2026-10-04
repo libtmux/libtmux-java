@@ -94,24 +94,27 @@ final class MainsTest {
     }
 
     @Test
-    void watchPaneOutput(Server server, TmuxSocketPath socket) throws Exception {
-        assumeTrue(ControlAcquisition.supports(server.version()), "managed control needs tmux 3.7 or newer");
+    void watchPaneOutput(Server tmux, TmuxSocketPath socket) throws Exception {
+        boolean supported = ControlAcquisition.supports(tmux.version());
+        assumeTrue(supported, "managed control needs tmux 3.7 or newer");
         String out = launch("WatchPaneOutput", socket.path().toString());
 
         assertTrue(WatchPaneOutput.printedLine(out, "watched"), out);
     }
 
     @Test
-    void watchWhatChanges(Server server, TmuxSocketPath socket) throws Exception {
-        assumeTrue(ControlAcquisition.supports(server.version()), "managed control needs tmux 3.7 or newer");
+    void watchWhatChanges(Server tmux, TmuxSocketPath socket) throws Exception {
+        boolean supported = ControlAcquisition.supports(tmux.version());
+        assumeTrue(supported, "managed control needs tmux 3.7 or newer");
         String out = launch("WatchWhatChanges", socket.path().toString());
 
         assertTrue(out.contains("watched-into-existence"), out);
     }
 
     @Test
-    void watchWithFlow(Server server, TmuxSocketPath socket) throws Exception {
-        assumeTrue(ControlAcquisition.supports(server.version()), "managed control needs tmux 3.7 or newer");
+    void watchWithFlow(Server tmux, TmuxSocketPath socket) throws Exception {
+        boolean supported = ControlAcquisition.supports(tmux.version());
+        assumeTrue(supported, "managed control needs tmux 3.7 or newer");
         String out = launch("WatchWithFlowKt", socket.path().toString());
 
         assertEquals("echoed=true\ncancelled=true\n", out);
@@ -142,7 +145,8 @@ final class MainsTest {
 
     private static void hangsWithin(Duration deadline) {
         Duration limit = Duration.ofSeconds(5);
-        assertTimeoutPreemptively(limit, () -> run(deadline, true, HANGS));
+        var hangs = new Launch(HANGS, List.of(), true);
+        assertTimeoutPreemptively(limit, () -> run(deadline, hangs));
     }
 
     /** Never exits, and never closes its output. */
@@ -153,32 +157,47 @@ final class MainsTest {
         }
     }
 
+    private record Launch(String name, List<String> args, boolean mergeError) {
+        List<String> command() {
+            Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+            String classpath = System.getProperty("java.class.path");
+            var command = new ArrayList<String>();
+            command.addAll(List.of(java.toString(), "-cp", classpath));
+            command.add(mainClass());
+            command.addAll(args);
+            return command;
+        }
+
+        String mainClass() {
+            if (name.startsWith("io.github.")) return name;
+            return PACKAGE + "." + name;
+        }
+    }
+
     private static String launch(String name, String... args) throws Exception {
-        return run(Duration.ofSeconds(60), true, name, args);
+        var example = new Launch(name, List.of(args), true);
+        return run(Duration.ofSeconds(60), example);
     }
 
     static String launchApiProgram(String name) throws Exception {
-        return run(Duration.ofSeconds(60), false, name);
+        var example = new Launch(name, List.of(), false);
+        return run(Duration.ofSeconds(60), example);
     }
 
-    private static String run(
-            Duration limit, boolean combineError, String program, String... args)
-            throws Exception {
-        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        String classpath = System.getProperty("java.class.path");
-        String name = program.contains(".") ? program : PACKAGE + "." + program;
-        List<String> command = new ArrayList<>(List.of(
-                java.toString(), "-cp", classpath, name));
-        command.addAll(List.of(args));
-        var builder = new ProcessBuilder(command);
-        builder.redirectErrorStream(combineError);
-        if (!combineError) builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+    private static String run(Duration limit, Launch launch) throws Exception {
+        var builder = new ProcessBuilder(launch.command());
+        builder.redirectErrorStream(launch.mergeError());
+        if (!launch.mergeError()) {
+            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
         // Self-starting examples use the tmux binary from the matrix lane.
         Path tmux = Path.of(System.getProperty("libtmux.tmux", "tmux"));
         if (tmux.isAbsolute()) {
-            String path = builder.environment().get("PATH");
-            builder.environment().put("PATH", tmux.getParent() + ":" + path);
+            Path bin = tmux.getParent();
+            var environment = builder.environment();
+            environment.merge("PATH", "", (path, none) -> bin + ":" + path);
         }
+        String program = launch.name();
         Process process = builder.start();
         process.getOutputStream().close();
         // Drained apart from the wait: a program that never exits never

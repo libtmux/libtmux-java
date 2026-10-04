@@ -26,7 +26,8 @@ private fun execute() {
                 window { name = "editor"; running("/bin/cat") }
                 window { name = "logs"; running("/bin/cat") }
             }
-            val split = SplitSpec.builder().toRight().running("/bin/cat").build()
+            val split = SplitSpec.builder().toRight()
+                .running("/bin/cat").build()
             workOne.windows.first().split(split)
             server.newSession {
                 name = "work-two"

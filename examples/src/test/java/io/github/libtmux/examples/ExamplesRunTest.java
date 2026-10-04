@@ -88,10 +88,9 @@ final class ExamplesRunTest {
     }
 
     @Test
-    void watchingAPaneSeesWhatItPrints(
-            Server server, TmuxSocketPath socket) {
-        assumeTrue(ControlAcquisition.supports(server.version()),
-                "managed control needs tmux 3.7 or newer");
+    void watchingAPaneSeesWhatItPrints(Server server, TmuxSocketPath socket) {
+        boolean supported = ControlAcquisition.supports(server.version());
+        assumeTrue(supported, "managed control needs tmux 3.7 or newer");
         Duration deadline = Duration.ofSeconds(30);
         Path path = socket.path();
         var seen = WatchPaneOutput.run(path, deadline, output -> {});
@@ -152,10 +151,9 @@ final class ExamplesRunTest {
     }
 
     @Test
-    void watchingAServerIsToldWhenAWindowAppears(
-            Server server, TmuxSocketPath socket) {
-        assumeTrue(ControlAcquisition.supports(server.version()),
-                "managed control needs tmux 3.7 or newer");
+    void watchingAServerReportsNewWindow(Server server, TmuxSocketPath socket) {
+        boolean supported = ControlAcquisition.supports(server.version());
+        assumeTrue(supported, "managed control needs tmux 3.7 or newer");
         Duration deadline = Duration.ofSeconds(30);
         Path path = socket.path();
         var seen = WatchWhatChanges.run(path, deadline, event -> {});

@@ -187,6 +187,12 @@ How a fence says what it is — the directives, the `// →` assertions, the
 fixtures a snippet may assume — is in [`docs/README.md`](../docs/README.md#how-these-pages-are-tested), beside
 the code that reads them.
 
+The [shared width checker][example-width] checks the rendered code in
+examples against the 80-column limit. Its README gives the local command.
+The file selection is in [`.github/example-width.toml`](example-width.toml).
+
+[example-width]: https://github.com/libtmux/.github/tree/f6d377157793398319778a7de925226dab165f2f/actions/check-example-width
+
 ### Checking the scripts
 
 The support scripts under [`scripts/`](../scripts/README.md), and the Python

@@ -303,18 +303,19 @@ Change it in all of them together.
   `build-logic/conventions/src/main/kotlin/libtmux.java-library.gradle.kts`,
   which takes no width key, so Java keeps palantir's fixed 120 columns; scalafmt
   reads `maxColumn` in `.scalafmt.conf`, set to the example width. Kotlin has
-  no formatter. The width check is `python3 tools/check_example_width.py`.
+  no formatter. CI uses the [shared width checker][example-width].
 - **Not formatted:** Javadoc `<pre>{@code}` blocks, Kotlin sources, every
-  Markdown fence, the Gradle scripts under `examples/`, and `gradle.properties`
-  and `run.sh` under `examples/api/`; held to the example width by hand. Java
+  Markdown fence, Gradle scripts, Clojure programs and their EDN setup
+  under `examples/`. Java
   examples reach it through named variables and extracted helpers, because
   palantir rejoins any line that fits its own width.
 - **Runs, compiles, exempt:** a fence in `docs/` or a README compiles and
   runs against live tmux unless a `<!-- snippet: ... -->` directive on the
   line above it says otherwise: `throws` (must fail with that exception),
-  `does-not-compile` (the compiler must reject it), `compile-only` or
-  `skip`, each with its reason, as [docs/README.md](../docs/README.md)
-  lists. `// →` states a value, and `// Given:` binds a fixture.
+  `does-not-compile` (the compiler must reject it), `compile-only`,
+  `skip`, or `control` for version-dependent control-mode behavior.
+  [docs/README.md](../docs/README.md) gives each directive’s rules.
+  `// →` states a value, and `// Given:` binds a fixture.
 - **Compared output and copied blocks:** `// →` lines and the text they
   compare stay on one line. No block is copied from a source file, so there
   is no sync command; `./gradlew :docs:test` runs the fences and
@@ -331,3 +332,5 @@ Good, hold the default in a constant:
 ```java
         Path socket = Path.of(args.length > 0 ? args[0] : DEMO);
 ```
+
+[example-width]: https://github.com/libtmux/.github/tree/f6d377157793398319778a7de925226dab165f2f/actions/check-example-width
