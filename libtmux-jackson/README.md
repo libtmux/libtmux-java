@@ -82,7 +82,7 @@ String json = FilterJson.writeString(
 
 FilterExpr<Pane> restored = FilterJson.readString(json, LibTmuxModels.pane());
 
-restored.describe();                      // → pane_current_command starts-with nvim
+restored.describe(); // → pane_current_command starts-with nvim
 ```
 
 ### [`FilterExpr`][filterexpr]: use it like any other filter
@@ -98,8 +98,9 @@ import io.github.libtmux.jackson.LibTmuxModels;
 import io.github.libtmux.query.FilterExpr;
 
 // Given: Server server
-String json = FilterJson.writeString(Pane_.active().isTrue(), LibTmuxModels.pane());
-FilterExpr<Pane> active = FilterJson.readString(json, LibTmuxModels.pane());
+var model = LibTmuxModels.pane();
+String json = FilterJson.writeString(Pane_.active().isTrue(), model);
+FilterExpr<Pane> active = FilterJson.readString(json, model);
 
 server.panes().stream().filter(active).toList().size();   // → 1
 ```
@@ -161,7 +162,8 @@ import io.github.libtmux.jackson.LibTmuxModels;
 import io.github.libtmux.query.Fields;
 import io.github.libtmux.query.FilterExpr;
 
-FilterExpr<Session> mine = Fields.text("session_name", (Session s) -> s.name().toLowerCase())
+FilterExpr<Session> mine = Fields
+        .text("session_name", (Session s) -> s.name().toLowerCase())
         .is("demo");
 
 FilterJson.writeString(mine, LibTmuxModels.session());
