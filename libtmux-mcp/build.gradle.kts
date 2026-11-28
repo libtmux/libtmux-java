@@ -28,6 +28,8 @@ dependencies {
     // On this module's own signature: serving() takes a transport provider and every entry point
     // returns the SDK's server, so compiling against this module means compiling against the SDK.
     api(libs.mcp.core)
+    // Callers implement the SDK transport with Reactor's Mono, which the server wrappers also use.
+    api(libs.reactor.core)
 
     implementation(libs.mcp.json.jackson2)
     implementation(libs.jackson.databind)
@@ -35,8 +37,7 @@ dependencies {
 
     add(launcherRuntime.name, libs.slf4j.nop)
 
-    // Only to let javac fully resolve the JSR-305 annotations reactor-core's own Nullable class
-    // carries; io.projectreactor:reactor-core is a transitive runtime dependency of libs.mcp.core.
+    // Let javac resolve the JSR-305 annotations on Reactor's Nullable class.
     compileOnly(libs.jsr305)
     testCompileOnly(libs.jsr305)
 
