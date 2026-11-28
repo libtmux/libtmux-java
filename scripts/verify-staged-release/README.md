@@ -20,6 +20,7 @@ for each of these:
   in the keyring;
 - a POM without `name`, `description`, `url`, `license`, `developer`, `scm` or
   `connection`, or one that names a snapshot;
+- a launcher jar whose manifest does not name its entry point in `Main-Class`;
 - a javadoc jar without `index.html`;
 - a jar without `META-INF/libtmux/<module>/CHANGELOG.md`, or whose changelog
   does not open with ``Notable changes to `<module>`.``;

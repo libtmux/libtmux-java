@@ -41,6 +41,10 @@ release that first shipped the module.
 
 ### Fixed
 
+- **`libtmux-mcp` and `libtmux-workspace-cli` declare their `Main-Class`.**
+  Launchers that resolve the Maven dependencies can read each entry point
+  from the published jar manifest.
+
 - **`tools/mcp-swap` adds a server inside an inline `mcp_servers` table.** A
   config that held `mcp_servers = { ... }` on one line got a
   `[mcp_servers.tmux]` section after it, which TOML does not allow. The entry

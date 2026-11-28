@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from email.parser import BytesHeaderParser
 from pathlib import Path
 from typing import NamedTuple
 
@@ -29,6 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import bounded
 
 DEFAULT_REPOSITORY = Path("build/staging-repository")
+LAUNCHER_MAIN_CLASSES = {
+    "libtmux-mcp": "io.github.libtmux.mcp.Main",
+    "libtmux-workspace-cli": "io.github.libtmux.workspace.cli.Main",
+}
 POM_ELEMENTS = (
     "<name>",
     "<description>",
@@ -143,13 +148,18 @@ def check_jars(artifact: str, directory: Path, version: str) -> list[str]:
         module = module_of(artifact)
         changelog = f"META-INF/libtmux/{module}/CHANGELOG.md"
         opening = f"Notable changes to `{module}`."
-        if changelog not in entries(jar):
-            problems.append(f"{artifact}: jar has no {changelog}")
-        else:
-            with zipfile.ZipFile(jar) as archive:
-                text = archive.read(changelog).decode()
-            if opening not in text.splitlines():
+        with zipfile.ZipFile(jar) as archive:
+            if changelog not in archive.namelist():
+                problems.append(f"{artifact}: jar has no {changelog}")
+            elif opening not in archive.read(changelog).decode().splitlines():
                 problems.append(f'{artifact}: {changelog} does not open with "{opening}"')
+            if expected := LAUNCHER_MAIN_CLASSES.get(artifact):
+                manifest = "META-INF/MANIFEST.MF"
+                data = archive.read(manifest) if manifest in archive.namelist() else b""
+                # JAR continuation lines append their bytes without the leading space.
+                headers = BytesHeaderParser().parsebytes(re.sub(rb"(?:\r\n?|\n) ", b"", data))
+                if headers.get("Main-Class") != expected:
+                    problems.append(f"{artifact}: jar manifest must declare Main-Class: {expected}")
     sources = Path(f"{stem}-sources.jar")
     if sources.is_file() and not any(SOURCE_FILE.search(name) for name in entries(sources)):
         problems.append(f"{artifact}: sources jar holds no source")
