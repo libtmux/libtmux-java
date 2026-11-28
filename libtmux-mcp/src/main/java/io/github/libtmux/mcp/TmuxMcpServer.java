@@ -132,7 +132,6 @@ public final class TmuxMcpServer {
                 .capabilities(McpSchema.ServerCapabilities.builder()
                         .tools(false)
                         .resources(false, false)
-                        .logging()
                         .build())
                 .resources(Resources.fixed(connection));
 
