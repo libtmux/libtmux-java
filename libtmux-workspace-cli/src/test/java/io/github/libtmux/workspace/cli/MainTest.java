@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -727,6 +728,40 @@ final class MainTest {
 
         assertEquals(written, Files.size(logFile));
         assertEquals(reported, err.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void anEventIsOneWriteSoACancelledWriteCannotLeaveItUnterminated() throws Exception {
+        var received = new ByteArrayOutputStream();
+        OutputStream cancelledAfterTheFirstWrite = new OutputStream() {
+            private boolean written;
+
+            @Override
+            public void write(int value) throws IOException {
+                write(new byte[] {(byte) value}, 0, 1);
+            }
+
+            @Override
+            public void write(byte[] bytes, int offset, int length) throws IOException {
+                if (written) throw new java.io.InterruptedIOException("output interrupted");
+                written = true;
+                received.write(bytes, offset, length);
+            }
+        };
+        var parsed = Arguments.create().parseArgs("load", "workspace.yaml", "-d", "--ndjson");
+        Main.Context context = new Main.Context(
+                Map.of("HOME", directory.toString()),
+                directory,
+                InputStream.nullInputStream(),
+                cancelledAfterTheFirstWrite,
+                OutputStream.nullOutputStream());
+
+        try (Reporter report = new Reporter(context, parsed)) {
+            report.event(Machine.Event.STARTED, Documents.JSON.createObjectNode());
+        }
+
+        String line = received.toString(StandardCharsets.UTF_8);
+        assertTrue(line.startsWith("{") && line.endsWith("}\n"), "an event is a whole line: " + line);
     }
 
     @Test
