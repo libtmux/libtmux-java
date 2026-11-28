@@ -9,6 +9,7 @@ import java.nio.file.{Files, Path}
 import java.time.Duration
 import munit.FunSuite
 import scala.concurrent.duration._
+import scala.util.control.NonFatal
 
 /** Attaching a Cats control client to a real daemon below the floor is refused
   * as unsupported, promptly and twice over: a 3.0 or 3.1 daemon keeps the
@@ -70,9 +71,11 @@ final class OldDaemonControlSuite extends FunSuite {
       }
     } finally {
       try raw(daemon, socket, "kill-server")
-      catch { case _: Throwable => () }
-      Files.deleteIfExists(socket)
-      Files.deleteIfExists(root)
+      catch { case NonFatal(_) => () }
+      finally {
+        Files.deleteIfExists(socket)
+        Files.deleteIfExists(root)
+      }
     }
   }
 }

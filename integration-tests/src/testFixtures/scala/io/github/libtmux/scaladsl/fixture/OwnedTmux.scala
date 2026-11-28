@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters._
 import scala.util.Using
+import scala.util.control.Exception.catchingPromiscuously
 
 /** Owns one isolated daemon and every client explicitly registered with it. */
 private[scaladsl] final class OwnedTmux private (
@@ -61,11 +62,9 @@ private[scaladsl] final class OwnedTmux private (
     var endpointReleased = false
     var failure: Throwable = null
     def attempt(body: => Unit): Unit =
-      try body
-      catch {
-        case problem: Throwable =>
-          if (failure == null) failure = problem
-          else failure.addSuppressed(problem)
+      OwnedTmux.allFailures.either(body).left.foreach { problem =>
+        if (failure == null) failure = problem
+        else failure.addSuppressed(problem)
       }
 
     val interrupted = Thread.interrupted()
@@ -109,6 +108,8 @@ private[scaladsl] final class OwnedTmux private (
 
 private[scaladsl] object OwnedTmux {
   private val Root = Path.of("/tmp/libtmux-java-test")
+  // Cleanup must also run after an interrupted acquisition or a failing assertion.
+  private val allFailures = catchingPromiscuously[Nothing](classOf[Throwable])
 
   /** The tmux the Java fixture would use: `libtmux.tmux`, which each matrix
     * lane sets, or `tmux` from `PATH`, resolved to the executable it names.
@@ -152,7 +153,7 @@ private[scaladsl] object OwnedTmux {
       "scala-" + ProcessHandle.current().pid() + "-"
     )
     var allocated: Option[OwnedTmux] = None
-    try {
+    allFailures.either {
       val configFile = directory.resolve("tmux.conf")
       Files.writeString(configFile, "set -g default-shell /bin/sh\n")
       val config = ServerConfig
@@ -166,14 +167,18 @@ private[scaladsl] object OwnedTmux {
       fixture.start()
       afterAcquired(fixture)
       fixture
-    } catch {
-      case failure: Throwable =>
-        try
-          allocated match {
-            case Some(fixture) => fixture.close()
-            case None          => deleteDirectory(directory)
+    } match {
+      case Right(fixture) => fixture
+      case Left(failure)  =>
+        allFailures
+          .either {
+            allocated match {
+              case Some(fixture) => fixture.close()
+              case None          => deleteDirectory(directory)
+            }
           }
-        catch { case cleanup: Throwable => failure.addSuppressed(cleanup) }
+          .left
+          .foreach(failure.addSuppressed)
         throw failure
     }
   }

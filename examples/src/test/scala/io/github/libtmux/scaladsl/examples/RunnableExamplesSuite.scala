@@ -6,7 +6,7 @@ import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import java.lang.reflect.InvocationTargetException
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{CountDownLatch, TimeUnit}
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicReference
 import munit.FunSuite
 import scala.jdk.CollectionConverters._
@@ -141,17 +141,16 @@ object RunnableExamplesSuite {
     */
   def run(name: String, body: () => Unit, deadlineMillis: Long): Unit = {
     val failure = new AtomicReference[Throwable]()
-    val finished = new CountDownLatch(1)
-    val runner: Runnable = () =>
-      try body()
-      catch {
-        case thrown: InvocationTargetException => failure.set(thrown.getCause)
-        case thrown: Throwable                 => failure.set(thrown)
-      } finally finished.countDown()
-    val thread = new Thread(runner, "example-" + name)
+    val thread = new Thread(() => body(), "example-" + name)
+    thread.setUncaughtExceptionHandler { (_, thrown) =>
+      thrown match {
+        case wrapped: InvocationTargetException => failure.set(wrapped.getCause)
+        case other                              => failure.set(other)
+      }
+    }
     thread.setDaemon(true)
     thread.start()
-    if (!finished.await(deadlineMillis, TimeUnit.MILLISECONDS)) {
+    if (!thread.join(Duration.ofMillis(deadlineMillis))) {
       thread.interrupt()
       throw new AssertionError(
         s"$name did not return within $deadlineMillis ms"
