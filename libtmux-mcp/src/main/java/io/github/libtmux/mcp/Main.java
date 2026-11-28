@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
  * in for the flags when none is given, and with neither set tmux picks the server itself, which
  * is the one in {@code TMUX} when the launcher runs inside a pane.
  *
+ * <!-- snippet: skip: a shell command line, not Java -->
  * <pre>{@code
  * libtmux-mcp --socket /run/user/1000/tmux/default
  * libtmux-mcp --socket-name work --tmux /usr/local/bin/tmux

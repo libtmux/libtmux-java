@@ -237,6 +237,7 @@ public final class Session {
      * Creates a window in this session as described.
      *
      * <pre>{@code
+     * // Given: Session session
      * Window logs = session.newWindow(w -> w.named("logs").running("journalctl", "-f"));
      * }</pre>
      *

@@ -110,8 +110,9 @@ guide and README, and checks the claims around it.
 - A snippet is the part of a project people copy and the part nothing compiles,
   so it goes stale silently — and a stale snippet reads exactly as well as a
   working one.
-- This module puts every Java fence in the READMEs and guides through javac
-  against the real artifacts, and then runs it against a real tmux server.
+- This module compiles Java fences in the READMEs and guides and
+  `<pre>{@code ...}</pre>` examples in main Java sources against the real
+  artifacts. Runnable examples execute against a private tmux server.
 
 ```console
 $ ./gradlew :docs:test
@@ -128,7 +129,8 @@ By default: **it must compile and it must run.** Compiling proves the API has th
 shape the document describes; running proves the document is right about what
 happens, which is what a reader depends on and what a compiler cannot check.
 
-Say otherwise with an HTML comment directly above the fence:
+Place an HTML comment directly above a fence or Javadoc block to select a
+different check.
 
 | directive | means |
 | --- | --- |

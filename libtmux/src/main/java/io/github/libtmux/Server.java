@@ -243,6 +243,7 @@ public final class Server implements AutoCloseable {
      * Creates a session as described.
      *
      * <pre>{@code
+     * // Given: Server server
      * Session build = server.newSession(s -> s.named("build").sized(new Dimensions(120, 40)));
      * }</pre>
      *
@@ -659,6 +660,7 @@ public final class Server implements AutoCloseable {
      * same instant.
      *
      * <pre>{@code
+     * // Given: Server server
      * Map<PaneId, Map<String, String>> ttys = server.paneFields(List.of("pane_tty", "pane_dead"));
      * }</pre>
      *
@@ -921,6 +923,7 @@ public final class Server implements AutoCloseable {
      * handle taken from it, gives tmux this long rather than the server's default:
      *
      * <pre>{@code
+     * // Given: Server server
      * List<String> screen = server.within(Duration.ofMillis(500)).panes().get(0).capture();
      * }</pre>
      *

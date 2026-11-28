@@ -56,6 +56,27 @@ final class DocumentationSnippetsTest {
         return found;
     }
 
+    static List<Snippet> javadocSnippets() throws IOException {
+        return Documentation.javaSources(ROOT).stream()
+                .flatMap(source -> Documentation.snippetsIn(ROOT, source).stream())
+                .toList();
+    }
+
+    @Test
+    void everyJavadocCodeBlockIsChecked() throws IOException {
+        Pattern opening = Pattern.compile("<pre>\\s*\\{@code");
+        long total = 0;
+        for (Path source : Documentation.javaSources(ROOT)) {
+            long opened = opening.matcher(Files.readString(source)).results().count();
+            total += opened;
+            assertEquals(
+                    opened,
+                    Documentation.snippetsIn(ROOT, source).size(),
+                    ROOT.relativize(source).toString());
+        }
+        assertTrue(total > 0, "no Javadoc code blocks were found");
+    }
+
     /**
      * The suite is worthless if it discovers nothing, and a filter or a rename can reduce it to
      * nothing without failing. So the count is asserted before the cases are believed.
@@ -102,7 +123,7 @@ final class DocumentationSnippetsTest {
      * about 2 seconds, since a slow runner still has to pass.
      */
     @ParameterizedTest(name = "{0}")
-    @MethodSource("snippets")
+    @MethodSource({"snippets", "javadocSnippets"})
     @Timeout(value = 15, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void theSnippetIsWhatItClaimsToBe(Snippet snippet, Server server, TmuxSocketPath socket) throws Throwable {
         if (snippet.expectation() == Snippet.Expectation.SKIPPED) {
