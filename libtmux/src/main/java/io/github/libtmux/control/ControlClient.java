@@ -642,9 +642,14 @@ public final class ControlClient implements AutoCloseable {
         if (line.equals("%exit") || line.startsWith("%exit ")) {
             readerEnded = true;
             ControlEvent.parse(line).ifPresent(this::announce);
-            closeSubscriptions(
-                    new ControlEndedException(standardError(), stderrTruncated, new IOException(line)),
-                    EventSubscription.EndReason.CONTROL_EXIT);
+            // Closing our command pipe can elicit %exit before close() has ended the subscriptions.
+            if (closed.get()) {
+                closeSubscriptions(null);
+            } else {
+                closeSubscriptions(
+                        new ControlEndedException(standardError(), stderrTruncated, new IOException(line)),
+                        EventSubscription.EndReason.CONTROL_EXIT);
+            }
         } else if (line.startsWith("%output ")) {
             publish(bytes, "%output ".length());
         } else if (line.startsWith("%extended-output ")) {
