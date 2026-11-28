@@ -8,29 +8,37 @@
   (:import [java.lang AutoCloseable]
            [java.time Duration]))
 
+(defn- await-marker [stream pane marker]
+  (loop [suffix ""]
+    (let [step (control/next! stream)]
+      (when-not (= :event (:stream/status step))
+        (throw (ex-info "Observation lost output or ended" step)))
+      (if (= (:pane/id pane) (:pane/id step))
+        (let [text (str suffix (:output/text step))]
+          (if (str/includes? text marker)
+            marker
+            (let [start (max 0 (- (count text) (dec (count marker))))]
+              (recur (subs text start)))))
+        (recur suffix)))))
+
 (defn -main [& _]
   (with-open [server (tm/start!)]
-    (let [session (tm/new-session! server {:name "stream-example" :command ["/bin/sh"]})
+    (let [session (tm/new-session! server {:name "stream-example"
+                                           :command ["/bin/sh"]})
           pane (data/exactly-one (data/panes session))
           marker "stream-ready"]
       (try
-        (with-open [^AutoCloseable runtime (async/runtime! {:max-running 2 :queue-limit 2})
-                    ^AutoCloseable connection (control/attach! (:tmux/ref session) (Duration/ofMillis 900))
-                    ;; One terminal line can arrive as many separate output events.
-                    ^AutoCloseable stream (control/subscribe! connection
-                                                             {:encoding :utf-8 :max-bytes 8192})]
-          (let [observed
-                (async/submit! runtime {:kind :wait :timeout-ms 900}
-                               #(loop [suffix ""]
-                                  (let [step (control/next! stream)]
-                                    (when-not (= :event (:stream/status step))
-                                      (throw (ex-info "Observation lost output or ended" step)))
-                                    (if (= (:pane/id pane) (:pane/id step))
-                                      (let [text (str suffix (:output/text step))]
-                                        (if (str/includes? text marker)
-                                          marker
-                                          (recur (subs text (max 0 (- (count text) (dec (count marker))))))))
-                                      (recur suffix)))))]
+        (with-open [^AutoCloseable runtime
+                    (async/runtime! {:max-running 2 :queue-limit 2})
+                    ^AutoCloseable connection
+                    (control/attach! (:tmux/ref session)
+                                     (Duration/ofMillis 900))
+                    ;; One terminal line can span several output events.
+                    ^AutoCloseable stream
+                    (control/subscribe! connection {:encoding :utf-8
+                                                    :max-bytes 8192})]
+          (let [observed (async/submit! runtime {:kind :wait :timeout-ms 900}
+                                        #(await-marker stream pane marker))]
             (tm/send-literal! (:tmux/ref pane) "printf 'stream-%s\\n' ready")
             (tm/send-keys! (:tmux/ref pane) ["Enter"])
             (assert (= marker @observed))

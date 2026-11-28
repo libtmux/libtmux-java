@@ -8,9 +8,11 @@
 
 (defn -main [& _]
   (with-open [server (tm/start!)]
-    (let [session (tm/new-session! server {:name "command-example" :command ["/bin/sh"]})
+    (let [session (tm/new-session! server {:name "command-example"
+                                           :command ["/bin/sh"]})
           ^Pane pane (:tmux/ref (data/exactly-one (data/panes session)))
-          ^PaneRun result (.run pane "printf 'built\\n'; exit 3" (Duration/ofMillis 900))]
+          ^PaneRun result (.run pane "printf 'built\\n'; exit 3"
+                                (Duration/ofMillis 900))]
       (assert (= PaneRun$Outcome/FINISHED (.outcome result)))
       (assert (= 3 (.orElseThrow (.exitStatus result))))
       (assert (= ["built"] (vec (.output result))))

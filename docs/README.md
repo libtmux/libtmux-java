@@ -290,7 +290,8 @@ $ ./gradlew :libtmux-kotlin:test
 
 ```console
 $ ./gradlew :libtmux-mcp:test --tests '*DocumentedCommandsTest' \
-    :libtmux-workspace-cli:test --tests '*DocumentedCommandsTest' --tests '*ReadmeExamplesTest'
+    :libtmux-workspace-cli:test \
+    --tests '*DocumentedCommandsTest' --tests '*ReadmeExamplesTest'
 ```
 
 ### Claims that are not code

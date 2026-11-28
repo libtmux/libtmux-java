@@ -149,7 +149,7 @@ try {
     if (!refused.belowFloor()) {
         throw refused;
     }
-    // Upgrade tmux, or use an earlier libtmux release: nothing works below 3.3a.
+    // Below tmux 3.3a, upgrade tmux or use an earlier libtmux release.
 }
 ```
 

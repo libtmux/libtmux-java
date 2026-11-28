@@ -10,14 +10,14 @@
                                        :command ["/bin/cat"]})]
       (tm/split-pane! (:tmux/ref (data/exactly-one (data/panes one)))
                       {:direction :right :command ["/bin/cat"]})
-      (tm/new-window! (:tmux/ref one) {:name "logs" :detached? true :command ["/bin/cat"]})
+      (tm/new-window! (:tmux/ref one)
+                      {:name "logs" :detached? true :command ["/bin/cat"]})
       (tm/new-session! server {:name "work-two" :window-name "editor"
                                :command ["/bin/cat"]}))
     (let [snapshot (tm/snapshot! server)
           session (data/exactly-one
                    (filter #(= "work-one" (:session/name %))
-                           (:tmux/sessions snapshot)))]
-      (println (str "windows="
-                    (str/join "," (sort (map :window/name (data/windows snapshot))))))
-      (println (str "session-windows="
-                    (str/join "," (sort (map :window/name (data/windows session)))))))))
+                           (:tmux/sessions snapshot)))
+          names (fn [view] (sort (map :window/name (data/windows view))))]
+      (println (str "windows=" (str/join "," (names snapshot))))
+      (println (str "session-windows=" (str/join "," (names session)))))))

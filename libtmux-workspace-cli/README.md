@@ -48,7 +48,7 @@ $ ./gradlew :libtmux-workspace-cli:installDist
 ```
 
 ```console
-$ export PATH="$PWD/libtmux-workspace-cli/build/install/tmux-workspace/bin:$PATH"
+$ export PATH=$PWD/libtmux-workspace-cli/build/install/tmux-workspace/bin:$PATH
 ```
 
 Check that it runs:

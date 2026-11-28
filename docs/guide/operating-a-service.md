@@ -57,9 +57,9 @@ try (Server observed = Server.open(watched)) {
 }
 OperationReport last = reports.get(reports.size() - 1);
 
-last.verbs();                                     // → [if-shell, display-message]
-last.certainty();                                 // → COMPLETE
-last.exitCode();                                  // → OptionalInt[0]
+last.verbs();       // → [if-shell, display-message]
+last.certainty();   // → COMPLETE
+last.exitCode();    // → OptionalInt[0]
 ```
 
 A report carries the command verbs, not their arguments, since arguments hold
