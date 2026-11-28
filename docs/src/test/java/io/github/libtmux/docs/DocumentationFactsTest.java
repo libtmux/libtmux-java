@@ -194,21 +194,21 @@ final class DocumentationFactsTest {
      * Every sbt install line the documentation shows is one the sbt consumer build resolves.
      *
      * <p>That build fetches each artifact from the staged repository exactly as a reader's would, so a
-     * documented line it does not carry is a line nothing has shown to work. Versions are compared
-     * as a placeholder: the documents say {@code "<version>"} or the release, the build says
-     * {@code libtmuxVersion}.
+     * documented line it does not carry is a line nothing has shown to work. Documents name the
+     * release the consumer receives through {@code libtmuxVersion}.
      */
     @Test
     void everyDocumentedSbtLineIsOneTheSbtConsumerResolves() {
         Pattern fence = Pattern.compile(
                 "<!--\\s*snippet:\\s*scala-build:\\s*([a-z0-9-]+)\\s*-->\\s*\\n```sbt\\n(.*?)^```",
                 Pattern.MULTILINE | Pattern.DOTALL);
-        Set<String> consumer = sbtLines(read("module-tests/sbt/build.sbt"));
+        Set<String> consumer = sbtLines(read("module-tests/sbt/build.sbt"), "libtmuxVersion");
+        String documentedVersion = "\"" + releaseVersion() + "\"";
         List<String> unresolved = new ArrayList<>();
         for (String document : readerFacing()) {
             Matcher found = fence.matcher(read(document));
             while (found.find()) {
-                for (String line : sbtLines(found.group(2))) {
+                for (String line : sbtLines(found.group(2), documentedVersion)) {
                     if (!consumer.contains(line)) {
                         unresolved.add(document + " (" + found.group(1) + "): " + line);
                     }
@@ -219,12 +219,12 @@ final class DocumentationFactsTest {
     }
 
     /** The {@code libraryDependencies} lines of an sbt fragment, with the version normalized away. */
-    private static Set<String> sbtLines(String sbt) {
+    private static Set<String> sbtLines(String sbt, String version) {
         return Pattern.compile("libraryDependencies\\s*\\+=[^\\n]*")
                 .matcher(sbt)
                 .results()
                 .map(found -> found.group()
-                        .replaceAll("%\\s*(\"[^\"]*\"|libtmuxVersion)\\s*$", "% VERSION")
+                        .replaceAll("%\\s*" + Pattern.quote(version) + "\\s*$", "% VERSION")
                         .replaceAll("\\s+", " "))
                 .collect(Collectors.toCollection(TreeSet::new));
     }

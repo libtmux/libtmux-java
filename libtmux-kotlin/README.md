@@ -46,15 +46,83 @@ tmux](#watch-tmux-change) · [Leaves out](#what-it-leaves-out) ·
 
 ## Quick start
 
-Add it through the BOM, which names one version for every module:
+Use JDK 25, Gradle 9 and tmux 3.3a or newer. In an empty directory,
+save this as `settings.gradle.kts`:
 
-<!-- snippet: skip: build configuration, not library code -->
+<!-- snippet: skip: Gradle project settings -->
 ```kotlin
+rootProject.name = "tmux-demo"
+```
+
+Save this as `build.gradle.kts`:
+
+<!-- snippet: skip: Gradle build configuration -->
+```kotlin
+plugins {
+    kotlin("jvm") version "2.4.21"
+    application
+}
+
+repositories { mavenCentral() }
+
+kotlin { jvmToolchain(25) }
+
 dependencies {
     implementation(platform("io.github.libtmux:libtmux-bom:0.1.2"))
     implementation("io.github.libtmux:libtmux-kotlin")
 }
+
+application { mainClass.set("MainKt") }
 ```
+
+### Start a private session
+
+Save this complete program as `src/main/kotlin/Main.kt`. It creates a fresh
+socket directory under `/tmp/libtmux-java-dev/`, starts its own tmux server,
+prints the created session's name, and removes that server before closing the
+client. It reads tmux from `PATH`.
+
+<!-- snippet: main -->
+```kotlin
+import io.github.libtmux.ServerConfig
+import io.github.libtmux.ServerEndpoint
+import io.github.libtmux.kotlin.killServer
+import io.github.libtmux.kotlin.newSession
+import io.github.libtmux.kotlin.withServer
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlinx.coroutines.runBlocking
+
+fun main() = runBlocking {
+    val root = Files.createDirectories(Path.of("/tmp/libtmux-java-dev"))
+    val directory = Files.createTempDirectory(root, "kotlin-start-")
+    val socket = directory.resolve("s")
+    val config = ServerConfig.builder()
+        .endpoint(ServerEndpoint.socketPath(socket))
+        .configFile(Path.of("/dev/null"))
+        .build()
+    withServer(config) { server ->
+        try {
+            val session = server.newSession("kotlin-start")
+            check(session.name == "kotlin-start")
+            println(session.name)
+        } finally {
+            server.killServer()
+            Files.deleteIfExists(socket)
+            Files.deleteIfExists(directory)
+        }
+    }
+}
+```
+
+Run the application:
+
+```console
+$ gradle run
+```
+
+The program prints `kotlin-start`. It calls `killServer` to stop its private
+daemon before `withServer` closes the client.
 
 ### [`withServer`][with-server]: open a server, close it however the block ends
 
