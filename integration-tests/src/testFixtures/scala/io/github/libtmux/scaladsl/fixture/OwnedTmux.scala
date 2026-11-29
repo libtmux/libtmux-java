@@ -11,6 +11,7 @@ import io.github.libtmux.junit5.NamedServerFixture
 import java.nio.file.{Files, LinkOption, Path}
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import scala.annotation.nowarn
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters._
 import scala.util.Using
@@ -60,6 +61,8 @@ private[scaladsl] final class OwnedTmux private (
     val descendants = process.toVector.flatMap(OwnedTmux.descendants)
     var endpointReleased = false
     var failure: Throwable = null
+    // Release every owned handle before rethrowing the first failure.
+    @nowarn("id=E235")
     def attempt(body: => Unit): Unit =
       try body
       catch {
@@ -139,6 +142,8 @@ private[scaladsl] object OwnedTmux {
     acquire(binary)(_ => ())
   }
 
+  // Even a failed assertion can leave a daemon or a temporary directory.
+  @nowarn("id=E235")
   def acquire(binary: String)(afterAcquired: OwnedTmux => Unit): OwnedTmux = {
     require(
       !sys.env.contains("TMUX") && !sys.env.contains("TMUX_PANE"),

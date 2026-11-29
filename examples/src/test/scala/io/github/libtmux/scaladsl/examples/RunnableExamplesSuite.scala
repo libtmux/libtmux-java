@@ -6,8 +6,12 @@ import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import java.lang.reflect.InvocationTargetException
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{CountDownLatch, TimeUnit}
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.{
+  ExecutionException,
+  FutureTask,
+  TimeUnit,
+  TimeoutException
+}
 import munit.FunSuite
 import scala.jdk.CollectionConverters._
 import scala.jdk.OptionConverters._
@@ -140,24 +144,23 @@ object RunnableExamplesSuite {
     * A daemon, so a body that never returns cannot hold the JVM either.
     */
   def run(name: String, body: () => Unit, deadlineMillis: Long): Unit = {
-    val failure = new AtomicReference[Throwable]()
-    val finished = new CountDownLatch(1)
-    val runner: Runnable = () =>
-      try body()
-      catch {
-        case thrown: InvocationTargetException => failure.set(thrown.getCause)
-        case thrown: Throwable                 => failure.set(thrown)
-      } finally finished.countDown()
+    val runner = new FutureTask[Unit](() => body())
     val thread = new Thread(runner, "example-" + name)
     thread.setDaemon(true)
     thread.start()
-    if (!finished.await(deadlineMillis, TimeUnit.MILLISECONDS)) {
-      thread.interrupt()
-      throw new AssertionError(
-        s"$name did not return within $deadlineMillis ms"
-      )
+    try runner.get(deadlineMillis, TimeUnit.MILLISECONDS)
+    catch {
+      case _: TimeoutException =>
+        thread.interrupt()
+        throw new AssertionError(
+          s"$name did not return within $deadlineMillis ms"
+        )
+      case failure: ExecutionException =>
+        failure.getCause match {
+          case wrapped: InvocationTargetException => throw wrapped.getCause
+          case cause                              => throw cause
+        }
     }
-    Option(failure.get).foreach(thrown => throw thrown)
   }
 }
 
