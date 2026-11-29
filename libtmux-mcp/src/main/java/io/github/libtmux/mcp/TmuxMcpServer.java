@@ -126,14 +126,17 @@ public final class TmuxMcpServer {
     }
 
     private static McpSyncServer build(Connection connection, McpServerTransportProvider transport) {
+        // Session-based clients can still negotiate logging during initialization.
+        @SuppressWarnings("deprecation")
+        var capabilities = McpSchema.ServerCapabilities.builder()
+                .tools(false)
+                .resources(false, false)
+                .logging()
+                .build();
         var specification = McpServer.sync(new SerializedTransportProvider(transport))
                 .serverInfo("libtmux", version())
                 .instructions(Instructions.forServer(connection))
-                .capabilities(McpSchema.ServerCapabilities.builder()
-                        .tools(false)
-                        .resources(false, false)
-                        .logging()
-                        .build())
+                .capabilities(capabilities)
                 .resources(Resources.fixed(connection));
 
         for (ToolSpec tool : connection.surface().tools().values()) {
