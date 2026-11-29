@@ -41,6 +41,10 @@ release that first shipped the module.
 
 ### Fixed
 
+- **`mcp-swap` now waits for terminated preflight processes to exit.** When
+  the server exits first, its descendants have up to five seconds in total
+  to exit before preflight reports a cleanup failure. (#201)
+
 - **`libtmux-mcp` and `libtmux-workspace-cli` declare their `Main-Class`.**
   Launchers that resolve the Maven dependencies can read each entry point
   from the published jar manifest.
