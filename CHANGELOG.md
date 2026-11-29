@@ -26,6 +26,12 @@ release that first shipped the module.
 
 ## Unreleased
 
+### Added
+
+- **Java examples and `:docs:test` can use a supervisor's tmux server.**
+  Set `LIBTMUX_ARENA_DESCRIPTOR` to opt in. The examples verify the server's
+  identity and report which server they used. (#5)
+
 ### Changed
 
 - **The API examples start their own tmux server.** The Java, Kotlin, Scala
