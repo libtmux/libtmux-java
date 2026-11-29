@@ -293,8 +293,8 @@ Stopping the channel adapter preserves the owned subscription's final outcome
 under `:upstream/terminal`, including loss, cause, and trailing partial text.
 Its `:adapter/events` loss counter stays separate from upstream counters.
 
-An empty slow stream reports a timeout without becoming terminal. A later event
-remains readable from the same owned stream.
+A quiet pane runs `cat` so a shell prompt cannot wake the first read. After
+that read times out, the same stream reports output from a new window.
 
 <!-- clojure-snippet: control -->
 ```clojure
@@ -310,7 +310,8 @@ remains readable from the same owned stream.
                                 :binary (System/getProperty
                                          "libtmux.docs.binary")})
               connection (control/attach!
-                          (:tmux/ref (first (tm/sessions! server)))
+                          (:tmux/ref (tm/new-session! server
+                                      {:name "quiet" :command ["/bin/cat"]}))
                           (Duration/ofSeconds 2))
               stream (control/subscribe! connection {:capacity 64
                                                       :max-bytes 65536})]
