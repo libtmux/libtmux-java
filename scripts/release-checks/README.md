@@ -15,7 +15,8 @@ workflow calls one at a time:
   there is one, because the publisher does not treat a blank value as absent.
 
 ```console
-$ uv run scripts/release-checks/release_checks.py release-version --ref-name v0.1.2
+$ uv run scripts/release-checks/release_checks.py release-version \
+    --ref-name v0.1.2
 ```
 
 `gh run list` stops after 60 s, which is one API request, and a failure to list

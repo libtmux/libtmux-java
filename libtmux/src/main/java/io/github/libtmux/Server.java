@@ -244,7 +244,8 @@ public final class Server implements AutoCloseable {
      *
      * <pre>{@code
      * // Given: Server server
-     * Session build = server.newSession(s -> s.named("build").sized(new Dimensions(120, 40)));
+     * Dimensions size = new Dimensions(120, 40);
+     * Session build = server.newSession(s -> s.named("build").sized(size));
      * }</pre>
      *
      * @param configure receives a builder holding tmux's defaults
@@ -661,7 +662,8 @@ public final class Server implements AutoCloseable {
      *
      * <pre>{@code
      * // Given: Server server
-     * Map<PaneId, Map<String, String>> ttys = server.paneFields(List.of("pane_tty", "pane_dead"));
+     * List<String> names = List.of("pane_tty", "pane_dead");
+     * Map<PaneId, Map<String, String>> ttys = server.paneFields(names);
      * }</pre>
      *
      * @param names tmux format variable names, at most 32
@@ -924,7 +926,8 @@ public final class Server implements AutoCloseable {
      *
      * <pre>{@code
      * // Given: Server server
-     * List<String> screen = server.within(Duration.ofMillis(500)).panes().get(0).capture();
+     * Server quick = server.within(Duration.ofMillis(500));
+     * List<String> screen = quick.panes().get(0).capture();
      * }</pre>
      *
      * <p>Shares this server's transport, so it has the same identity and its handles compare equal

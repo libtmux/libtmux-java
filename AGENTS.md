@@ -28,7 +28,8 @@ being made:
 - Documentation and user-facing prose — `README.md`, `CHANGELOG.md` (the root
   file and the one beside each module), release notes, commit messages, CLI and
   help text, API documentation, and source comments:
-  [`.github/WRITING.md`](.github/WRITING.md)
+  [`.github/WRITING.md`](.github/WRITING.md). Code shown to readers follows
+  its [Examples](.github/WRITING.md#examples) section.
 - Support scripts: what may stay, their language, layout and checks:
   [`.github/SCRIPTS.md`](.github/SCRIPTS.md). The commands that run the checks
   are in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md#checking-the-scripts).

@@ -5,4 +5,5 @@
  :aliases
  {:core-async
   {:extra-deps
-   {io.github.libtmux/libtmux-clojure-core-async {:mvn/version "0.1.2-SNAPSHOT"}}}}}
+   {io.github.libtmux/libtmux-clojure-core-async
+    {:mvn/version "0.1.2-SNAPSHOT"}}}}}

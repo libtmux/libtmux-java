@@ -120,7 +120,9 @@ Then find whose it is, since a socket path exists only in the process's own
 command line:
 
 ```console
-$ for p in $(pgrep tmux); do tr '\0' ' ' < /proc/$p/cmdline | rg -o '\-S [^ ]+'; done
+$ for p in $(pgrep tmux); do \
+    tr '\0' ' ' < /proc/$p/cmdline | rg -o '\-S [^ ]+'; \
+  done
 ```
 
 Kill only sockets under this port's roots. Another port's servers are not yours
@@ -184,6 +186,12 @@ $ ./gradlew :docs:test
 How a fence says what it is — the directives, the `// →` assertions, the
 fixtures a snippet may assume — is in [`docs/README.md`](../docs/README.md#how-these-pages-are-tested), beside
 the code that reads them.
+
+The [shared width checker][example-width] checks the rendered code in
+examples against the 80-column limit. Its README gives the local command.
+The file selection is in [`.github/example-width.toml`](example-width.toml).
+
+[example-width]: https://github.com/libtmux/.github/tree/f6d377157793398319778a7de925226dab165f2f/actions/check-example-width
 
 ### Checking the scripts
 
@@ -370,7 +378,8 @@ tag, a branch or a 40-hex commit from
 [github.com/tmux/tmux](https://github.com/tmux/tmux).
 
 ```console
-$ gh workflow run tmux-matrix.yml --ref my-branch -f scope=custom -f tmux-ref=3.6b,master
+$ gh workflow run tmux-matrix.yml --ref my-branch \
+    -f scope=custom -f tmux-ref=3.6b,master
 ```
 
 A name in `gradle/tmux-lanes.json` runs its own Gradle task. Anything else runs as
@@ -382,7 +391,8 @@ preview or ad hoc lane in a custom run fails the run when it fails.
 weekly schedule and the release workflow do, and `jdk` repeats each lane once per JDK the tests run on.
 
 ```console
-$ gh workflow run tmux-matrix.yml --ref my-branch -f scope=custom -f tmux-ref=3.8 -f jdk=25,27
+$ gh workflow run tmux-matrix.yml --ref my-branch \
+    -f scope=custom -f tmux-ref=3.8 -f jdk=25,27
 ```
 
 `tmate=on-failure` opens an
@@ -393,7 +403,8 @@ GitHub profile. The plan accepts a session on exactly one lane, which means one
 `tmux-ref` and at most one `jdk`.
 
 ```console
-$ gh workflow run tmux-matrix.yml --ref my-branch -f scope=custom -f tmux-ref=3.7b -f tmate=on-failure
+$ gh workflow run tmux-matrix.yml --ref my-branch \
+    -f scope=custom -f tmux-ref=3.7b -f tmate=on-failure
 ```
 
 The dispatch form is only available once `tmux-matrix.yml` carries the inputs on

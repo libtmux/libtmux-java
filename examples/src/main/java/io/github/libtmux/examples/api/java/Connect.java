@@ -8,13 +8,19 @@ public final class Connect {
 
     public static void main(String[] args) {
         try {
-            try (Server server = Server.start()) {
-                System.out.println("connected=" + server.isAlive());
-            }
+            run();
         } catch (Exception error) {
-            if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             System.err.println("Example failed: " + error.getMessage());
             System.exit(1);
+        }
+    }
+
+    private static void run() throws Exception {
+        try (Server server = Server.start()) {
+            System.out.println("connected=" + server.isAlive());
         }
     }
 }

@@ -83,6 +83,9 @@ jobs:
       - name: Install the optional workspace Python test runtime
         uses: ./.github/actions/workspace-python
 
+      - name: Check code examples for lines over 80 columns
+        uses: libtmux/.github/actions/check-example-width@f6d377157793398319778a7de925226dab165f2f
+
       # Continue past failures so one run names each failed check.
       # Clojure's live suite runs in its endpoint-only compatibility workflow.
       - run: >-

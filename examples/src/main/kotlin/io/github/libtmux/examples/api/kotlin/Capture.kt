@@ -10,30 +10,40 @@ import kotlin.time.Duration.Companion.seconds
 /** Send input and wait for output before capturing the pane. */
 fun main() {
     try {
-        runBlocking {
-            withPrivateServer { server ->
-                val session = server.newSession(
-                    SessionSpec.builder().named("api-capture").running("/bin/sh").build()
-                )
-                val pane = session.windows.first().panes.first()
-                pane.sendKeys(listOf("printf 'api-%s\\n' keys", "Enter"))
-                check(pane.awaitText("api-keys", timeout = 5.seconds) != TextOutcome.TIMED_OUT) {
-                    "timed out waiting for keys output"
-                }
-                pane.sendLine("printf 'api-%s\\n' line")
-                check(pane.awaitText("api-line", timeout = 5.seconds) != TextOutcome.TIMED_OUT) {
-                    "timed out waiting for line output"
-                }
-                val lines = pane.capture()
-                for (expected in listOf("api-keys", "api-line")) {
-                    check(lines.any { it.trim().endsWith(expected) }) { "capture is missing $expected" }
-                    println(expected)
-                }
-            }
-        }
+        execute()
     } catch (error: Exception) {
-        if (error is InterruptedException) Thread.currentThread().interrupt()
+        if (error is InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
         System.err.println("Example failed: ${error.message}")
         exitProcess(1)
     }
+}
+
+private fun execute() {
+    runBlocking {
+        withPrivateServer { server ->
+            val session = server.newSession(
+                SessionSpec.builder()
+                    .named("api-capture")
+                    .running("/bin/sh")
+                    .build()
+            )
+            val pane = session.windows.first().panes.first()
+            pane.sendKeys(listOf("printf 'api-%s\\n' keys", "Enter"))
+            pane.awaitShown("api-keys")
+            pane.sendLine("printf 'api-%s\\n' line")
+            pane.awaitShown("api-line")
+            val lines = pane.capture().map { it.trim() }
+            for (want in listOf("api-keys", "api-line")) {
+                check(lines.any { it.endsWith(want) }) { "capture lacks $want" }
+                println(want)
+            }
+        }
+    }
+}
+
+private suspend fun Pane.awaitShown(text: String) {
+    val outcome = awaitText(text, timeout = 5.seconds)
+    check(outcome != TextOutcome.TIMED_OUT) { "timed out waiting for $text" }
 }

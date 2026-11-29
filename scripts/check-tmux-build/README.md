@@ -8,7 +8,8 @@ runs a `next-X.Y` build, and the client build is the release it says.
 `tmux-matrix.yml` runs it before the suite:
 
 ```console
-$ uv run scripts/check-tmux-build/check_tmux_build.py --slug 3.8 --ref 3.8 --verify release
+$ uv run scripts/check-tmux-build/check_tmux_build.py \
+    --slug 3.8 --ref 3.8 --verify release
 ```
 
 `--verify release` requires `tmux <ref>` exactly, `development` requires a

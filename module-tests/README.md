@@ -37,7 +37,8 @@ $ ./gradlew -p module-tests/scala run -PlibtmuxVersion=0.1.2-SNAPSHOT
 ```
 
 ```console
-$ module-tests/sbt/sbtw -Dlibtmux.version=0.1.2-SNAPSHOT core/run cats/run ox/run direct/run
+$ module-tests/sbt/sbtw -Dlibtmux.version=0.1.2-SNAPSHOT \
+    core/run cats/run ox/run direct/run
 ```
 
 ```console

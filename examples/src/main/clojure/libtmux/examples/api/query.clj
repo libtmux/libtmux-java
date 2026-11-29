@@ -11,7 +11,8 @@
                                        :command ["/bin/cat"]})]
       (tm/split-pane! (:tmux/ref (data/exactly-one (data/panes one)))
                       {:direction :right :command ["/bin/cat"]})
-      (tm/new-window! (:tmux/ref one) {:name "logs" :detached? true :command ["/bin/cat"]})
+      (tm/new-window! (:tmux/ref one)
+                      {:name "logs" :detached? true :command ["/bin/cat"]})
       (tm/new-session! server {:name "work-two" :window-name "editor"
                                :command ["/bin/cat"]}))
     (let [sessions (tm/sessions! server)

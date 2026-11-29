@@ -594,7 +594,8 @@ public final class Pane {
      *
      * <pre>{@code
      * // Given: Pane pane
-     * pane.await(fresh -> !fresh.currentCommand().equals("zsh"), Duration.ofSeconds(5));
+     * Duration limit = Duration.ofSeconds(5);
+     * pane.await(p -> !p.currentCommand().equals("zsh"), limit);
      * }</pre>
      *
      * @param settled receives this pane as it is now
@@ -837,7 +838,8 @@ public final class Pane {
      * <pre>{@code
      * // Given: Pane pane
      * String title = pane.expand("#{pane_title}");
-     * String where = pane.expand("#{session_name}:#{window_index}.#{pane_index}");
+     * String format = "#{session_name}:#{window_index}.#{pane_index}";
+     * String where = pane.expand(format);
      * }</pre>
      *
      * @param format a tmux format, usually of the shape {@code #{name}}

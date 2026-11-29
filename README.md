@@ -132,8 +132,10 @@ import java.util.List;
 // Given: Server server
 Window editor = server.newSession("demo").newWindow("editor");
 
-List<String> names =
-        server.windows().stream().map(Window::name).sorted().toList();
+List<String> names = server.windows().stream()
+        .map(Window::name)
+        .sorted()
+        .toList();
 
 names.contains("editor");            // → true
 editor.session().name();             // → demo
@@ -224,8 +226,8 @@ That is how "this session, or a new one" stays a single read:
 
 ```java
 // Given: Server server
-Session work =
-        server.session("work").orElseGet(() -> server.newSession("work"));
+Session work = server.session("work")
+        .orElseGet(() -> server.newSession("work"));
 
 work.name();                         // → work
 ```
@@ -238,10 +240,9 @@ work.name();                         // → work
 // Given: Server server
 server.newSession("build");
 
+var sessions = server.sessions().stream();
 Session build = Selections.exactlyOne(
-        server.sessions().stream()
-                .filter(Session_.name().is("build"))
-                .toList());
+        sessions.filter(Session_.name().is("build")).toList());
 
 build.name();                        // → build
 ```
@@ -366,8 +367,9 @@ import io.github.libtmux.TmuxEnvironment;
 import java.util.Map;
 
 // Given: Path socket
-Map<String, String> inside =
-        Map.of("TMUX", socket + ",1,$0", "TMUX_PANE", "%0");
+Map<String, String> inside = Map.of(
+        "TMUX", socket + ",1,$0",
+        "TMUX_PANE", "%0");
 
 TmuxEnvironment here = TmuxEnvironment.of(inside).orElseThrow();
 

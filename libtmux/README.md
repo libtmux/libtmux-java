@@ -184,8 +184,9 @@ can go wrong:
 // Given: Server server
 server.newSession("build");
 
+var sessions = server.sessions().stream();
 Session build = Selections.exactlyOne(
-        server.sessions().stream().filter(Session_.name().is("build")).toList());
+        sessions.filter(Session_.name().is("build")).toList());
 
 build.name();                        // → build
 ```
@@ -328,8 +329,9 @@ server.newSession("build").newWindow("editor");
 FilterExpr<Window> editors =
         Window_.name().startsWith("edit").and(Window_.name().endsWith("or"));
 
-editors.describe();                  // → (window_name starts-with edit and window_name ends-with or)
-server.windows(editors).size();      // → 1
+String expected = "(window_name starts-with edit and window_name ends-with or)";
+editors.describe().equals(expected);   // → true
+server.windows(editors).size();        // → 1
 ```
 
 ### [`io.github.libtmux.snapshot`](https://github.com/libtmux/libtmux-java/tree/master/libtmux/src/main/java/io/github/libtmux/snapshot): a hierarchy as it was
@@ -396,7 +398,8 @@ try (ControlClient client = server.control(session);
 
     StringBuilder seen = new StringBuilder();
     while (seen.indexOf("streamed") < 0) {
-        seen.append(Delivery.kept(output.next(Duration.ofSeconds(5)).orElseThrow()).data());
+        var delivery = output.next(Duration.ofSeconds(5)).orElseThrow();
+        seen.append(Delivery.kept(delivery).data());
     }
     seen.indexOf("streamed") >= 0;   // → true
 }
@@ -469,7 +472,8 @@ Function<LibTmuxException, String> nextStep = failure -> switch (failure) {
     case TargetGoneException gone -> "look it up again";
     case ServerUnavailableException unavailable -> "start a server";
     case CommandRejectedException rejected -> "change the request";
-    case DispatchException dispatch -> dispatch.safeToRetry() ? "send it again" : "read state first";
+    case DispatchException dispatch ->
+            dispatch.safeToRetry() ? "send it again" : "read state first";
     case ControlEndedException ended -> "attach again";
     case UnsupportedFeatureException unsupported -> "do without";
     case UnencodableTextException unencodable -> "use a UTF-8 locale";
@@ -478,7 +482,8 @@ Function<LibTmuxException, String> nextStep = failure -> switch (failure) {
     case CardinalityException.MultipleMatches many -> "ambiguous";
 };
 
-nextStep.apply(new CardinalityException.MultipleMatches("many", 3));   // → ambiguous
+var many = new CardinalityException.MultipleMatches("many", 3);
+nextStep.apply(many);   // → ambiguous
 ```
 
 ### [`io.github.libtmux.catalog`](https://github.com/libtmux/libtmux-java/tree/master/libtmux/src/main/java/io/github/libtmux/catalog): what kind of operation each method is
@@ -491,10 +496,11 @@ and [libtmux.org][operation].
 
 ```java
 import io.github.libtmux.Session;
+import io.github.libtmux.catalog.Operation;
 
 var rename = Session.class.getMethod("rename", String.class);
 
-rename.getAnnotation(io.github.libtmux.catalog.Operation.class).value();   // → MUTATION
+rename.getAnnotation(Operation.class).value();   // → MUTATION
 ```
 
 ## What it leaves out
