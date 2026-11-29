@@ -20,7 +20,9 @@ distributions.main {
     }
 }
 
-tasks.jar { manifest { attributes("Automatic-Module-Name" to "io.github.libtmux.workspace.cli") } }
+tasks.jar {
+    manifest { attributes("Automatic-Module-Name" to "io.github.libtmux.workspace.cli", "Main-Class" to application.mainClass) }
+}
 
 dependencies {
     // The core, named directly: no source here imports :libtmux-workspace, since

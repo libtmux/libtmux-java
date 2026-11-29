@@ -43,7 +43,9 @@ dependencies {
     testImplementation(project(":libtmux-junit5"))
 }
 
-tasks.jar { manifest { attributes("Automatic-Module-Name" to "io.github.libtmux.mcp") } }
+tasks.jar {
+    manifest { attributes("Automatic-Module-Name" to "io.github.libtmux.mcp", "Main-Class" to application.mainClass) }
+}
 
 // The documented-commands test reads the repository's reader-facing Markdown. Without the files as
 // inputs, editing a README leaves the test task up to date and the check silently stops happening.

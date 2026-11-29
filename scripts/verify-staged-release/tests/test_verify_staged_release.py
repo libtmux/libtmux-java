@@ -204,6 +204,41 @@ def test_a_source_archive_with_only_resources_is_refused(
     assert "libtmux: sources jar holds no source" in out
 
 
+@pytest.mark.parametrize(
+    ("artifact", "main_class"),
+    [
+        ("libtmux-mcp", "io.github.libtmux.mcp.Main"),
+        ("libtmux-workspace-cli", "io.github.libtmux.workspace.cli.Main"),
+    ],
+)
+def test_launcher_requires_its_entry_point_in_the_main_manifest_section(
+    staging: Staging, capsys: pytest.CaptureFixture[str], artifact: str, main_class: str
+) -> None:
+    staging.stage(artifacts={artifact: artifact})
+    jar = (
+        staging.repository / "io/github/libtmux" / artifact / VERSION / f"{artifact}-{VERSION}.jar"
+    )
+    files = {f"META-INF/libtmux/{artifact}/CHANGELOG.md": changelog(artifact)}
+    manifest = "META-INF/MANIFEST.MF"
+    staging.jar(
+        jar,
+        {
+            **files,
+            manifest: f"Manifest-Version: 1.0\r\n\r\nName: entry\r\nMain-Class: {main_class}\r\n",
+        },
+    )
+    status, out = run(staging.repository, capsys)
+    assert status == 1
+    assert f"{artifact}: jar manifest must declare Main-Class: {main_class}" in out
+
+    files[manifest] = (
+        f"Manifest-Version: 1.0\r\nMain-Class: io.github.\r\n {main_class.removeprefix('io.github.')}\r\n"
+    )
+    staging.jar(jar, files)
+    status, out = run(staging.repository, capsys)
+    assert status == 0, out
+
+
 def test_a_jar_without_its_changelog_is_refused(
     staging: Staging, capsys: pytest.CaptureFixture[str]
 ) -> None:
