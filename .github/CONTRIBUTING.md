@@ -193,16 +193,19 @@ programs that tests run from `libtmux-workspace-cli/src/test/resources`,
 are checked outside Gradle with [uv](https://docs.astral.sh/uv/).
 `scripts/pyproject.toml` pins ruff, ty and pytest in `scripts/uv.lock`;
 `--locked` refuses to run against a stale lock. CI runs the same commands in
-the `scripts (ruff, ty, pytest)` job. Install the pinned tools:
+the `scripts (ruff, ty, pytest)` job on Python 3.12. The script tools
+include the same tmuxp 1.74.0 release that the workspace bridge runs.
+Only the exact ty pin is exempt from the three-day release cooldown.
+Install the pinned tools:
 
 ```console
-$ uv sync --project scripts --locked
+$ uv sync --project scripts --python 3.12 --locked
 ```
 
 Check formatting:
 
 ```console
-$ uv run --project scripts --locked ruff format \
+$ uv run --project scripts --python 3.12 --locked ruff format \
     --config scripts/pyproject.toml \
     --check \
     scripts \
@@ -214,7 +217,7 @@ $ uv run --project scripts --locked ruff format \
 Lint:
 
 ```console
-$ uv run --project scripts --locked ruff check \
+$ uv run --project scripts --python 3.12 --locked ruff check \
     --config scripts/pyproject.toml \
     scripts \
     libtmux-workspace-cli/src/test/resources \
@@ -225,7 +228,8 @@ $ uv run --project scripts --locked ruff check \
 Check types:
 
 ```console
-$ uv run --project scripts --locked ty check \
+$ uv run --project scripts --python 3.12 --locked ty check \
+    --error-on-warning \
     --project scripts \
     scripts \
     libtmux-workspace-cli/src/test/resources \
@@ -236,7 +240,7 @@ $ uv run --project scripts --locked ty check \
 Run the tests and doctests:
 
 ```console
-$ uv run --project scripts --locked pytest scripts
+$ uv run --project scripts --python 3.12 --locked pytest scripts
 ```
 
 A green `check` that reported `UP-TO-DATE` for every task verified nothing.
