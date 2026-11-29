@@ -1,5 +1,10 @@
 package io.github.libtmux.mcp;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.libtmux.Pane;
+import io.github.libtmux.TextOutcome;
+import java.time.Duration;
 import java.util.List;
 import java.util.StringJoiner;
 
@@ -16,6 +21,13 @@ import java.util.StringJoiner;
 final class Shell {
 
     private Shell() {}
+
+    /** Starts a shell with a known prompt so a test can tell when it accepts input. */
+    static void startAtPrompt(Pane pane) throws InterruptedException {
+        pane.respawn("env", "PS1=echo-test> ", "ENV=/dev/null", "/bin/sh", "-i");
+        TextOutcome prompt = pane.awaitText("echo-test> ", Duration.ofSeconds(10));
+        assertTrue(prompt == TextOutcome.APPEARED || prompt == TextOutcome.PRESENT_AT_ENTRY);
+    }
 
     /** One argument, quoted so a shell reads it as the literal text given. */
     static String quote(String argument) {
