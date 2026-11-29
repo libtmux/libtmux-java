@@ -98,6 +98,10 @@ release that first shipped the module.
   jobs cover the newest Clojure and the oldest and newest supported tmux on
   Linux and macOS. (#20)
 
+- **`libtmux.publication` now requires `libtmuxVersion`.** A build that omits
+  this Gradle property fails during configuration before it can publish under
+  the fallback snapshot version. (#199)
+
 - **CI rebuilds incompatible cached tmux installations before running
   tests.** The tmux matrix restored a build made on another runner image and
   failed at `tmux -V` on Ubuntu 26.04 with `NCURSES6_TINFO_6.4.current` missing
