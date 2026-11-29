@@ -8,8 +8,8 @@ a line to standard output and one to standard error, and raises when `custom_fai
 import sys
 from typing import Protocol
 
-# tmuxp is the bridge's runtime. The jobs that run the bridge install it; the script checks do not.
-from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder  # ty: ignore[import-not-found]
+from libtmux.session import Session
+from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder
 
 
 class Window(Protocol):
@@ -34,7 +34,7 @@ class Plugin:
 
 
 class Builder(ClassicWorkspaceBuilder):
-    def build(self, session: object = None, append: bool = False) -> None:
+    def build(self, session: Session | None = None, append: bool = False) -> None:
         assert append == self.session_config["custom_append"]
         super().build(session=session, append=append)
         print("extension-out\x1b", flush=True)
