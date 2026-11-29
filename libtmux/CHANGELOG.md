@@ -46,6 +46,9 @@ changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **`ControlClient.close()` now ends subscriptions with `CLOSED` when tmux
+  sends `%exit` during shutdown.** Waiting readers receive an empty result.
+  An unsolicited `%exit` still reports `CONTROL_EXIT`. (#179, #207)
 - **`Pane.run` waits for the shell of a pane created a moment ago.** tmux names
   such a pane `tmux` until its shell starts, and `Pane.run` refused it with
   `IllegalStateException` on the first read. It now waits up to two seconds for

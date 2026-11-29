@@ -366,6 +366,40 @@ final class ControlClientTest {
     }
 
     @Test
+    void anExitNotificationDuringExplicitCloseEndsSubscriptionsNormally(@TempDir Path directory) throws Exception {
+        Path exit = directory.resolve("exit");
+        ServerConfig config = fakeTmux(directory, """
+                printf '%%begin 100 1 0\n%%end 100 1 0\n'
+                read_request
+                answer
+                while [ ! -e 'EXIT' ]; do sleep 0.01; done
+                printf '%%exit\n'
+                IFS= read -r never
+                """.replace("EXIT", exit.toString()));
+        try (ControlClient client = attachFake(config);
+                EventSubscription<PaneOutput> output = client.subscribeOutput(4)) {
+            // Hold process cleanup so the reader can deliver %exit after close has claimed the client.
+            var tree = ControlClient.class.getDeclaredField("processTree");
+            tree.setAccessible(true);
+            var close = new FutureTask<Void>(client::close, null);
+            synchronized (tree.get(client)) {
+                Thread.ofPlatform().start(close);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (client.isAlive() && System.nanoTime() < deadline) {
+                    Thread.onSpinWait();
+                }
+                assertFalse(client.isAlive(), "close did not claim the client");
+                Files.createFile(exit);
+                assertEquals(Optional.empty(), output.next(Duration.ofSeconds(5)));
+                var end = output.termination().orElseThrow();
+                assertEquals(EventSubscription.EndReason.CLOSED, end.reason());
+                assertTrue(end.cause().isEmpty());
+            }
+            close.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void anExitNotificationAndUnexplainedEofHaveDistinctTerminalCauses(@TempDir Path directory) throws Exception {
         for (boolean notified : new boolean[] {true, false}) {
             Path scratch = Files.createDirectory(directory.resolve(notified ? "exit" : "eof"));
