@@ -45,6 +45,10 @@ release that first shipped the module.
   the server exits first, its descendants have up to five seconds in total
   to exit before preflight reports a cleanup failure. (#201)
 
+- **The Clojure `control/next!` timeout example starts a quiet pane.** A shell
+  prompt could wake the first read before its timeout. The example now runs
+  `/bin/cat` while it waits. (#215)
+
 - **`libtmux-mcp` and `libtmux-workspace-cli` declare their `Main-Class`.**
   Launchers that resolve the Maven dependencies can read each entry point
   from the published jar manifest.
