@@ -67,6 +67,10 @@ release that first shipped the module.
 
 ### Documented
 
+- **The Kotlin and Scala quick starts now run as standalone programs.** Each
+  includes its build file and starts a private tmux session using the
+  published libraries. (#203)
+
 - **`:docs:test` now checks the Java examples in Javadoc.** The suite compiles
   API comment examples and checks their displayed results against tmux.
   Examples that only compile or are skipped carry a reason. (#204)
