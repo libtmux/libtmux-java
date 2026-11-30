@@ -14,6 +14,12 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Changed
+
+- **`libtmux-mcp` and its stdio launcher use MCP Java SDK 2.2.0 and Reactor
+  Core 3.9.0.** Applications embedding the server get the same Reactor release
+  on their compile and runtime classpaths, up from 3.7.0.
+
 ### Fixed
 
 - **`run_shell_command` waits for the shell of a pane created a moment ago.**
