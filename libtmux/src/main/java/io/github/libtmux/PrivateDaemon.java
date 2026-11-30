@@ -1,6 +1,7 @@
 package io.github.libtmux;
 
 import io.github.libtmux.exception.ServerUnavailableException;
+import io.github.libtmux.exception.TargetGoneException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -168,7 +169,7 @@ final class PrivateDaemon {
                     throw new ServerUnavailableException(
                             "tmux exited with status " + process.exitValue() + " before it answered");
                 }
-                if (Files.exists(socket, LinkOption.NOFOLLOW_LINKS) && probe.isAlive(PROBE)) {
+                if (Files.exists(socket, LinkOption.NOFOLLOW_LINKS) && answersReadinessProbe(probe)) {
                     return;
                 }
                 if (System.nanoTime() >= deadline) {
@@ -179,6 +180,15 @@ final class PrivateDaemon {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ServerUnavailableException("interrupted while waiting for tmux to answer");
+        }
+    }
+
+    private static boolean answersReadinessProbe(Server probe) {
+        try {
+            return probe.isAlive(PROBE);
+        } catch (TargetGoneException appeared) {
+            // The version probe saw no server, but the fenced read met the daemon that is starting.
+            return false;
         }
     }
 
