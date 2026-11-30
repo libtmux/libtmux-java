@@ -14,6 +14,12 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Fixed
+
+- **`tmux-workspace --ndjson` now writes each event and its newline together.**
+  An interruption between writes could leave the next event on the same line.
+  (#200)
+
 ## 0.1.2 — 2026-11-01
 
 No entries for `libtmux-workspace-cli`.
