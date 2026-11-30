@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
  * library usually runs.
  *
  * <pre>{@code
+ * // Given: Server server
  * Session build = server.newSession(s -> s.named("build").sized(new Dimensions(120, 40)));
  * }</pre>
  */

@@ -67,6 +67,8 @@ cannot run — see
 - Self-contained examples start with their `import` lines and manage a private
   server via `Server.start` (`try`-with-resources closes and removes it);
   follow-on snippets declare assumed bindings on a `// Given:` first line.
+- Javadoc `<pre>{@code ...}</pre>` examples use the same directives and
+  `// Given:` bindings as Java fences.
 - Keep `// →` result assertions on a single line so the snippet rewriter can
   parse the expression.
 - Claims must be falsifiable ("No runtime dependencies" on `libtmux`, or a

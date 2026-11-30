@@ -24,6 +24,12 @@ final class Documentation {
     private static final Pattern FENCE = Pattern.compile(
             "(?:<!--\\s*snippet:\\s*([^>]*?)\\s*-->\\s*\\n)?^```java\\n(.*?)^```", Pattern.MULTILINE | Pattern.DOTALL);
 
+    /** Markup around a Java example inside a Javadoc comment, including its optional directive. */
+    private static final Pattern JAVADOC_BLOCK = Pattern.compile(
+            "^(?:[ \\t]*\\*[ \\t]*<!--\\s*snippet:\\s*([^>]*?)\\s*-->[ \\t]*\\n)?"
+                    + "[ \\t]*\\*[ \\t]*<pre>\\{@code[ \\t]*\\n(.*?)^[ \\t]*\\*[ \\t]*\\}</pre>",
+            Pattern.MULTILINE | Pattern.DOTALL);
+
     /** A block that already declares a type, rather than statements needing somewhere to live. */
     private static final Pattern DECLARES_A_TYPE = Pattern.compile(
             "^\\s*(?:@\\w+[^\\n]*\\n\\s*)*(?:public\\s+|final\\s+|abstract\\s+)*"
@@ -31,6 +37,19 @@ final class Documentation {
             Pattern.MULTILINE);
 
     private Documentation() {}
+
+    static List<Path> javaSources(Path root) throws IOException {
+        var source = root.getFileSystem().getPathMatcher("glob:{,**/}src/main/java/**.java");
+        var excluded = root.getFileSystem().getPathMatcher("glob:{,**/}{build,target,.git,.gradle}/**");
+        try (Stream<Path> files = Files.walk(root)) {
+            return files.map(root::relativize)
+                    .filter(source::matches)
+                    .filter(path -> !excluded.matches(path))
+                    .sorted()
+                    .map(root::resolve)
+                    .toList();
+        }
+    }
 
     /** Every document whose code is meant to work today. */
     static List<Path> readable(Path root) {
@@ -66,13 +85,14 @@ final class Documentation {
             throw new UncheckedIOException("could not read " + file, e);
         }
         List<Snippet> snippets = new ArrayList<>();
-        Matcher fence = FENCE.matcher(text);
-        while (fence.find()) {
-            String directive = fence.group(1);
-            String code = fence.group(2);
+        boolean javadoc = file.getFileName().toString().endsWith(".java");
+        Matcher block = (javadoc ? JAVADOC_BLOCK : FENCE).matcher(text);
+        while (block.find()) {
+            String directive = block.group(1);
+            String code = javadoc ? block.group(2).replaceAll("(?m)^[ \\t]*\\* ?", "") : block.group(2);
             snippets.add(new Snippet(
                     root.relativize(file),
-                    lineOf(text, fence.start()),
+                    lineOf(text, block.start()),
                     expectationOf(directive, file),
                     detailOf(directive),
                     DECLARES_A_TYPE.matcher(code).find() ? Snippet.Shape.TYPE : Snippet.Shape.STATEMENTS,

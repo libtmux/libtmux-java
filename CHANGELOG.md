@@ -67,6 +67,10 @@ release that first shipped the module.
 
 ### Documented
 
+- **`:docs:test` now checks the Java examples in Javadoc.** The suite compiles
+  API comment examples and checks their displayed results against tmux.
+  Examples that only compile or are skipped carry a reason. (#204)
+
 - **Clojure has native API references and runnable examples.** The module
   READMEs and guides cover captured data, tmux operations, cancellation and
   streaming, with source links and examples checked against real tmux. (#20)
