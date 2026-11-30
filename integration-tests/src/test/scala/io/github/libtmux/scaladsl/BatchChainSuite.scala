@@ -18,7 +18,7 @@ import io.github.libtmux.transport.{
 }
 import java.nio.file.Files
 import java.time.Duration
-import java.util.concurrent.{CompletableFuture, ExecutionException, TimeUnit}
+import java.util.concurrent.{ExecutionException, FutureTask, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 import munit.FunSuite
 import scala.jdk.CollectionConverters._
@@ -479,17 +479,8 @@ final class BatchChainSuite extends FunSuite {
   private def shell(text: String): String =
     "'" + text.replace("'", "'\"'\"'") + "'"
 
-  private def start[A](body: => A): (Thread, CompletableFuture[A]) = {
-    val result = new CompletableFuture[A]()
-    val worker = Thread
-      .ofPlatform()
-      .start(() => {
-        try result.complete(body)
-        catch {
-          case failure: Throwable => result.completeExceptionally(failure)
-        }
-        ()
-      })
-    (worker, result)
+  private def start[A](body: => A): (Thread, FutureTask[A]) = {
+    val result = new FutureTask[A](() => body)
+    (Thread.ofPlatform().start(result), result)
   }
 }

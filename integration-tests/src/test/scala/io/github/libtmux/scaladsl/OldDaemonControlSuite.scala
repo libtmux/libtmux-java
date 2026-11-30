@@ -8,6 +8,7 @@ import io.github.libtmux.scaladsl.cats.Control
 import java.nio.file.{Files, Path}
 import java.time.Duration
 import munit.FunSuite
+import scala.annotation.nowarn
 import scala.concurrent.duration._
 
 /** Attaching a Cats control client to a real daemon below the floor is refused
@@ -69,8 +70,9 @@ final class OldDaemonControlSuite extends FunSuite {
         }
       }
     } finally {
-      try raw(daemon, socket, "kill-server")
-      catch { case _: Throwable => () }
+      // A failing kill-server assertion must still allow socket cleanup.
+      (try raw(daemon, socket, "kill-server")
+      catch { case _: Throwable => () }): @nowarn("id=E235")
       Files.deleteIfExists(socket)
       Files.deleteIfExists(root)
     }

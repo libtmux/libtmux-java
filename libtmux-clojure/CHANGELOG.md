@@ -12,6 +12,11 @@ CI, and release tooling, are in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Changed
+
+- **The facade uses Clojure 1.12.7.** The runtime rejects Java serialization
+  and deserialization of Clojure functions by default.
+
 ### Added
 
 - **`libtmux-clojure` adds Clojure APIs over the Java engine.** Use captured
