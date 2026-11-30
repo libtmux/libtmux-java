@@ -15,9 +15,10 @@ Cut a release by tagging the commit, with a `v` before the version:
 $ git tag v0.1.N && git push origin v0.1.N
 ```
 
-The workflow reads the version from the tag, refuses a snapshot, and refuses
-anything that is not a shape this project publishes. It then stages one Central
-Portal deployment for every module. Nothing publishes by itself: the
+A tag push takes the version from the tag. To run the workflow manually, select
+the existing release tag and supply its version in the workflow input. Both
+paths refuse a snapshot or a version outside the supported release format.
+The workflow then stages one Central Portal deployment for every module. The
 maintainer publishes the deployment by hand in the Portal, as in the last step
 of [the order below](#the-order-to-do-this-in).
 
