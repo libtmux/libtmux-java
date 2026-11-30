@@ -13,7 +13,11 @@ class PublicationVersionTest {
     fun `publication requires a version and honors a command line override`(@TempDir project: Path) {
         Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'version-probe'")
         Files.writeString(project.resolve("build.gradle"), "plugins { id 'java-library'; id 'libtmux.publication' }")
-        val runner = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
+        val runner =
+            GradleRunner.create()
+                .withProjectDir(project.toFile())
+                .withPluginClasspath()
+                .withEnvironment(System.getenv() - "ORG_GRADLE_PROJECT_libtmuxVersion")
         val task = "generatePomFileForMavenPublication"
         val args = listOf(task, "--max-workers=1")
         val pom = project.resolve("build/publications/maven/pom-default.xml")
