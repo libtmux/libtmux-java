@@ -19,8 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 
 final class McpPreflight {
@@ -223,9 +225,23 @@ final class McpPreflight {
             }
         }
         process.waitFor(1, TimeUnit.SECONDS);
-        if (process.isAlive() || descendants.stream().anyMatch(ProcessHandle::isAlive)) {
+        if (process.isAlive() || !awaitDescendants(descendants, Duration.ofSeconds(5))) {
             throw new IOException("could not terminate the MCP preflight process tree");
         }
+    }
+
+    static boolean awaitDescendants(Set<ProcessHandle> descendants, Duration timeout) throws InterruptedException {
+        // The root can already be gone while a killed descendant is still being reaped.
+        long deadline = System.nanoTime() + timeout.toNanos();
+        for (ProcessHandle child : descendants) {
+            if (!child.isAlive()) continue;
+            try {
+                child.onExit().get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            } catch (ExecutionException | TimeoutException failure) {
+                if (child.isAlive()) return false;
+            }
+        }
+        return true;
     }
 
     private enum Stream {

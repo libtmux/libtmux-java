@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -123,6 +124,21 @@ final class McpPreflightTest {
                 Map.of("PATH", System.getenv().getOrDefault("PATH", "")),
                 Duration.ofSeconds(2),
                 1024);
+    }
+
+    @Test
+    void waitsForDescendantExitWithinTheCleanupBudget() throws Exception {
+        var child = new ProcessBuilder("sh", "-c", "read release; exec sleep 1").start();
+        try {
+            var descendants = Set.of(child.toHandle());
+            assertFalse(McpPreflight.awaitDescendants(descendants, Duration.ofMillis(50)));
+
+            child.getOutputStream().close();
+            assertTrue(McpPreflight.awaitDescendants(descendants, Duration.ofSeconds(10)));
+            assertFalse(child.isAlive());
+        } finally {
+            child.destroyForcibly().waitFor();
+        }
     }
 
     private Path responseServer(String response) throws IOException {
