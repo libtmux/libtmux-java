@@ -88,6 +88,12 @@ release that first shipped the module.
   object, or read it from a capture, by what you do with it. Before, only the
   server's directory, on `open!`, grouped any of them. (#184)
 
+### Security
+
+- **`./gradlew` now uses Gradle 9.9.3.** Builds verify transitive snapshot
+  dependencies and treat version catalog values as data. The wrapper also
+  starts when the Gradle user home is on a Windows ImDisk RAM disk. (#214)
+
 ### Development
 
 - **CI checks the workspace test extensions against tmuxp.** The script
