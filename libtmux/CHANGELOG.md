@@ -46,6 +46,7 @@ changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **`Server.start` retries when a private tmux daemon starts answering during its first readiness check.** It returns the running server once a version-checked request succeeds within the startup deadline. (#219)
 - **`ControlClient.close()` now ends subscriptions with `CLOSED` when tmux
   sends `%exit` during shutdown.** Waiting readers receive an empty result.
   An unsolicited `%exit` still reports `CONTROL_EXIT`. (#179, #207)

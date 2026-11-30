@@ -122,11 +122,11 @@ jobs:
           enable-cache: false
 
       - name: Install the pinned script tools
-        run: uv sync --project scripts --locked
+        run: uv sync --project scripts --python 3.12 --locked
 
       - name: Check script formatting
         run: >-
-          uv run --project scripts --locked ruff format
+          uv run --project scripts --python 3.12 --locked ruff format
           --config scripts/pyproject.toml
           --check
           scripts
@@ -136,7 +136,7 @@ jobs:
 
       - name: Lint the scripts
         run: >-
-          uv run --project scripts --locked ruff check
+          uv run --project scripts --python 3.12 --locked ruff check
           --config scripts/pyproject.toml
           scripts
           libtmux-workspace-cli/src/test/resources
@@ -145,7 +145,8 @@ jobs:
 
       - name: Type check the scripts
         run: >-
-          uv run --project scripts --locked ty check
+          uv run --project scripts --python 3.12 --locked ty check
+          --error-on-warning
           --project scripts
           scripts
           libtmux-workspace-cli/src/test/resources
@@ -153,7 +154,7 @@ jobs:
           tools/mcp-swap/src/test/resources
 
       - name: Test the scripts
-        run: uv run --project scripts --locked pytest scripts
+        run: uv run --project scripts --python 3.12 --locked pytest scripts
 
   # A release without the upload: the version a tag would publish, signed by a key made for this run,
   # checked against what the Central Portal refuses, then resolved by builds of their own that see

@@ -76,6 +76,32 @@ final class PrivateServerTest {
     }
 
     @Test
+    void aDaemonThatAppearsDuringTheFirstReadinessProbeCanStart() throws Exception {
+        // Only the first version probe sees an empty socket. The fenced read reaches the new daemon.
+        String real = realTmux();
+        Path wrapper = Files.writeString(
+                scratch.resolve("tmux-starting"), """
+                #!/bin/sh
+                case "$*" in
+                  *libtmux-version-*)
+                    if [ ! -e "$0.probed" ]; then
+                      touch "$0.probed"
+                      exec "%s" -N -S "%s" list-sessions
+                    fi
+                    ;;
+                esac
+                exec "%s" "$@"
+                """.formatted(real, root.resolve("not-listening"), real));
+        Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
+
+        try (Server server = Server.start(launch().binary(wrapper.toString()).build())) {
+            assertTrue(server.isAlive());
+            assertTrue(Files.exists(scratch.resolve("tmux-starting.probed")));
+        }
+        assertEquals(0, count(root));
+    }
+
+    @Test
     void aStartedServerAnswersAndCloseEndsItAndRemovesItsDirectory() throws Exception {
         Server server = Server.start(launch().build());
         Path directory = directoryOf(server);

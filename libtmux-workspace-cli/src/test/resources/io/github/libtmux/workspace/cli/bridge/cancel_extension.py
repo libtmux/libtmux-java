@@ -9,12 +9,12 @@ import os
 import time
 from pathlib import Path
 
-# tmuxp is the bridge's runtime. The jobs that run the bridge install it; the script checks do not.
-from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder  # ty: ignore[import-not-found]
+from libtmux.session import Session
+from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder
 
 
 class Builder(ClassicWorkspaceBuilder):
-    def build(self, session: object = None, append: bool = False) -> None:
+    def build(self, session: Session | None = None, append: bool = False) -> None:
         super().build(session=session, append=append)
         print("bridge-ready\x1b", flush=True)
         Path(self.session_config["marker"]).write_text(str(os.getpid()))
