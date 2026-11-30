@@ -266,6 +266,10 @@ The generated file is the documentation, so the two cannot drift.
 $ ./gradlew :libtmux-kotlin:test
 ```
 
+- Mark a complete Kotlin entry point with `<!-- snippet: main -->`. Its
+  generated test calls `main()` with only the imports shown in the program.
+  A Scala entry point uses `<!-- snippet: scala-main: id -->` and runs
+  `Main.main(Array.empty[String])`.
 - A Kotlin fence gets `server` and nothing else unless its first line asks, the
   same rule as the Java `Given:` line: `// Given: config: ServerConfig` or `//
   Given: session: Session, window: Window, pane: Pane`.

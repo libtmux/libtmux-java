@@ -88,7 +88,7 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
                         val beforeIndex = (start - 1 downTo 0).firstOrNull { lines[it].isNotBlank() }
                         val before = beforeIndex?.let { lines[it].trim() }.orEmpty()
                         val directive = requireNotNull(DIRECTIVE.matchEntire(before)) {
-                            "$where has an unclassified Scala fence; use a snippet: scala-sync, scala-sync-control, scala-io, scala-io-control, scala-reject or scala-build directive"
+                            "$where has an unclassified Scala fence; use a snippet: scala-main, scala-sync, scala-sync-control, scala-io, scala-io-control, scala-reject or scala-build directive"
                         }
                         unusedDirectives.remove(beforeIndex)
                         val (mode, id, detail) = directive.destructured
@@ -112,7 +112,7 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
             }
             snippets
         }
-        require(found.any { it.mode == "sync" || it.mode == "io" }) { "no runnable Scala documentation fences were discovered" }
+        require(found.any { it.mode == "sync" || it.mode == "io" || it.mode == "main" }) { "no runnable Scala documentation fences were discovered" }
         val duplicates = found.groupBy { it.id }.filterValues { it.size > 1 }.keys.sorted()
         require(duplicates.isEmpty()) { "duplicate Scala documentation ids: $duplicates" }
         return found
@@ -124,6 +124,9 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
             .joinToString(",\n") { quoted(relative(root, it)) + " -> " + quoted(digest(it.readBytes())) }
         val names = runnable.joinToString(",\n") { quoted(it.name(root)) }
         val declarations = runnable.filterNot { it.mode == "reject" }.joinToString("\n") { snippet ->
+            if (snippet.mode == "main") {
+                return@joinToString "private[docs] object ${snippet.objectName} {\n${snippet.code}\n}\n"
+            }
             val synchronous = snippet.mode == "sync" || snippet.mode == "sync-control"
             val body = if (synchronous) "DocumentationRuntime.requireUnit {\n${snippet.code}\n}" else "{\n${snippet.code}\n}"
             val result = if (synchronous) "Unit" else "_root_.cats.effect.IO[Unit]"
@@ -132,6 +135,7 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
         val cases = runnable.joinToString("\n") { snippet ->
             val invoke = snippet.objectName + ".run(fixture.config)"
             val body = when (snippet.mode) {
+                "main" -> "${snippet.objectName}.Main.main(Array.empty[String])"
                 "sync" -> "io.github.libtmux.scaladsl.fixture.OwnedTmux.use { fixture => $invoke }"
                 "sync-control" ->
                     "io.github.libtmux.scaladsl.fixture.OwnedTmux.use { fixture =>\n" +
@@ -192,7 +196,7 @@ $cases
         val IGNORED = setOf(".git", ".gradle", ".bsp", ".metals", ".idea", "target", "build", "node_modules")
         val OPENING = Regex("^ {0,3}(`{3,}|~{3,})[ \\t]*([^\\s`]*).*$")
         val UNSUPPORTED_SCALA_FENCE = Regex("(?i)^[ \\t>]*(?:`{3,}|~{3,})[ \\t]*(?:scala\\S*|sbt)(?:[ \\t].*)?$")
-        val DIRECTIVE = Regex("^<!--\\s*snippet:\\s*scala-(sync|sync-control|io|io-control|reject|build):\\s*([a-z0-9][a-z0-9-]*)(?:\\s*\\|\\s*(.+?))?\\s*-->$")
+        val DIRECTIVE = Regex("^<!--\\s*snippet:\\s*scala-(main|sync|sync-control|io|io-control|reject|build):\\s*([a-z0-9][a-z0-9-]*)(?:\\s*\\|\\s*(.+?))?\\s*-->$")
 
         fun relative(root: File, file: File): String = root.toPath().relativize(file.toPath()).toString().replace('\\', '/')
 

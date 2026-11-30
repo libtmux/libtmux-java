@@ -218,6 +218,30 @@ val documentedKotlin =
                     // the same line would otherwise generate one function twice.
                     val name = "${where.replace('/', ' ').replace('.', ' ')} line $line"
 
+                    if (directive == "main") {
+                        val packageName = "io.github.libtmux.docs.kotlin.s$found"
+                        val directory = generated.get().asFile.resolve(packageName.replace('.', '/'))
+                        directory.mkdirs()
+                        // Separate files keep harness imports out of a complete reader program.
+                        directory.resolve("Main.kt").writeText("package $packageName\n\n${match.groupValues[2]}")
+                        directory.resolve("Snippet.kt").writeText(
+                            """
+                            |package $packageName
+                            |
+                            |import org.junit.jupiter.api.Test
+                            |
+                            |class Snippet {
+                            |    @Test
+                            |    fun `$name`() {
+                            |        main()
+                            |    }
+                            |}
+                            |
+                            """.trimMargin(),
+                        )
+                        return@forEach
+                    }
+
                     // A shown result becomes an assertion, the same rule the documentation module applies to the
                     // Java fences: what a reader sees after the arrow is what toString produced, so
                     // documentation cannot claim a value the library does not give.
