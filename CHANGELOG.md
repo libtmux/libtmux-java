@@ -71,6 +71,10 @@ release that first shipped the module.
   API comment examples and checks their displayed results against tmux.
   Examples that only compile or are skipped carry a reason. (#204)
 
+- **The Clojure READMEs show how to install with `publishToMavenLocal`.**
+  The core.async example reads pane output and the adapter's terminal result.
+  (#202)
+
 - **Clojure has native API references and runnable examples.** The module
   READMEs and guides cover captured data, tmux operations, cancellation and
   streaming, with source links and examples checked against real tmux. (#20)

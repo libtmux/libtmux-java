@@ -21,11 +21,50 @@ core.async dependency.
 
 This adapter has not shipped. Its Maven coordinate is
 `io.github.libtmux:libtmux-clojure-core-async`; there is no public release to
-install yet. To build and verify it from source, run this from the root of a
-libtmux-java clone:
+install yet. From the root of a libtmux-java clone, install the modules in
+your local Maven repository:
 
 ```console
-$ ./gradlew :libtmux-clojure-core-async:check
+$ ./gradlew \
+    :libtmux:publishToMavenLocal \
+    :libtmux-clojure:publishToMavenLocal \
+    :libtmux-clojure-core-async:publishToMavenLocal
+```
+
+Use the [Clojure consumer setup][program] for the matching `deps.edn` and its
+`:core-async` alias. To share the default local Maven repository with Gradle,
+omit `:mvn/local-repo` from that file.
+
+## Observe pane output
+
+On JDK 25 or newer with tmux 3.7 or newer, start a private server, watch its
+pane, and close the events channel. The terminal channel reports why the
+worker stopped.
+
+<!-- clojure-snippet: control -->
+```clojure
+(require '[clojure.core.async :as async]
+         '[libtmux.control :as control]
+         '[libtmux.core :as tm]
+         '[libtmux.core-async :as adapter]
+         '[libtmux.data :as data])
+
+(with-open [server (tm/start! {:binary (System/getProperty "libtmux.tmux"
+                                                           "tmux")})]
+  (let [session (tm/new-session! server {:name "demo" :command ["/bin/cat"]})
+        pane (data/exactly-one (data/panes session))]
+    (with-open [^java.lang.AutoCloseable connection
+                (control/attach! (:tmux/ref session))
+                ^java.lang.AutoCloseable owner (adapter/observe! connection)]
+      (tm/send-literal! (:tmux/ref pane) "hello")
+      (let [events (adapter/events owner)
+            [event _] (async/alts!! [events (async/timeout 5000)])]
+        (async/close! events)
+        (let [[outcome _] (async/alts!! [(adapter/terminal owner)
+                                         (async/timeout 5000)])]
+          [(= (:pane/id pane) (:pane/id event))
+           (:stream/status event) (:reason outcome)])))))
+;; => [true :event :adapter-stopped]
 ```
 
 ## Ownership and backpressure

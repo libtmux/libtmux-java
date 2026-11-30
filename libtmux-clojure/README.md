@@ -22,12 +22,17 @@ leaves ordinary Clojure collection processing local and unconstrained.
 
 The Clojure façade has not shipped. Its Maven coordinate is
 `io.github.libtmux:libtmux-clojure`; there is no public release to install yet.
-To build and verify it from source, run this from the root of a
-libtmux-java clone:
+From the root of a libtmux-java clone, install the modules in your local
+Maven repository:
 
 ```console
-$ ./gradlew :libtmux-clojure:check :integration-tests:clojureIntegrationTest
+$ ./gradlew \
+    :libtmux:publishToMavenLocal \
+    :libtmux-clojure:publishToMavenLocal
 ```
+
+Use the [consumer setup][programs] for a matching `deps.edn`. Omit its
+`:mvn/local-repo` key to use the default local Maven repository.
 
 The façade requires JDK 25 or newer. The project tests tmux 3.3a through
 3.8; [control streaming][guide-streaming] requires tmux 3.7 or newer.
