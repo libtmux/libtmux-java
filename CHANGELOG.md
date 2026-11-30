@@ -74,6 +74,9 @@ release that first shipped the module.
 
 ### Development
 
+- **CI checks the workspace test extensions against tmuxp.** The script
+  check includes the Java test resources and their installed session types.
+  (#219)
 - **Clojure uses the existing Gradle build and publication workflow.** The
   core and optional adapter join the BOM and release checks. Compatibility
   jobs cover the newest Clojure and the oldest and newest supported tmux on
