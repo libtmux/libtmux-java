@@ -84,6 +84,39 @@ also stops the tmux server it started and removes that server's directory.
 - [`libtmux.control`][control-api] — explicit control replies and owned
   output subscriptions.
 
+## Run an interactive terminal application
+
+`start-program!` starts a literal executable and argument vector. Keep the
+owner in `with-open` and use `program-pane` to send input and read the screen.
+An observation timeout leaves that owner available for another wait.
+When tmux omits the exit status, the wait reports `:status-missing`.
+
+<!-- clojure-snippet: fixture -->
+```clojure
+(require '[libtmux.core :as tm])
+(import '[java.time Duration])
+
+(with-open [server (tm/start!)
+            program (tm/start-program!
+                     server {:executable "/bin/sh"
+                             :args ["-c" "read answer; printf 'built\\n'; exit 7"]})]
+  (let [first-look (tm/wait-program! program (Duration/ofMillis 150))
+        pane (tm/program-pane program)]
+    (tm/send-literal! pane "continue")
+    (tm/send-keys! pane ["Enter"])
+    (let [exit (tm/wait-program! program (Duration/ofSeconds 5))]
+      [(:program/outcome first-look)
+       (or (= 7 (:program/status exit))
+           (= :status-missing (:program/reason exit)))
+       (boolean (some #{"built"} (tm/capture! pane)))])))
+;; => [:timed-out true true]
+```
+
+Pass just the options map to start on a private server. `run-program!`
+returns `:program/exit` and `:program/screen` after closing that private scope.
+For asynchronous observation or owning runs, submit to the bounded
+[`libtmux.async` runtime][async-api] with `{:kind :wait}`.
+
 ## Run complete programs
 
 The [Clojure API programs][programs] include their imports, entry points,

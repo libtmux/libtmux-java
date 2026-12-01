@@ -748,6 +748,21 @@ channel until [`signal-channel!`][api:libtmux.core/signal-channel!] releases it.
 - Channels: [`await-channel!`][api:libtmux.core/await-channel!],
 [`signal-channel!`][api:libtmux.core/signal-channel!]
 
+**Terminal applications.** [`start-program!`][api:libtmux.core/start-program!]
+acquires an owner for a
+literal executable and its arguments.
+[`program-pane`][api:libtmux.core/program-pane] exposes its pane.
+[`wait-program!`][api:libtmux.core/wait-program!] observes exit without stopping
+it, [`terminate-program!`][api:libtmux.core/terminate-program!]
+closes the session, and [`run-program!`][api:libtmux.core/run-program!] starts,
+observes and closes it.
+
+- Acquire: [`start-program!`][api:libtmux.core/start-program!],
+[`program-pane`][api:libtmux.core/program-pane]
+- Observe and close: [`wait-program!`][api:libtmux.core/wait-program!],
+[`terminate-program!`][api:libtmux.core/terminate-program!],
+[`run-program!`][api:libtmux.core/run-program!]
+
 **Running a command.** Anything tmux can do that is not above is reachable by
 running a command directly. [`raw!`][api:libtmux.core/raw!] runs one tmux argv
 with no shell and
@@ -794,6 +809,13 @@ Pastes an explicit buffer into a pane.
 [`set-buffer!`][api:libtmux.core/set-buffer!] supplies contents;
 [`await-text!`][api:libtmux.core/await-text!] observes pane output.
 
+### [`libtmux.core/program-pane`][libtmux.core]
+
+`(program-pane program)`
+
+Returns the original pane for input and [`capture!`][api:libtmux.core/capture!]
+while the owner is open.
+
 ### [`libtmux.core/raw!`][libtmux.core]
 
 `(raw! server argv)`
@@ -833,6 +855,17 @@ Renames a session or window and captures its current data.
 Resizes a window or pane to positive cell dimensions.
 [`apply-layout!`][api:libtmux.core/apply-layout!] arranges all panes in a
 window.
+
+### [`libtmux.core/run-program!`][libtmux.core]
+
+`(run-program! options timeout)`
+
+Starts a private program, observes exit, and closes the owner before returning.
+Accepts the options from [`start-program!`][api:libtmux.core/start-program!] and
+a positive observation timeout.
+Returns `:program/exit` data and `:program/screen` as visible lines.
+In [`libtmux.async/submit!`][api:libtmux.async/submit!], use `:kind :wait`.
+Cancelling the task waits for cleanup.
 
 ### [`libtmux.core/run-shell!`][libtmux.core]
 
@@ -963,6 +996,21 @@ and
 throws if the server still answers or a program left another one in it.
 Unlike [`open!`][api:libtmux.core/open!], which owns only a client.
 
+### [`libtmux.core/start-program!`][libtmux.core]
+
+`(start-program! options)`
+
+`(start-program! server options)`
+
+Starts an application and returns its owner for `with-open`.
+Supply `:executable` and optional `:args` vector, `:directory`, `:environment`
+string map and `:size` pair of columns and rows. Arguments pass literally.
+`:launch` takes the options from [`start!`][api:libtmux.core/start!] for a
+private server. With a server
+argument, the program borrows it and closes only its own session.
+[`program-pane`][api:libtmux.core/program-pane] gives access to the pane inside
+the scope.
+
 ### [`libtmux.core/switch-client!`][libtmux.core]
 
 `(switch-client! client session)`
@@ -970,6 +1018,13 @@ Unlike [`open!`][api:libtmux.core/open!], which owns only a client.
 Switches an explicit client to a session.
 [`detach-client!`][api:libtmux.core/detach-client!] disconnects a client instead
 of switching its session.
+
+### [`libtmux.core/terminate-program!`][libtmux.core]
+
+`(terminate-program! program)`
+
+Closes the owner and its session. As with `with-open`, a borrowed server stays
+open.
 
 ### [`libtmux.core/unlink-window!`][libtmux.core]
 
@@ -1000,6 +1055,14 @@ Removes an explicit hook.
 
 Removes a local option override.
 [`options!`][api:libtmux.core/options!] can read the resulting effective value.
+
+### [`libtmux.core/wait-program!`][libtmux.core]
+
+`(wait-program! program timeout)`
+
+Observes the original program within a positive Duration.
+Timeout and interruption leave the program under its owner. For a bounded
+[`libtmux.async/submit!`][api:libtmux.async/submit!] task, use `:kind :wait`.
 
 ### [`libtmux.core/windows!`][libtmux.core]
 
@@ -1431,6 +1494,8 @@ deliveries have drained.
   #libtmuxcorepanes
 [api:libtmux.core/paste-buffer!]:
   #libtmuxcorepaste-buffer
+[api:libtmux.core/program-pane]:
+  #libtmuxcoreprogram-pane
 [api:libtmux.core/raw!]:
   #libtmuxcoreraw
 [api:libtmux.core/refresh!]:
@@ -1441,6 +1506,8 @@ deliveries have drained.
   #libtmuxcorerename
 [api:libtmux.core/resize!]:
   #libtmuxcoreresize
+[api:libtmux.core/run-program!]:
+  #libtmuxcorerun-program
 [api:libtmux.core/run-shell!]:
   #libtmuxcorerun-shell
 [api:libtmux.core/select!]:
@@ -1469,8 +1536,12 @@ deliveries have drained.
   #libtmuxcoresplit-pane
 [api:libtmux.core/start!]:
   #libtmuxcorestart
+[api:libtmux.core/start-program!]:
+  #libtmuxcorestart-program
 [api:libtmux.core/switch-client!]:
   #libtmuxcoreswitch-client
+[api:libtmux.core/terminate-program!]:
+  #libtmuxcoreterminate-program
 [api:libtmux.core/unlink-window!]:
   #libtmuxcoreunlink-window
 [api:libtmux.core/unset-environment!]:
@@ -1479,6 +1550,8 @@ deliveries have drained.
   #libtmuxcoreunset-hook
 [api:libtmux.core/unset-option!]:
   #libtmuxcoreunset-option
+[api:libtmux.core/wait-program!]:
+  #libtmuxcorewait-program
 [api:libtmux.core/windows!]:
   #libtmuxcorewindows
 [api:libtmux.data]:

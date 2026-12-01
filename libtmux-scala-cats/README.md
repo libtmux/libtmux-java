@@ -65,6 +65,47 @@ Server.resource[IO](config).use { server =>
 
 It prints the current command of each active pane.
 
+## Run a terminal application
+
+### [`Program.start`][program]: own the application in a `Resource`
+
+Cancelling an exit wait leaves the application available for more input.
+Cancelling the owner’s `use` releases the application before returning.
+Use [`server.program(spec)`][server] to own a session on an existing server.
+
+<!-- snippet: scala-io: cats-program -->
+```scala
+import _root_.cats.effect.IO
+import io.github.libtmux.ProgramExit.{Exited, Unavailable}
+import io.github.libtmux.ProgramExit.Unavailable.Reason.STATUS_MISSING
+import io.github.libtmux.scaladsl as direct
+import io.github.libtmux.scaladsl.cats.*
+import scala.concurrent.duration.*
+
+val spec = direct.Program.Spec(
+  "/bin/sh",
+  Seq("-c", """IFS= read -r n; printf 'ANSWER=%s\n' "$n"; exit 7""")
+)
+Program.start[IO](spec).use { program =>
+  for {
+    _ <- program.pane.sendLine("42")
+    exit <- program.awaitExit(5.seconds)
+    screen <- program.pane.capture()
+    _ <- IO {
+      assert(exit.equals(new Exited(7)) ||
+        exit.equals(new Unavailable(STATUS_MISSING)))
+      assert(screen.contains("ANSWER=42"))
+    }
+  } yield ()
+}
+```
+
+Run this example against the artifacts built from this checkout.
+
+```console
+$ ./gradlew :docs:test --tests '*DocumentationSuite.*cats-program'
+```
+
 ## Observe tmux change
 
 ### [`Control.attach`][control]: observe a session rename
@@ -180,3 +221,5 @@ block.
 [reference]: https://libtmux.org/en/scala/latest/reference/
 [server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-server/
 [shell]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-shell/
+
+[program]: src/main/scala/io/github/libtmux/scaladsl/cats/Program.scala

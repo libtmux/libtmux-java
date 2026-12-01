@@ -308,6 +308,19 @@ public final class io/github/libtmux/kotlin/PaneOperationsKt {
 	public static final fun variables (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/github/libtmux/kotlin/Program {
+	public final fun awaitExit-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getPane ()Lio/github/libtmux/kotlin/Pane;
+}
+
+public final class io/github/libtmux/kotlin/ProgramKt {
+	public static final fun runProgram-WPwdCS8 (Lio/github/libtmux/ProgramSpec;JLio/github/libtmux/ServerLaunch;Lio/github/libtmux/kotlin/ExecutionPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun runProgram-WPwdCS8$default (Lio/github/libtmux/ProgramSpec;JLio/github/libtmux/ServerLaunch;Lio/github/libtmux/kotlin/ExecutionPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withProgram (Lio/github/libtmux/ProgramSpec;Lio/github/libtmux/ServerLaunch;Lio/github/libtmux/kotlin/ExecutionPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun withProgram (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/ProgramSpec;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withProgram$default (Lio/github/libtmux/ProgramSpec;Lio/github/libtmux/ServerLaunch;Lio/github/libtmux/kotlin/ExecutionPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class io/github/libtmux/kotlin/Prompt {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAsJava ()Lio/github/libtmux/Prompt;
