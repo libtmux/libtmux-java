@@ -69,27 +69,82 @@ dependencies {
 
 </details>
 
-[`Server.start`][server-start] starts a private tmux server that closing the
-[`Server`][server] stops. Make a [`Session`][session], [`Window`][window], and
-split [`Pane`][pane], run a command, and leave nothing behind:
+Save this interactive test as `Hello.java`. It types a name into a shell and
+prints the reply and its exit status. It uses the published core, JDK 25 or
+newer, and tmux 3.3a or newer on `PATH`.
 
 ```java
-import io.github.libtmux.Pane;
-import io.github.libtmux.PaneRun;
 import io.github.libtmux.Server;
-import io.github.libtmux.Session;
-import io.github.libtmux.Window;
+import io.github.libtmux.ServerEndpoint;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 
-try (Server server = Server.start()) {
-    Session session = server.newSession("demo");
-    Window window = session.newWindow("build");
-    Pane pane = window.split();
+class Hello {
+    public static void main(String[] args)
+            throws IOException, InterruptedException {
+        var root = Path.of(args.length == 0
+                ? "/tmp/libtmux-java-dev" : args[0]);
+        Files.createDirectories(root);
+        var dir = Files.createTempDirectory(root, "hi-");
+        var socket = dir.resolve("s");
+        try (var server = Server.builder().configFile(Path.of("/dev/null"))
+                .endpoint(ServerEndpoint.socketPath(socket)).build()) {
+            try {
+                var pane = server.newSession(s -> s.named("demo")
+                        .env("ENV", "/dev/null").env("PS1", "ready>")
+                        .running("sh", "-i")).activePane().orElseThrow();
+                var wait = Duration.ofSeconds(5);
+                var prompt = pane.watchText("ready>", wait).output();
+                if (!prompt.contains("ready>")) {
+                    throw new IllegalStateException("Shell prompt missing");
+                }
+                pane.sendLine("read -r name");
+                pane.sendLine("libtmux");
+                var reply = pane.run("printf 'hello from %s\\n' \"$name\"",
+                        wait);
+                System.out.println(String.join("\n", reply.output()));
+                System.out.println("exit " + reply.exitStatus().orElseThrow());
+            } finally {
+                if (server.isAlive()) {
+                    server.killServer();
+                }
+                Files.deleteIfExists(socket);
+                Files.delete(dir);
+            }
+        }
+    }
+}
+```
 
-    PaneRun ran = pane.run("echo hello from libtmux", Duration.ofSeconds(30));
+In the directory containing `Hello.java`, get the published JAR with Maven:
 
-    ran.output();                      // → [hello from libtmux]
-    ran.exitStatus().getAsInt();       // → 0
+```console
+$ mvn -q dependency:copy -Dartifact=io.github.libtmux:libtmux:0.1.2 \
+    -DoutputDirectory=.
+```
+
+Run the source file. Each run owns a new socket directory under
+`/tmp/libtmux-java-dev/` and removes it before returning.
+
+```console
+$ java -cp libtmux-0.1.2.jar Hello.java
+```
+
+```text
+hello from libtmux
+exit 0
+```
+
+From a source checkout, [`Server.start`][server-start] also creates the
+private socket and removes it on close:
+
+```java
+import io.github.libtmux.Server;
+
+try (var server = Server.start()) {
+    server.newSession("demo").name();       // → demo
 }
 ```
 

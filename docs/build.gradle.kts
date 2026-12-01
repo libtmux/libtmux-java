@@ -77,6 +77,10 @@ tasks.withType<Test>().configureEach {
     val fieldCatalog =
         rootProject.file("libtmux/src/main/resources/META-INF/io.github.libtmux/field-catalog.tsv")
 
+    val core = providers.gradleProperty("libtmuxReadmeJar").map { rootProject.file(it) }
+        .orElse(project(":libtmux").tasks.named<Jar>("jar").flatMap { it.archiveFile }.map { it.asFile })
+    inputs.file(core).withPropertyName("readmeCoreJar").withPathSensitivity(PathSensitivity.NONE)
+    doFirst { systemProperty("libtmux.docs.readmeCore", core.get().absolutePath) }
     inputs.files(classpath)
     inputs.files(documents).withPropertyName("documentation").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(sources).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
