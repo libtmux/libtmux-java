@@ -67,6 +67,9 @@ release that first shipped the module.
 
 ### Documented
 
+- **The Java quick start now runs an interactive shell against the published
+  core.** Its complete main program prints the reply and exit status.
+
 - **The Kotlin and Scala quick starts now run as standalone programs.** Each
   includes its build file and starts a private tmux session using the
   published libraries. (#203)
