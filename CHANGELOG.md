@@ -26,6 +26,13 @@ release that first shipped the module.
 
 ## Unreleased
 
+### Added
+
+- **JVM callers can own an interactive terminal program.** Java, Kotlin,
+  Clojure and the direct, Cats Effect and Ox Scala APIs let a caller send
+  input, inspect the visible screen and wait for the exit reported by tmux.
+  Closing the owner cleans up the application's session. (#172)
+
 ### Changed
 
 - **The API examples start their own tmux server.** The Java, Kotlin, Scala

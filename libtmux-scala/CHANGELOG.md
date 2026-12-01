@@ -16,6 +16,9 @@ changelog](../CHANGELOG.md).
 
 ### Added
 
+- **`Program.start` scopes a terminal application.** Send input through its
+  pane and observe the original process's typed exit. (#172)
+
 - **`Server.start` starts a private tmux server for `Using.resource`.** Closing
   it stops tmux and removes its directory. (#142)
 

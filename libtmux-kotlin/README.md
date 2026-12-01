@@ -211,6 +211,47 @@ withServer(config) { server ->
 }
 ```
 
+## Run an interactive terminal application
+
+`withProgram` owns the application session for the block. An exit
+observation can time out or be cancelled while the application keeps running.
+Closing the scope ends the application and releases its session.
+When tmux omits the exit status, the wait reports `STATUS_MISSING`.
+
+<!-- snippet: main -->
+```kotlin
+import io.github.libtmux.ProgramExit
+import io.github.libtmux.ProgramSpec
+import io.github.libtmux.kotlin.capture
+import io.github.libtmux.kotlin.sendLine
+import io.github.libtmux.kotlin.withProgram
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.runBlocking
+
+fun main() = runBlocking {
+    val spec = ProgramSpec.builder("/bin/sh")
+        .args(listOf("-c", "read answer; printf 'built\\n'; exit 7"))
+        .build()
+    withProgram(spec) { program ->
+        check(program.awaitExit(150.milliseconds) is ProgramExit.TimedOut)
+        program.pane.sendLine("continue")
+        val exit = program.awaitExit(5.seconds)
+        check(when (exit) {
+            is ProgramExit.Exited -> exit.status() == 7
+            is ProgramExit.Unavailable ->
+                exit.reason() == ProgramExit.Unavailable.Reason.STATUS_MISSING
+            else -> false
+        })
+        println(program.pane.capture().first { it == "built" })
+    }
+}
+```
+
+The program prints `built`. Use `server.withProgram(spec)` inside an existing
+server scope to keep that server alive. `runProgram(spec, timeout)` returns
+the exit and screen after closing its private scope.
+
 ## Query with typed fields
 
 ### [`Pane.command`][text-field]: fields live on the companion
