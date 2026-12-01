@@ -149,6 +149,7 @@ final class MainTest {
     void helpAndEveryLeafOutputPlacementAreBackendFree() {
         for (List<String> leaf : List.of(
                 List.of("load"),
+                List.of("check"),
                 List.of("freeze"),
                 List.of("convert"),
                 List.of("ls"),
@@ -179,6 +180,7 @@ final class MainTest {
     void malformedArgumentsLeaveMachineStdoutEmpty() throws Exception {
         for (List<String> args : List.of(
                 List.of("load"),
+                List.of("check"),
                 List.of("import", "teamocil"),
                 List.of("import", "tmuxinator"),
                 List.of("load", "x", "--unknown"),
