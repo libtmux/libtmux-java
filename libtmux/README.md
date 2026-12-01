@@ -311,6 +311,23 @@ ran.exitStatus().getAsInt();   // → 3
 ran.output();                  // → [built]
 ```
 
+When an interactive program reports a result on screen, use
+[`Pane.watchTextMatching`][pane-watch-text-matching] to match a complete line.
+The result includes the same screen the predicate tested, even on a timeout.
+
+```java
+import io.github.libtmux.Pane;
+import io.github.libtmux.TextWait;
+import java.time.Duration;
+
+// Given: Server server
+Pane pane = server.newSession(s ->
+        s.running("sh", "-c", "printf '142\\n42\\n'; exec cat"))
+        .activePane().orElseThrow();
+TextWait answer = pane.watchTextMatching("42"::equals, Duration.ofSeconds(3));
+answer.output().contains("42");  // → true
+```
+
 ### [`io.github.libtmux.query`](https://github.com/libtmux/libtmux-java/tree/master/libtmux/src/main/java/io/github/libtmux/query): filters that run and print
 
 [`FilterExpr`][filterexpr] is a `Predicate` and also a value that prints itself,
@@ -564,6 +581,7 @@ rename.getAnnotation(io.github.libtmux.catalog.Operation.class).value();   // �
 [options-and-hooks]: https://libtmux.org/en/java/latest/topics/options-and-hooks/
 [pane]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane/
 [pane-run]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-run/
+[pane-watch-text-matching]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-watch-text-matching/
 [pane_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane_-pane_/
 [reference]: https://libtmux.org/en/java/latest/reference/
 [rowformat]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-format-rowformat-rowformat/
