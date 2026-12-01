@@ -16,6 +16,10 @@ changelog](../CHANGELOG.md).
 
 ### Added
 
+- **`newSessionId`, `newWindowId` and `splitId` return the ID from tmux.**
+  Callers can record the creation even if the program exits before the next
+  listing. A window reused without a reported ID returns an empty optional.
+  (#221)
 - **`Server.captureServer()` exposes one captured tmux graph.** Sessions,
   window links, pane occurrences and clients share the same observations and
   remain local to traverse. (#20)
