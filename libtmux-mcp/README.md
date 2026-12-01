@@ -45,8 +45,19 @@ panes](#find-your-way-and-read-panes) · [Run a command](#run-a-command-and-wait
 
 ## Quick start
 
-Build the launcher. An MCP client starts it as a subprocess and speaks JSON-RPC
-over its stdin and stdout, so there is nothing to keep running:
+With JDK 25 or newer, JBang can run the published MCP server from Maven
+Central. Release `0.1.2` needs the entry point on the command line:
+
+```console
+$ jbang run --main io.github.libtmux.mcp.Main \
+    io.github.libtmux:libtmux-mcp:0.1.2
+```
+
+An MCP client sends JSON-RPC on this process's stdin and reads responses from
+stdout. When configuring a client, use `jbang` as the command and pass `run`,
+`--main`, the class, and the coordinate as separate arguments.
+
+To build the launcher from a checkout:
 
 ```console
 $ ./gradlew :libtmux-mcp:installDist
