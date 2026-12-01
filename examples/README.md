@@ -8,6 +8,7 @@ programs with a `main`, short enough to read in one go and real enough to run.
 | example | shows |
 | --- | --- |
 | [`BuildAWorkspace`](src/main/java/io/github/libtmux/examples/BuildAWorkspace.java) | making a session, a window, a split, and choosing a layout |
+| [`DebugPython`](#inspect-a-paused-python-program) | evaluating a value in pdb and checking the result after resuming Python |
 | [`FindPanesRunning`](src/main/java/io/github/libtmux/examples/FindPanesRunning.java) | typed filters over a capture, without asking tmux twice |
 | [`WatchPaneOutput`](src/main/java/io/github/libtmux/examples/WatchPaneOutput.java) | control mode: reading `%output` as tmux pushes it |
 | [`WatchWhatChanges`](src/main/java/io/github/libtmux/examples/WatchWhatChanges.java) | control mode: typed notifications as the server changes |
@@ -48,6 +49,28 @@ $ java -cp examples/build/classes/java/main:libtmux/build/classes/java/main \
 
 The Scala programs take the tmux executable, socket path and configuration file
 as their arguments. The Cats programs run their `IO` in `main`.
+
+## Inspect a paused Python program
+
+[`DebugPython.java`](src/main/java/io/github/libtmux/examples/DebugPython.java)
+runs Python's standard-library debugger on a private tmux server. Run from the
+checkout with JDK 25 or newer, tmux, and `python3` on `PATH`.
+
+```console
+$ ./gradlew :examples:compileJava
+```
+
+```console
+$ java -cp examples/build/classes/java/main:libtmux/build/classes/java/main \
+    io.github.libtmux.examples.DebugPython
+```
+
+pdb prints `result: 42` from a Python expression. The program checks that
+complete screen line, sends `continue`, then reads the file Python wrote after
+resuming. The Java program prints `Debugger printed 42` and `Program wrote 42`.
+
+Pass `43` after the class name to see the check reject it and report the screen.
+Both runs close the private server and remove the temporary debuggee files.
 
 ## Next
 

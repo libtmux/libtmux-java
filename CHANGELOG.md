@@ -67,6 +67,10 @@ release that first shipped the module.
 
 ### Documented
 
+- **`DebugPython` inspects a paused Python program.** The Java example checks
+  the complete pdb output line, then verifies the file Python wrote after
+  resuming. (#172)
+
 - **The Kotlin and Scala quick starts now run as standalone programs.** Each
   includes its build file and starts a private tmux session using the
   published libraries. (#203)
