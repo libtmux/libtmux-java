@@ -264,6 +264,20 @@ try {
 }
 ```
 
+A fast child can finish before the library can read its new handle. For a job
+with its own completion record, ask for the ID from the native creation:
+
+```java
+// Given: Server server
+var spec = SessionSpec.builder().running("true").build();
+SessionId job = server.newSessionId(spec);
+job.value().startsWith("$");        // → true
+```
+
+The reported ID confirms that tmux accepted the creation. The job's own
+record tells a coordinator whether its work completed. `newWindowId` returns
+an empty optional when tmux reuses an existing window without reporting an ID.
+
 ## Package map
 
 - **`io.github.libtmux`** — `Server`, `Session`, `Window`, `Pane`, `Client`,

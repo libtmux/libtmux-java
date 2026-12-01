@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.libtmux.Pane;
 import io.github.libtmux.PanePosition;
 import io.github.libtmux.Server;
+import io.github.libtmux.SessionSpec;
 import io.github.libtmux.SplitSpec;
 import io.github.libtmux.TmuxVersion;
 import io.github.libtmux.Window;
+import io.github.libtmux.WindowSpec;
 import io.github.libtmux.exception.TargetGoneException;
 import io.github.libtmux.exception.UnsupportedFeatureException;
 import io.github.libtmux.format.RowFormat;
@@ -23,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -174,6 +177,70 @@ final class SplitIntegrationTest {
         assertNotEquals(fromFirst.id(), fromSecond.id());
         assertTrue(fromFirst.edges().right());
         assertTrue(fromSecond.edges().right());
+    }
+
+    @Test
+    void aFastWorkerCanReturnItsCreationIdWithoutReadingTheTargetAgain(Server server, @TempDir Path directory)
+            throws Exception {
+        Path receipts = directory.resolve("jobs");
+        String[] work = {"/bin/sh", "-c", "printf '%s\\n' \"$TMUX_PANE\" >> \"$1\"", "job", receipts.toString()};
+        var awaitingReturn = new AtomicBoolean();
+        TmuxTransport delegate = new ProcessTransport();
+        TmuxTransport transport = new TmuxTransport() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (awaitingReturn.get()) {
+                    throw new AssertionError("read after a successful tmux creation: " + request.commands());
+                }
+                CommandResult result = delegate.execute(request);
+                if (request.commands().stream()
+                        .flatMap(List::stream)
+                        .anyMatch(word -> List.of("new-session", "new-window", "split-window").stream()
+                                .anyMatch(word::contains))) {
+                    awaitingReturn.set(true);
+                }
+                return result;
+            }
+
+            @Override
+            public void close() {
+                delegate.close();
+            }
+        };
+        try (Server observed = Server.using(server.config(), transport)) {
+            var anchor = observed.sessions().getFirst();
+            var window = anchor.windows().getFirst();
+            var pane = window.panes().getFirst();
+            var sessionId =
+                    observed.newSessionId(SessionSpec.builder().running(work).build());
+            assertTrue(awaitingReturn.getAndSet(false));
+            var windowId = anchor.newWindowId(WindowSpec.builder().running(work).build())
+                    .orElseThrow();
+            assertTrue(awaitingReturn.getAndSet(false));
+            var spec = SplitSpec.builder().running(work).build();
+            var viaPane = pane.splitId(spec);
+            assertTrue(awaitingReturn.getAndSet(false));
+            var viaWindow = window.splitId(spec);
+            assertTrue(awaitingReturn.getAndSet(false));
+
+            assertNotEquals(anchor.id(), sessionId);
+            assertNotEquals(window.id(), windowId);
+            assertNotEquals(viaPane, viaWindow);
+            assertTrue(Await.until(
+                    () -> Files.exists(receipts) && read(receipts).lines().count() >= 4));
+            List<String> recorded = Files.readAllLines(receipts);
+            assertEquals(4, recorded.size());
+            assertTrue(recorded.containsAll(List.of(viaPane.value(), viaWindow.value())));
+        }
+    }
+
+    @Test
+    void reusingAWindowOnlyReturnsAnIdWhenTmuxReportsOne(Server server) {
+        var session = server.sessions().getFirst();
+        var spec = WindowSpec.builder().named("reusable").reuseExisting().build();
+        var id = session.newWindowId(spec).orElseThrow();
+        assertTrue(session.newWindowId(spec).isEmpty());
+        assertEquals(id, session.newWindow(spec).id());
     }
 
     @Test
