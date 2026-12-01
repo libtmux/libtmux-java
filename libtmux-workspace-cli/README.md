@@ -114,6 +114,21 @@ It recovers topology, directories, focus and options. It does not recover
 command history.
 Writing the capture to a file takes `--save-to`.
 
+### [`tmux-workspace check`][ref-check] compares a plan with a live session
+
+Compare `workspace.yaml` with the session named in it before reusing that
+session:
+
+```console
+$ tmux-workspace check ./workspace.yaml \
+    -S /tmp/libtmux-java-dev/workspace-example.sock \
+    --json
+```
+
+The expected and observed inventories both show `editor` at index `0` with
+two panes. Exit status `0` means the topology matches. A different window at
+index `0`, a different pane count, or a missing session returns `1`.
+
 ## Find, convert, and import
 
 ### [`tmux-workspace ls`][cli-ls]: what is saved
@@ -201,6 +216,7 @@ Then the agent can:
 | command | what it does | reference |
 | --- | --- | --- |
 | `load` | builds workspaces in order, creating or reusing a session | [`load`][cli-load] |
+| `check` | compares planned windows and pane counts with a live session | [`check`][ref-check] |
 | `freeze` | captures a running session as a workspace file | [`freeze`][cli-freeze] |
 | `convert` | converts a workspace file between YAML and JSON | [`convert`][cli-convert] |
 | `import tmuxinator`, `import teamocil` | translates another tool's file into a workspace | [`import`][cli-import], [`tmuxinator`][cli-import-tmuxinator], [`teamocil`][cli-import-teamocil] |
@@ -270,6 +286,7 @@ Then the agent can:
 [configuration]: https://libtmux.org/en/java/latest/workspace/configuration/
 [output-reference]: https://libtmux.org/en/java/latest/workspace/reference/output/
 [ref]: ../docs/guide/workspace-cli.md
+[ref-check]: ../docs/guide/workspace-cli.md#checking-running-windows
 [ref-imports]: ../docs/guide/workspace-cli.md#imports
 [ref-loading]: ../docs/guide/workspace-cli.md#loading
 [ref-output]: ../docs/guide/workspace-cli.md#output

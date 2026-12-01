@@ -228,6 +228,7 @@ public final class Main {
                                     false);
                         case "convert", "teamocil", "tmuxinator" -> Documents.convert(context, leaf, report);
                         case "load" -> Execution.load(context, leaf, report);
+                        case "check" -> WorkspaceCheck.run(context, leaf, report);
                         case "freeze" -> Execution.freeze(context, leaf, report);
                         case "edit" -> Children.edit(context, leaf, report);
                         case "shell" -> Children.shell(context, leaf, report);

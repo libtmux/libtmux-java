@@ -520,9 +520,7 @@ final class Execution {
         for (WorkspacePlan.Window spec : plan.windows()) {
             if (spec.index() < 0 && spec.name().isEmpty()) continue;
             Optional<Window> found = live.stream()
-                    .filter(window -> spec.index() >= 0
-                            ? window.index().value() == spec.index()
-                            : window.name().equals(spec.name()))
+                    .filter(window -> spec.identifies(window.index().value(), window.name()))
                     .findFirst();
             if (found.isPresent()) live.remove(found.orElseThrow());
             else missing.add(spec.index() >= 0 ? "a window at index " + spec.index() : "a window named " + spec.name());
