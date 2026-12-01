@@ -41,7 +41,16 @@ leaves out](#what-it-leaves-out) · [Support and status](#support-and-status) ·
 
 ## Quick start
 
-Build the launcher from the repository root and put its directory on `PATH`:
+With JDK 25 or newer, ask the published CLI to print its help. JBang resolves
+its dependencies from Maven Central. Release `0.1.2` needs an explicit main
+class:
+
+```console
+$ jbang run --main io.github.libtmux.workspace.cli.Main \
+    io.github.libtmux:libtmux-workspace-cli:0.1.2 --help
+```
+
+To use the checkout's launcher, build it and put its directory on `PATH`:
 
 ```console
 $ ./gradlew :libtmux-workspace-cli:installDist
