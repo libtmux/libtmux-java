@@ -2,11 +2,14 @@ package io.github.libtmux;
 
 import io.github.libtmux.exception.DispatchException;
 import io.github.libtmux.exception.LibTmuxException;
+import io.github.libtmux.exception.ServerUnavailableException;
+import io.github.libtmux.snapshot.ServerSnapshot;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Polls a pane on a timer for {@link Pane#awaitText} and {@link Pane#await}. */
@@ -36,15 +39,27 @@ final class PaneWait {
 
     /** {@link Pane#watchText(String, Duration, Duration)}'s implementation. */
     static TextWait awaitText(Pane pane, String text, Duration timeout, Duration every) throws InterruptedException {
+        return watchText(pane, lines -> lines.stream().anyMatch(line -> line.contains(text)), timeout, every);
+    }
+
+    /** {@link Pane#watchTextMatching(Predicate, Duration, Duration)}'s implementation. */
+    static TextWait watchTextMatching(
+            Pane pane, Predicate<? super String> lineMatches, Duration timeout, Duration every)
+            throws InterruptedException {
+        return watchText(pane, lines -> withoutTrailingBlanks(lines).stream().anyMatch(lineMatches), timeout, every);
+    }
+
+    private static TextWait watchText(Pane pane, Predicate<List<String>> matches, Duration timeout, Duration every)
+            throws InterruptedException {
         TypedText typed = TypedText.in(pane);
         boolean[] reading = {true, false};
         AtomicReference<List<String>> seen = new AtomicReference<>(List.of());
         Ended ended = awaitCondition(
                 pane,
-                bounded -> {
-                    List<String> lines = shown(bounded, typed);
+                bounded -> shown(bounded, typed),
+                lines -> {
                     seen.set(lines);
-                    boolean found = lines.stream().anyMatch(line -> line.contains(text));
+                    boolean found = matches.test(lines);
                     if (reading[0]) {
                         reading[0] = false;
                         reading[1] = found;
@@ -69,14 +84,19 @@ final class PaneWait {
         while (end > 0 && lines.get(end - 1).isBlank()) {
             end--;
         }
-        return List.copyOf(lines.subList(0, end));
+        return lines.subList(0, end);
     }
 
     /** {@link Pane#await(Predicate, Duration, Duration)}'s implementation. */
     static WakeReason await(Pane pane, Predicate<Pane> settled, Duration timeout, Duration every)
             throws InterruptedException {
         return switch (awaitCondition(
-                pane, bounded -> settled.test(bounded.refresh().through(pane.server())), timeout, every, false)) {
+                pane,
+                bounded -> settled.test(bounded.refresh().through(pane.server())),
+                found -> found,
+                timeout,
+                every,
+                false)) {
             case SIGNALLED -> WakeReason.SIGNALLED;
             case TIMED_OUT -> WakeReason.TIMED_OUT;
             case SERVER_GONE -> WakeReason.SERVER_GONE;
@@ -106,8 +126,13 @@ final class PaneWait {
      * pane" the same way, so that one gets a second look to tell {@link WakeReason#SERVER_GONE} from a
      * failure that belongs to the caller.
      */
-    private static Ended awaitCondition(
-            Pane pane, Predicate<Pane> poll, Duration timeout, Duration every, boolean paneGoneIsAnAnswer)
+    private static <T> Ended awaitCondition(
+            Pane pane,
+            Function<Pane, T> read,
+            Predicate<T> poll,
+            Duration timeout,
+            Duration every,
+            boolean paneGoneIsAnAnswer)
             throws InterruptedException {
         Objects.requireNonNull(timeout, "timeout");
         Objects.requireNonNull(every, "every");
@@ -121,21 +146,29 @@ final class PaneWait {
         long deadline = System.nanoTime() + timeout.toNanos();
         boolean first = true;
         while (true) {
-            if (Thread.interrupted()) {
-                throw new InterruptedException(
-                        "interrupted while waiting on pane " + pane.id().value());
-            }
+            checkInterrupted(pane);
             Duration left = Duration.ofNanos(Math.max(1, deadline - System.nanoTime()));
             Duration budget = first && left.compareTo(SHORTEST_READ) < 0 ? SHORTEST_READ : left;
             first = false;
+            T observed;
             try {
-                if (poll.test(pane.through(pane.server().within(budget)))) {
-                    return Ended.SIGNALLED;
-                }
+                observed = read.apply(pane.through(pane.server().within(budget)));
             } catch (DispatchException.TimedOut expired) {
+                checkInterrupted(pane);
                 return Ended.TIMED_OUT;
             } catch (LibTmuxException unreadable) {
-                return afterFailedRead(pane, unreadable, paneGoneIsAnAnswer);
+                checkInterrupted(pane);
+                try {
+                    return afterFailedRead(pane, unreadable, paneGoneIsAnAnswer);
+                } finally {
+                    checkInterrupted(pane);
+                }
+            }
+            checkInterrupted(pane);
+            boolean matched = poll.test(observed);
+            checkInterrupted(pane);
+            if (matched) {
+                return Ended.SIGNALLED;
             }
             long remaining = deadline - System.nanoTime();
             if (remaining <= 0) {
@@ -148,25 +181,38 @@ final class PaneWait {
         }
     }
 
+    private static void checkInterrupted(Pane pane) throws InterruptedException {
+        if (Thread.interrupted()) {
+            throw new InterruptedException(
+                    "interrupted while waiting on pane " + pane.id().value());
+        }
+    }
+
     /**
      * Tells a server that went away, and a pane that did, from a read that failed for a reason of the
      * caller's.
      *
      * <p>A probe that cannot get an answer in time proves nothing either way, so the original failure
      * is what the caller sees, carrying the probe's. A pane counts as gone only when the server
-     * answers and no longer lists it; the error text is not read, because tmux words it differently
-     * across releases.
+     * answers and no longer lists it. The server may have been replaced on the same socket, so the
+     * snapshot must name the original incarnation before any pane IDs are compared.
      */
     private static Ended afterFailedRead(Pane pane, LibTmuxException unreadable, boolean paneGoneIsAnAnswer) {
         try {
-            if (!pane.server().isAlive(SHORTEST_READ)) {
+            Server server = pane.server();
+            if (paneGoneIsAnAnswer) {
+                ServerSnapshot fresh = server.within(SHORTEST_READ).snapshot();
+                if (!pane.identity().equals(server.identity(fresh))) {
+                    return Ended.SERVER_GONE;
+                }
+                if (fresh.panes().stream().noneMatch(listed -> listed.id().equals(pane.id()))) {
+                    return Ended.PANE_GONE;
+                }
+            } else if (!server.isAlive(SHORTEST_READ)) {
                 return Ended.SERVER_GONE;
             }
-            if (paneGoneIsAnAnswer
-                    && pane.server().within(SHORTEST_READ).panes().stream()
-                            .noneMatch(listed -> listed.id().equals(pane.id()))) {
-                return Ended.PANE_GONE;
-            }
+        } catch (ServerUnavailableException absent) {
+            return Ended.SERVER_GONE;
         } catch (DispatchException.TimedOut unanswered) {
             unreadable.addSuppressed(unanswered);
         }

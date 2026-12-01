@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.exception.DispatchException;
+import io.github.libtmux.exception.ServerUnavailableException;
 import io.github.libtmux.format.RowFormat;
 import io.github.libtmux.transport.CommandRequest;
 import io.github.libtmux.transport.CommandResult;
@@ -104,6 +105,61 @@ final class PaneWaitTest {
             } finally {
                 Thread.interrupted();
             }
+        }
+    }
+
+    @Test
+    void interruptionDuringLossDiagnosisCancelsTheWait() {
+        SlowTmux tmux = new SlowTmux() {
+            private boolean diagnosing;
+
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (diagnosing) {
+                    Thread.currentThread().interrupt();
+                    throw new DispatchException.Failed(
+                            "interrupted during the liveness probe",
+                            DispatchOutcome.NOT_DISPATCHED,
+                            new InterruptedException());
+                }
+                return super.execute(request);
+            }
+
+            @Override
+            CommandResult capture(Duration deadline) {
+                diagnosing = true;
+                throw new ServerUnavailableException("lost the pane");
+            }
+        };
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().getFirst();
+            try {
+                assertThrows(
+                        InterruptedException.class, () -> pane.watchTextMatching(_ -> true, Duration.ofSeconds(1)));
+            } finally {
+                Thread.interrupted();
+            }
+        }
+    }
+
+    @Test
+    void aLinePredicateSeesTheReturnedScreenInOneRead() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        tmux.screen = List.of("142", "", "42", " ", "");
+        List<String> tested = new ArrayList<>();
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().getFirst();
+            TextWait wait = pane.watchTextMatching(
+                    line -> {
+                        tested.add(line);
+                        return false;
+                    },
+                    Duration.ZERO);
+
+            assertEquals(TextOutcome.TIMED_OUT, wait.outcome());
+            assertEquals(List.of("142", "", "42"), tested);
+            assertEquals(tested, wait.output());
+            assertEquals(1, tmux.reads.get());
         }
     }
 

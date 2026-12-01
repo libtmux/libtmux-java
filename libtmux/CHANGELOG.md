@@ -16,6 +16,10 @@ changelog](../CHANGELOG.md).
 
 ### Added
 
+- **`Pane.watchTextMatching` waits for a line predicate.** Use
+  `"ready"::equals` to match the whole line. The result carries the last
+  screen even if the wait times out or the target disappears. (#172)
+
 - **`Server.captureServer()` exposes one captured tmux graph.** Sessions,
   window links, pane occurrences and clients share the same observations and
   remain local to traverse. (#20)
