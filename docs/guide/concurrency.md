@@ -88,6 +88,43 @@ blindly. [Failures, telemetry, and pane input](operating-a-service.md) has the w
 rule, and the observer that reports every call's certainty on the thread that
 made it.
 
+## A wait deadline and a worker shutdown
+
+[`WaitAndCancel`](../../examples/src/main/java/io/github/libtmux/examples/api/java/WaitAndCancel.java)
+runs two workers on a private server and checks their receipts. Use JDK 25 or
+newer, tmux 3.3a or newer, and Python 3 on `PATH`.
+
+```console
+$ ./gradlew :libtmux:jar
+```
+
+Run the complete source file from the repository root. Replace `<version>` with
+the version in the JAR filename built by Gradle.
+
+```console
+$ java -cp libtmux/build/libs/libtmux-<version>.jar \
+    examples/src/main/java/io/github/libtmux/examples/api/java/WaitAndCancel.java
+```
+
+1. A shell command writes a start receipt and waits for a release file.
+   `Pane.run` reaches its deadline with `TIMED_OUT` and an empty exit status.
+   The example checks that the completion receipt is still absent.
+2. The caller creates the release file and the same command writes its
+   completion receipt. The caller can keep working with the pane.
+3. A separate worker starts a helper in its own process session, records the
+   helper's PID, and waits for a stop request. The caller checks that the
+   helper is alive before sending the request. The worker terminates and
+   reaps the helper before writing its PID to the shutdown receipt. The
+   caller also checks that the exact helper process exited.
+
+The caller registers cleanup before starting the worker. The worker installs
+signal handlers and records that it started before it can detach the helper.
+A stop request that arrives during startup is therefore still handled.
+
+Use a worker-owned shutdown request and a bounded wait for its receipt before
+tearing down the pane or server. Closing either ends the terminal. A helper in
+a separate process session can continue until its worker stops it.
+
 ## One writer per pane
 
 Typing, pasting, and a shell run share one screen. `sendKeys`, `sendLiteral`,
