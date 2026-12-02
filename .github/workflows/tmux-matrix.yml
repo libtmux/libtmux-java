@@ -118,22 +118,24 @@ jobs:
           version: '0.12.0'
           enable-cache: false
 
-      # A release is pinned by checksum in the action; any other ref is resolved to the commit it
-      # names. The action keys its cache on the runner image, so a build made on one image is not
-      # restored onto another, and it rebuilds a restore that fails to start.
+      # A release uses a verified prebuilt archive or checksum-pinned source tarball from
+      # libtmux/setup-tmux; any other ref resolves to a 40-hex commit SHA. Custom prefixes stay
+      # off PATH so daemon and client builds remain isolated.
       - name: Build tmux ${{ matrix.tmux }}
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.tmux }}
+          version: ${{ matrix.tmux }}
           prefix: ~/tmux-builds/${{ matrix.slug }}
+          add-to-path: false
 
       # The daemon of a 3.0a or 3.1c lane is reached by this client.
       - name: Build tmux ${{ matrix.client }} for the client
         if: matrix.client
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.client }}
+          version: ${{ matrix.client }}
           prefix: ~/tmux-builds/${{ matrix.client }}
+          add-to-path: false
 
       - name: The lane runs the tmux it is named after
         env:

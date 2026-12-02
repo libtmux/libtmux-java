@@ -18,9 +18,9 @@ same thing on one machine. A release that already has `bin/tmux` is kept.
 On macOS the build finds libevent, ncurses and jemalloc through Homebrew, and
 `--only RELEASE` builds one release, which is what a macOS lane does.
 
-Each archive is checked against the SHA256 that the `build-tmux` action of
-`libtmux/.github` pins for that release, read at the commit `tmux-matrix.yml`
-pins, so a build here starts from the bytes CI starts from.
+Each archive is checked against the SHA256 that `libtmux/setup-tmux` pins in
+`releases.json`, read at the commit `tmux-matrix.yml` pins, so a build here
+starts from the bytes CI starts from.
 """
 
 import argparse
@@ -46,11 +46,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "gradle/tmux-lanes.json"
 WORKFLOW = ROOT / ".github/workflows/tmux-matrix.yml"
 RELEASES = "https://github.com/tmux/tmux/releases/download"
-DIGESTS = (
-    "https://raw.githubusercontent.com/libtmux/.github/{commit}"
-    "/actions/build-tmux/tmux-releases.json"
-)
-SHARED_ACTION_PIN = re.compile(r"libtmux/\.github/actions/build-tmux@([0-9a-f]{40})")
+DIGESTS = "https://raw.githubusercontent.com/libtmux/setup-tmux/{commit}/releases.json"
+SHARED_ACTION_PIN = re.compile(r"libtmux/setup-tmux@([0-9a-f]{40})")
 DEFAULT_DESTINATION = Path("~/tmux-builds")
 # A stalled connection ends the download; the limit is per socket operation.
 DOWNLOAD_TIMEOUT_SECONDS = 60.0
@@ -100,34 +97,42 @@ def archive_url(base: str, release: str) -> str:
 
 
 def pinned_commit(workflow: Path) -> str:
-    """Return the commit of `libtmux/.github` that the workflow pins its tmux builds to.
+    """Return the commit of `libtmux/setup-tmux` that the workflow pins its tmux builds to.
 
     >>> import tempfile
     >>> with tempfile.TemporaryDirectory() as directory:
     ...     path = Path(directory) / "w.yml"
-    ...     _ = path.write_text("uses: libtmux/.github/actions/build-tmux@" + "a" * 40)
+    ...     _ = path.write_text("uses: libtmux/setup-tmux@" + "a" * 40)
     ...     pinned_commit(path) == "a" * 40
     True
     """
     found = SHARED_ACTION_PIN.search(workflow.read_text())
     if found is None:
-        message = f"{workflow.name} does not pin the build-tmux action of libtmux/.github"
+        message = f"{workflow.name} does not pin libtmux/setup-tmux"
         raise DigestError(message)
     return found[1]
 
 
 def read_digests(url: str) -> dict[str, str]:
-    """Return each release's pinned SHA256 from the shared action's `tmux-releases.json`."""
+    """Return each release's pinned tarball SHA256 from `libtmux/setup-tmux`'s `releases.json`."""
     try:
         with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
             document = json.load(response)
     except (OSError, ValueError) as error:
         message = f"cannot read the pinned tmux digests from {url}: {error}"
         raise DigestError(message) from error
-    if not isinstance(document, dict):
-        message = f"{url} is not a table of release digests"
+    if not isinstance(document, dict) or not isinstance(document.get("releases"), list):
+        message = f"{url} is not a setup-tmux releases.json manifest"
         raise DigestError(message)
-    return {str(release): str(digest) for release, digest in document.items()}
+    digests: dict[str, str] = {}
+    for entry in document["releases"]:
+        if (
+            isinstance(entry, dict)
+            and isinstance(entry.get("version"), str)
+            and isinstance(entry.get("tarball_sha256"), str)
+        ):
+            digests[entry["version"]] = entry["tarball_sha256"]
+    return digests
 
 
 def verify_archive(archive: Path, release: str, digests: dict[str, str]) -> None:
@@ -269,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default=RELEASES, help="where release archives are published")
     parser.add_argument(
         "--digests-url",
-        help="the tmux-releases.json to verify archives against "
+        help="the releases.json to verify archives against "
         "(default: the one at the commit tmux-matrix.yml pins)",
     )
     options = parser.parse_args(argv)
