@@ -1,7 +1,7 @@
 # check-tmux-build
 
-Checks that the tmux a lane runs is the one the lane is named after. The shared
-`build-tmux` action validates a restored build before it uses it. This runs after
+Checks that the tmux a lane runs is the one the lane is named after. The
+`libtmux/setup-tmux` action validates a restored build before it uses it. This runs after
 the action and checks the wiring around it: the build under
 `~/tmux-builds/<slug>` is the release the matrix row names, a development lane
 runs a `next-X.Y` build, and the client build is the release it says.

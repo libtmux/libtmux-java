@@ -5,7 +5,7 @@
 # ///
 """Check that the tmux a lane built is the one it is named after.
 
-The `build-tmux` action validates a restored build before it uses it. This runs
+The `libtmux/setup-tmux` action validates a restored build before it uses it. This runs
 after the action and checks the wiring around it: the matrix builds each release
 under `~/tmux-builds/<slug>`, and this reads the version that build reports:
 

@@ -158,6 +158,20 @@ $ uv run scripts/build-tmux-matrix/build_tmux_matrix.py ~/tmux-builds
 It reads the lane list from `gradle/tmux-lanes.json`, so it cannot drift from
 what the matrix runs.
 
+You can also install local matrix versions (`3.0a` onward, `preview`, or git
+refs) on Linux and macOS with
+[`libtmux/mise-tmux`](https://github.com/libtmux/mise-tmux) (`v0.1.0`), which
+writes the same `<version>/bin/tmux` layout under
+`"${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/tmux"`:
+
+```console
+$ mise plugins install tmux https://github.com/libtmux/mise-tmux
+```
+
+```console
+$ mise install tmux@3.3a tmux@3.8
+```
+
 ## Checks that must pass
 
 One command has to pass before anything is proposed:
@@ -412,26 +426,25 @@ $ uv run scripts/ci-plan/ci_plan.py matrix \
 
 ### Native tmux in CI
 
-Each lane builds the tmux it is named after with the
-[`build-tmux`](https://github.com/libtmux/.github/tree/30f81842b1e639ea4e25f93f1f2543504178e228/actions/build-tmux)
-action of `libtmux/.github`, pinned to a full commit, into `~/tmux-builds/<name>`.
-A release uses the official archive and the SHA256 pin in the action's
-`tmux-releases.json`, and the action refuses a release with none, so a new one
-is pinned there first. Any other ref resolves once to a commit, and the build
-fetches that exact commit. Only the installed prefix is cached.
+Each lane installs the tmux it is named after with
+[`libtmux/setup-tmux`](https://github.com/libtmux/setup-tmux) (`v0.1.0`),
+pinned to a full commit, into `~/tmux-builds/<name>`. Releases `3.6a` onward
+(except `3.7`) use verified prebuilt archives; older releases and `3.7` build
+from checksum-pinned source tarballs in `releases.json` with bundled static
+`libevent`. Any other ref resolves once to a 40-hex commit SHA. Custom prefixes
+stay off `PATH` on daemon/client lanes via `add-to-path: false`, and only the
+installed prefix is cached.
 
-The cache key includes the runner image and its version, the architecture, the
-compiler, the versions of the build packages, the source identity and the
-action's build script. Every restored executable must match its recorded hash
-and version, start a private daemon, and report the same connected version. A
-failed check discards that job's prefix and rebuilds it, and the workflow saves
-a validated installation before the suite runs. GitHub caches are immutable, so
-a repaired exact hit fixes the current job only, and a change to the build
-script is what invalidates the key for later jobs. Never add a broad restore-key
-fallback for native binaries. The action's README has the rest.
+Source caches key on OS ABI, architecture, source identity, configure arguments,
+patches, and a prefix hash rather than weekly runner image rollouts. Every
+restored executable must match its recorded hash and version, start a private
+daemon, and report the same connected version. A failed check discards that
+job's prefix and reinstalls it, and the action saves a validated installation
+before the suite runs. Never add a broad restore-key fallback for native
+binaries. The action's README has the rest.
 
 Every `apt-get` call goes through the [`apt-get`](https://github.com/libtmux/.github/tree/30f81842b1e639ea4e25f93f1f2543504178e228/actions/apt-get)
-action of the same repository, which retries on another mirror when one hangs.
+action of `libtmux/.github`, which retries on another mirror when one hangs.
 
 [`scripts/ci-check`](../scripts/ci-check/README.md) fails when the README, this
 page or the workflows disagree with `gradle/tmux-lanes.json`. Each dispatch is
