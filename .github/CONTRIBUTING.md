@@ -350,24 +350,33 @@ added `src/main/` sources while keeping `src/test/`, `integration-tests/`, and
 `libtmux-junit5/` intact:
 
 ```console
-$ mapfile -t mod_jvm < <( \
-    git diff --name-only -M --diff-filter=MDR origin/master..HEAD \
-      | rg '(^|/)src/main/.*\.(java|kt|scala|clj)$' \
-      | rg -v '^libtmux-junit5/' \
-  ) && \
-  mapfile -t add_jvm < <( \
-    git diff --name-only -M --diff-filter=A origin/master..HEAD \
-      | rg '(^|/)src/main/.*\.(java|kt|scala|clj)$' \
-      | rg -v '^libtmux-junit5/' \
-  ) && \
-  test $(( ${#mod_jvm[@]} + ${#add_jvm[@]} )) -gt 0 && \
-  { [ "${#mod_jvm[@]}" -eq 0 ] || \
-    git restore --source=origin/master --worktree -- "${mod_jvm[@]}"; } && \
-  { [ "${#add_jvm[@]}" -eq 0 ] || rm -f -- "${add_jvm[@]}"; } && \
-  ! ./gradlew test :integration-tests:test && \
-  git restore --source=HEAD --worktree -- "${mod_jvm[@]}" "${add_jvm[@]}" && \
-  ./gradlew test :integration-tests:test
+$ : "${BITE_TEST:?set BITE_TEST to the regression test}" && \
+  wt=$(mktemp -d) && \
+  git worktree add --quiet --detach "$wt" HEAD && \
+  ( cd "$wt" && \
+    base=${BITE_BASE:-origin/master} && \
+    git diff --name-only --no-renames "$base" HEAD | \
+    grep -E '(^|/)src/main/.*\.(java|kt|scala|clj)$' | \
+    grep -Ev '^libtmux-junit5/' \
+      > bite.files && \
+    git restore --source="$base" --worktree \
+      --pathspec-from-file=bite.files && \
+    { ./gradlew test :integration-tests:test 2>&1 | tee bite.log; \
+      grep -E ' > .* FAILED$' bite.log | \
+        grep -F -- "$BITE_TEST"; } ); \
+  bite=$?; \
+  git worktree remove --force "$wt"; \
+  test "$bite" -eq 0
 ```
+
+This runs in a disposable `git worktree` at `HEAD`, so the checkout and any
+uncommitted edit stay untouched; commit the change first. Set `BITE_TEST` to
+the test method's name. `BITE_BASE` defaults to `origin/master`; set it to the
+pre-fix commit when the defect was introduced earlier in the same pull request.
+The command succeeds only when the runner reports that test as failed, and it
+prints the failure line. A missing runner, a build error or an import error
+prints no such line, so it is not a bite. Check that the printed failure is the
+assertion that describes the defect.
 
 ## Review
 
