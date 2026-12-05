@@ -44,10 +44,11 @@ being made:
 Express contracts on JDK 25 with JSpecify `@NullMarked` packages (enforced by
 NullAway and Error Prone), Java records and sealed hierarchies, `Optional<T>`
 for absent lookup results, and `AutoCloseable` resource lifecycles
-(`Server.start` with `try`-with-resources) while matching observable
-`libtmux/central` tmux semantics across Java, Kotlin, Scala, and Clojure
-bindings. Keep `io.github.libtmux.internal` unexported in `module-info.java` and
-keep `libtmux` free of runtime dependencies.
+(`Server.start` with `try`-with-resources) while matching the observable tmux
+semantics the ports document at [libtmux.org](https://libtmux.org) across Java,
+Kotlin, Scala, and Clojure bindings. Keep `io.github.libtmux.internal`
+unexported in `module-info.java` and keep `libtmux` free of runtime
+dependencies.
 
 Surface tmux and validation failures through typed
 `io.github.libtmux.exception` domain exceptions documented in `@throws`. Do not
