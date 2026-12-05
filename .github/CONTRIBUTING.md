@@ -6,7 +6,8 @@ pass before it is proposed.
 
 How this project writes prose — README, changelog, release notes, commit
 messages, API documentation, and source comments — is set out separately in
-[`WRITING.md`](WRITING.md). Read that before changing any of it.
+[`WRITING.md`](WRITING.md). Read that before changing any of it. For layer
+ownership, boundaries, and review rules, read [`REVIEW.md`](../REVIEW.md).
 
 A Gradle directory is a published artifact exactly when it declares a Maven
 publication, and the Gradle build fails when that set stops matching
@@ -339,7 +340,43 @@ What a change is expected to carry:
   that say why rather than what, no abstraction without a second caller.
 
 Commit format is in [`WRITING.md`](WRITING.md). The constraints every change is
-held to, whatever it touches, are in [`AGENTS.md`](../AGENTS.md).
+held to, whatever it touches, are in [`AGENTS.md`](../AGENTS.md) and
+[`REVIEW.md`](../REVIEW.md).
+
+For bug fixes and behavioural changes (against `origin/master`, or
+`<pre_fix_head>` when fixing a defect introduced earlier in the same pull
+request), temporarily restore modified `src/main/` sources and remove newly
+added `src/main/` sources while keeping `src/test/`, `integration-tests/`, and
+`libtmux-junit5/` intact:
+
+```console
+$ : "${BITE_TEST:?set BITE_TEST to the regression test}" && \
+  wt=$(mktemp -d) && \
+  git worktree add --quiet --detach "$wt" HEAD && \
+  ( cd "$wt" && \
+    base=${BITE_BASE:-origin/master} && \
+    git diff --name-only --no-renames "$base" HEAD | \
+    grep -E '(^|/)src/main/.*\.(java|kt|scala|clj)$' | \
+    grep -Ev '^libtmux-junit5/' \
+      > bite.files && \
+    git restore --source="$base" --worktree \
+      --pathspec-from-file=bite.files && \
+    { ./gradlew test :integration-tests:test 2>&1 | tee bite.log; \
+      grep -E ' > .* FAILED$' bite.log | \
+        grep -F -- "$BITE_TEST"; } ); \
+  bite=$?; \
+  git worktree remove --force "$wt"; \
+  test "$bite" -eq 0
+```
+
+This runs in a disposable `git worktree` at `HEAD`, so the checkout and any
+uncommitted edit stay untouched; commit the change first. Set `BITE_TEST` to
+the test method's name. `BITE_BASE` defaults to `origin/master`; set it to the
+pre-fix commit when the defect was introduced earlier in the same pull request.
+The command succeeds only when the runner reports that test as failed, and it
+prints the failure line. A missing runner, a build error or an import error
+prints no such line, so it is not a bite. Check that the printed failure is the
+assertion that describes the defect.
 
 ## Review
 
@@ -351,8 +388,9 @@ Nothing here is automated beyond the checks on the pull request, and there is no
 approval quorum — this is a small project and says so rather than describing a
 process it does not run.
 
-Disagreement about a rule is resolved by changing the rule in this file or in
-[`WRITING.md`](WRITING.md), not by making an exception in review.
+Disagreement about a rule is resolved by changing the rule in this file,
+[`REVIEW.md`](../REVIEW.md), or [`WRITING.md`](WRITING.md), not by making an
+exception in review.
 
 ## Releases
 

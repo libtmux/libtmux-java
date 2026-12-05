@@ -20,7 +20,7 @@ These hold for every change, whatever it touches:
   project's own servers are only safe to find and reap by their exact root.
   `.github/CONTRIBUTING.md` explains what goes wrong when they share.
 
-## Additional guidance
+## Which policy applies
 
 This file routes; it does not restate. Read the policy that governs the change
 being made:
@@ -34,23 +34,24 @@ being made:
   are in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md#checking-the-scripts).
 - Contribution workflow, building, testing, and pull requests:
   [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+- Design, planning, and pull request review decisions: [REVIEW.md](REVIEW.md)
 - Reporting a vulnerability:
   [GitHub security advisories](https://github.com/libtmux/libtmux-java/security/advisories/new)
 - Cutting a release: [`RELEASING.md`](RELEASING.md)
 
-## Python typing
+## Java typing and error handling
 
-Give callers the most precise signature that covers supported behavior. Use
-`object` for a parameter only when every value is valid or when the function
-accepts unknown input for validation. Narrow unknown values before using them.
-Reserve `Any` for an inherently dynamic interface where Python cannot express
-the input contract. Explain the reason there and keep unchecked values out of
-the rest of the API.
+Express contracts on JDK 25 with JSpecify `@NullMarked` packages (enforced by
+NullAway and Error Prone), Java records and sealed hierarchies, `Optional<T>`
+for absent lookup results, and `AutoCloseable` resource lifecycles
+(`Server.start` with `try`-with-resources) while matching the observable tmux
+semantics the ports document at [libtmux.org](https://libtmux.org) across Java,
+Kotlin, Scala, and Clojure bindings. Keep `io.github.libtmux.internal`
+unexported in `module-info.java` and keep `libtmux` free of runtime
+dependencies.
 
-Before weakening a type, inspect real callers and try a precise alternative.
-A union can describe known alternatives, a protocol can name the operations a
-caller must provide, and a type parameter can preserve the relationship between
-an input and its result. Try both a supported call and a plausible misuse with
-ty. Check what downstream callers infer, whether the error is understandable,
-and whether existing valid calls still work. Never widen a type, cast a value,
-or suppress a diagnostic solely to make the checker pass.
+Surface tmux and validation failures through typed
+`io.github.libtmux.exception` domain exceptions documented in `@throws`. Do not
+swallow exceptions in empty `catch` blocks, widen typed contracts to `Object`,
+or add `@SuppressWarnings` annotations solely to silence Error Prone, NullAway,
+`javac`, Kotlin, Scala, or Clojure diagnostics instead of fixing the cause.
