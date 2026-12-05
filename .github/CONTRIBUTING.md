@@ -6,7 +6,8 @@ pass before it is proposed.
 
 How this project writes prose — README, changelog, release notes, commit
 messages, API documentation, and source comments — is set out separately in
-[`WRITING.md`](WRITING.md). Read that before changing any of it.
+[`WRITING.md`](WRITING.md). Read that before changing any of it. For layer
+ownership, boundaries, and review rules, read [`REVIEW.md`](../REVIEW.md).
 
 A Gradle directory is a published artifact exactly when it declares a Maven
 publication, and the Gradle build fails when that set stops matching
@@ -339,7 +340,34 @@ What a change is expected to carry:
   that say why rather than what, no abstraction without a second caller.
 
 Commit format is in [`WRITING.md`](WRITING.md). The constraints every change is
-held to, whatever it touches, are in [`AGENTS.md`](../AGENTS.md).
+held to, whatever it touches, are in [`AGENTS.md`](../AGENTS.md) and
+[`REVIEW.md`](../REVIEW.md).
+
+For bug fixes and behavioural changes (against `origin/master`, or
+`<pre_fix_head>` when fixing a defect introduced earlier in the same pull
+request), temporarily restore modified `src/main/` sources and remove newly
+added `src/main/` sources while keeping `src/test/`, `integration-tests/`, and
+`libtmux-junit5/` intact:
+
+```console
+$ mapfile -t mod_jvm < <( \
+    git diff --name-only -M --diff-filter=MDR origin/master..HEAD \
+      | rg '(^|/)src/main/.*\.(java|kt|scala|clj)$' \
+      | rg -v '^libtmux-junit5/' \
+  ) && \
+  mapfile -t add_jvm < <( \
+    git diff --name-only -M --diff-filter=A origin/master..HEAD \
+      | rg '(^|/)src/main/.*\.(java|kt|scala|clj)$' \
+      | rg -v '^libtmux-junit5/' \
+  ) && \
+  test $(( ${#mod_jvm[@]} + ${#add_jvm[@]} )) -gt 0 && \
+  { [ "${#mod_jvm[@]}" -eq 0 ] || \
+    git restore --source=origin/master --worktree -- "${mod_jvm[@]}"; } && \
+  { [ "${#add_jvm[@]}" -eq 0 ] || rm -f -- "${add_jvm[@]}"; } && \
+  ! ./gradlew test :integration-tests:test && \
+  git restore --source=HEAD --worktree -- "${mod_jvm[@]}" "${add_jvm[@]}" && \
+  ./gradlew test :integration-tests:test
+```
 
 ## Review
 
@@ -351,8 +379,9 @@ Nothing here is automated beyond the checks on the pull request, and there is no
 approval quorum — this is a small project and says so rather than describing a
 process it does not run.
 
-Disagreement about a rule is resolved by changing the rule in this file or in
-[`WRITING.md`](WRITING.md), not by making an exception in review.
+Disagreement about a rule is resolved by changing the rule in this file,
+[`REVIEW.md`](../REVIEW.md), or [`WRITING.md`](WRITING.md), not by making an
+exception in review.
 
 ## Releases
 
