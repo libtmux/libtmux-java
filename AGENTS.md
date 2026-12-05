@@ -20,7 +20,7 @@ These hold for every change, whatever it touches:
   project's own servers are only safe to find and reap by their exact root.
   `.github/CONTRIBUTING.md` explains what goes wrong when they share.
 
-## Additional guidance
+## Which policy applies
 
 This file routes; it does not restate. Read the policy that governs the change
 being made:
@@ -34,6 +34,7 @@ being made:
   are in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md#checking-the-scripts).
 - Contribution workflow, building, testing, and pull requests:
   [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+- Design, planning, and pull request review decisions: [REVIEW.md](REVIEW.md)
 - Reporting a vulnerability:
   [GitHub security advisories](https://github.com/libtmux/libtmux-java/security/advisories/new)
 - Cutting a release: [`RELEASING.md`](RELEASING.md)
