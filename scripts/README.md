@@ -10,7 +10,7 @@ Python in a directory of its own with a README and tests, and is run through
 | [`build-tmux-matrix/`](build-tmux-matrix/README.md) | Build every tmux release the matrix tests into one tree |
 | [`check-tmux-build/`](check-tmux-build/README.md) | Check that a lane's tmux is the release it is named after |
 | [`ci-check/`](ci-check/README.md) | Check that the docs and workflows agree with `gradle/tmux-lanes.json` |
-| [`ci-plan/`](ci-plan/README.md) | Plan the jobs of the tmux matrix workflow and check their results |
+| [`ci-plan/`](ci-plan/README.md) | Classify PR changes, plan tmux matrix lanes, and verify job outcomes |
 | [`lib/`](lib/README.md) | `bounded`: run a command under a time limit that also stops what it started |
 | [`no-tmux-survivors/`](no-tmux-survivors/README.md) | Fail a job when a tmux server outlived its suite |
 | [`pty-helper/`](pty-helper/README.md) | Read from and wait on a child on a pseudo-terminal; test data the Java tests import |
