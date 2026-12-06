@@ -23,9 +23,16 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import NamedTuple
+
+# Importing a shared module must not leave a __pycache__ in the checkout.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
+
+import bounded
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "gradle/tmux-lanes.json"
@@ -92,6 +99,7 @@ class Plan(NamedTuple):
             "scope": self.scope,
             "lanes": json.dumps({"include": list(self.lanes)}, separators=(",", ":")),
             "jobs": str(self.jobs),
+            "should_run": "true",
         }
 
 
@@ -321,19 +329,166 @@ def expected_result(job: str) -> str:
     return "success" if job else "failure"
 
 
-def verify_needs(needs: Mapping[str, Mapping[str, object]]) -> list[str]:
+def verify_needs(
+    needs: Mapping[str, Mapping[str, object]],
+    *,
+    should_run: bool = True,
+) -> list[str]:
     """Return what is wrong with the results the aggregate job saw.
 
     Every job must have succeeded. The preview lanes are allowed to fail
-    without failing `lanes`, so they cannot fail this either.
+    without failing `lanes`, so they cannot fail this either. When path
+    filtering skipped `lanes` on an unchanged pull request, `lanes` may report
+    `skipped` instead of `success`, while `plan` must still have succeeded.
     """
     problems = []
     for name, info in sorted(needs.items()):
         expected = expected_result(name)
         result = info.get("result")
+        if not should_run and name == "lanes" and result == "skipped":
+            continue
         if result != expected:
             problems.append(f"{name} reported {result}, expected {expected}")
     return problems
+
+
+CHANGE_KEYS = (
+    "scripts",
+    "jvm",
+    "clojure",
+    "tmux_matrix",
+    "docs",
+    "release_rehearsal",
+)
+_PYTHON_TEST_RESOURCE = re.compile(r"^[^/]+/src/test/resources/.*\.py$")
+_JVM_EXACT = frozenset(
+    {
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+        "capabilities.json",
+        "deps.edn",
+        ".github/workflows/ci.yml",
+    }
+)
+_CLOJURE_EXACT = frozenset(
+    {
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+        "deps.edn",
+        ".github/workflows/clojure-compatibility.yml",
+    }
+)
+_MATRIX_EXACT = frozenset(
+    {
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+        ".github/workflows/tmux-matrix.yml",
+    }
+)
+_DOCS_EXACT = frozenset(
+    {
+        "README.md",
+        "MIGRATION.md",
+        "CHANGELOG.md",
+        "capabilities.json",
+        ".github/workflows/docs.yml",
+    }
+)
+
+
+def classify_changes(paths: Sequence[str]) -> dict[str, bool]:
+    """Classify changed repository paths into workflow surface flags."""
+    flags = dict.fromkeys(CHANGE_KEYS, False)
+    for raw in paths:
+        path = raw.strip().lstrip("./")
+        if not path:
+            continue
+        if (
+            path.startswith(("scripts/", ".github/actions/workspace-python/"))
+            or _PYTHON_TEST_RESOURCE.match(path) is not None
+        ):
+            flags["scripts"] = True
+        if (
+            path.startswith(
+                (
+                    "libtmux/",
+                    "libtmux-",
+                    "build-logic/",
+                    "gradle/",
+                    "integration-tests/",
+                    "examples/",
+                    "benchmarks/",
+                    "tools/",
+                    "module-tests/",
+                    "docs/src/",
+                    ".github/actions/",
+                )
+            )
+            or path in _JVM_EXACT
+        ):
+            flags["jvm"] = True
+        if (
+            path.startswith(
+                (
+                    "libtmux/",
+                    "libtmux-clojure",
+                    "integration-tests/",
+                    "build-logic/",
+                    "gradle/",
+                )
+            )
+            or path in _CLOJURE_EXACT
+        ):
+            flags["clojure"] = True
+        if (
+            path.startswith(
+                (
+                    "libtmux/",
+                    "libtmux-",
+                    "build-logic/",
+                    "gradle/",
+                    "integration-tests/",
+                    ".github/actions/workspace-python/",
+                )
+            )
+            or path in _MATRIX_EXACT
+        ):
+            flags["tmux_matrix"] = True
+        if path.startswith(("docs/", "libtmux/", "libtmux-", "examples/")) or path in _DOCS_EXACT:
+            flags["docs"] = True
+        if (
+            flags["jvm"]
+            or path.startswith(("scripts/release-checks/", "scripts/verify-staged-release/"))
+            or path == ".github/workflows/release.yml"
+        ):
+            flags["release_rehearsal"] = True
+    return flags
+
+
+def detect_changes(
+    *,
+    event: str,
+    base_sha: str = "",
+    head_sha: str = "",
+    repo_root: pathlib.Path = ROOT,
+) -> dict[str, bool]:
+    """Return workflow surface flags for an event, failing open on non-PR or git errors."""
+    if event != "pull_request" or not base_sha or not head_sha:
+        return dict.fromkeys(CHANGE_KEYS, True)
+    try:
+        diff = bounded.run(
+            ["git", "-C", str(repo_root), "diff", "--name-only", f"{base_sha}...{head_sha}"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return dict.fromkeys(CHANGE_KEYS, True)
+    return classify_changes(diff.stdout.splitlines())
 
 
 def _summary(plan: Plan) -> str:
@@ -342,6 +497,18 @@ def _summary(plan: Plan) -> str:
 
 
 def _run_matrix(args: argparse.Namespace) -> int:
+    if args.should_run.lower() == "false":
+        outputs = {
+            "scope": "skipped",
+            "lanes": '{"include":[]}',
+            "jobs": "0",
+            "should_run": "false",
+        }
+        print("scope: skipped\nlanes: (skipped by path filter)\njobs: 0")
+        if args.github_output:
+            with pathlib.Path(args.github_output).open("a") as output:
+                output.writelines(f"{k}={v}\n" for k, v in outputs.items())
+        return 0
     plan = make_plan(
         load_manifest(args.manifest),
         event=args.event,
@@ -359,14 +526,30 @@ def _run_matrix(args: argparse.Namespace) -> int:
 
 
 def _run_verify(args: argparse.Namespace) -> int:
-    problems = verify_needs(json.loads(args.needs))
+    should_run = args.should_run.lower() != "false"
+    problems = verify_needs(json.loads(args.needs), should_run=should_run)
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
 
 
+def _run_changes(args: argparse.Namespace) -> int:
+    flags = detect_changes(
+        event=args.event,
+        base_sha=args.base_sha,
+        head_sha=args.head_sha,
+        repo_root=args.repo_root,
+    )
+    for key, enabled in flags.items():
+        print(f"{key}={str(enabled).lower()}")
+    if args.github_output:
+        with pathlib.Path(args.github_output).open("a") as output:
+            output.writelines(f"{key}={str(enabled).lower()}\n" for key, enabled in flags.items())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Plan the matrix, or check the results of the jobs it ran."""
+    """Plan the matrix, classify changes, or check the results of the jobs it ran."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -377,13 +560,23 @@ def main(argv: list[str] | None = None) -> int:
     matrix.add_argument("--tmux-ref", default="")
     matrix.add_argument("--jdk", default="")
     matrix.add_argument("--tmate", default="")
+    matrix.add_argument("--should-run", default="true")
     matrix.add_argument("--github-output", default="")
     matrix.add_argument("--manifest", type=pathlib.Path, default=MANIFEST)
     matrix.set_defaults(handler=_run_matrix)
 
     verify = subparsers.add_parser("verify", help="check the aggregate job's needs")
     verify.add_argument("--needs", required=True, help="the JSON of `needs`")
+    verify.add_argument("--should-run", default="true")
     verify.set_defaults(handler=_run_verify)
+
+    changes = subparsers.add_parser("changes", help="classify changed paths for workflows")
+    changes.add_argument("--event", required=True)
+    changes.add_argument("--base-sha", default="")
+    changes.add_argument("--head-sha", default="")
+    changes.add_argument("--repo-root", type=pathlib.Path, default=ROOT)
+    changes.add_argument("--github-output", default="")
+    changes.set_defaults(handler=_run_changes)
 
     args = parser.parse_args(argv)
     try:

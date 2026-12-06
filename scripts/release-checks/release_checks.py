@@ -30,6 +30,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 import bounded
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+MANIFEST = ROOT / "gradle/tmux-lanes.json"
 PUBLISHABLE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|milestone|rc)\.[0-9]+)?")
 PASSPHRASE_PROPERTY = "ORG_GRADLE_PROJECT_signingInMemoryKeyPassword"
 # Seconds `gh run list` may take: it is one API request.
@@ -119,6 +120,70 @@ def ci_passed(workflow: str, commit: str) -> None:
         raise ReleaseCheckError(message)
 
 
+def expected_full_matrix_jobs(manifest_path: pathlib.Path = MANIFEST) -> set[str]:
+    """Return every required JDK-25 non-preview job name in a full tmux matrix run."""
+    document = json.loads(manifest_path.read_text(encoding="utf-8"))
+    lanes = {f"tmux {lane}, jdk 25" for lane in document["lanes"]}
+    rejections = {f"tmux {lane}, jdk 25 (must be refused)" for lane in document["rejectionLanes"]}
+    return lanes | rejections
+
+
+def full_matrix_passed(
+    commit: str,
+    *,
+    workflow: str = "tmux-matrix.yml",
+    manifest_path: pathlib.Path = MANIFEST,
+) -> tuple[bool, str]:
+    """Return `(True, run_id)` if `commit` already passed every non-preview tmux lane."""
+    if not commit:
+        return False, ""
+    try:
+        required = expected_full_matrix_jobs(manifest_path)
+        listed = bounded.run(
+            [
+                "gh",
+                "run",
+                "list",
+                "--workflow",
+                workflow,
+                "--commit",
+                commit,
+                "--limit",
+                "20",
+                "--json",
+                "databaseId,conclusion",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=NETWORK_SECONDS,
+        )
+        for run in json.loads(listed.stdout):
+            if run.get("conclusion") != "success":
+                continue
+            run_id = str(run.get("databaseId", ""))
+            if not run_id:
+                continue
+            viewed = bounded.run(
+                ["gh", "run", "view", run_id, "--json", "jobs"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=NETWORK_SECONDS,
+            )
+            jobs = {
+                str(job.get("name", "")): job.get("conclusion")
+                for job in json.loads(viewed.stdout).get("jobs", [])
+            }
+            if required.issubset({name for name, concl in jobs.items() if concl == "success"}) and (
+                "required" not in jobs or jobs["required"] == "success"
+            ):
+                return True, run_id
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, TypeError):
+        return False, ""
+    return False, ""
+
+
 def append_environment(path: pathlib.Path, name: str, value: str) -> None:
     """Append `name=value` to a GitHub environment file, safely for any value."""
     delimiter = f"ghadelimiter_{uuid.uuid4().hex}"
@@ -137,6 +202,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     passed = commands.add_parser("ci-passed", help="require a successful CI run for the commit")
     passed.add_argument("--workflow", default="ci.yml")
     passed.add_argument("--commit", default=os.environ.get("GITHUB_SHA", ""))
+    full_matrix = commands.add_parser(
+        "full-matrix-passed",
+        help="check whether a full non-preview tmux matrix already passed for the commit",
+    )
+    full_matrix.add_argument("--workflow", default="tmux-matrix.yml")
+    full_matrix.add_argument("--commit", default=os.environ.get("GITHUB_SHA", ""))
+    full_matrix.add_argument("--manifest", type=pathlib.Path, default=MANIFEST)
     commands.add_parser("carry-passphrase", help="pass the signing passphrase on if there is one")
     options = parser.parse_args(argv)
     try:
@@ -151,6 +223,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif options.command == "ci-passed":
             ci_passed(options.workflow, options.commit)
             print(f"{options.workflow} passed on {options.commit}")
+        elif options.command == "full-matrix-passed":
+            reused, run_id = full_matrix_passed(
+                options.commit, workflow=options.workflow, manifest_path=options.manifest
+            )
+            output_path = os.environ.get("GITHUB_OUTPUT")
+            if output_path:
+                with pathlib.Path(output_path).open("a", encoding="utf-8") as handle:
+                    handle.write(f"reuse={'true' if reused else 'false'}\n")
+                    handle.write(f"run_id={run_id}\n")
+            print(
+                f"reusing full tmux-matrix run {run_id} for {options.commit}"
+                if reused
+                else f"no reusable full tmux-matrix run for {options.commit}"
+            )
         else:
             # A signing key may or may not carry a passphrase, and an unset secret arrives
             # as an empty string rather than as nothing. The publisher does not treat blank

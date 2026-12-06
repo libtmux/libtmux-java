@@ -629,8 +629,76 @@ class CommandLineTest(unittest.TestCase):
         """The aggregate step exits nonzero on any non-success."""
         good = json.dumps({"lanes": {"result": "success"}})
         bad = json.dumps({"lanes": {"result": "failure"}})
+        skipped = json.dumps({"plan": {"result": "success"}, "lanes": {"result": "skipped"}})
         assert plan.main(["verify", "--needs", good]) == 0
         assert plan.main(["verify", "--needs", bad]) == 1
+        assert plan.main(["verify", "--needs", skipped]) == 1
+        assert plan.main(["verify", "--needs", skipped, "--should-run", "false"]) == 0
+        assert (
+            plan.main(
+                [
+                    "verify",
+                    "--needs",
+                    json.dumps({"plan": {"result": "failure"}, "lanes": {"result": "skipped"}}),
+                    "--should-run",
+                    "false",
+                ]
+            )
+            == 1
+        )
+
+
+class ChangesTest(unittest.TestCase):
+    """Path classification enables only affected surfaces and fails open."""
+
+    def test_policy_markdown_skips_heavy_suites(self) -> None:
+        """Editing policy prose leaves heavy suites false."""
+        flags = plan.classify_changes(["AGENTS.md", "REVIEW.md", ".github/CONTRIBUTING.md"])
+        assert not any(flags.values())
+
+    def test_scripts_only_enables_scripts_and_not_jvm(self) -> None:
+        """Editing a script README or check skips JVM/Clojure/docs."""
+        flags = plan.classify_changes(["scripts/ci-check/ci_check.py"])
+        assert flags == {
+            "scripts": True,
+            "jvm": False,
+            "clojure": False,
+            "tmux_matrix": False,
+            "docs": False,
+            "release_rehearsal": False,
+        }
+
+    def test_release_script_also_enables_release_rehearsal(self) -> None:
+        """Editing release verification scripts still runs release rehearsal."""
+        flags = plan.classify_changes(["scripts/verify-staged-release/verify_staged_release.py"])
+        assert flags["scripts"] is True
+        assert flags["release_rehearsal"] is True
+        assert flags["jvm"] is False
+
+    def test_core_java_enables_all_downstream_suites(self) -> None:
+        """Editing core libtmux enables JVM, Clojure, tmux matrix, docs, and rehearsal."""
+        flags = plan.classify_changes(["libtmux/src/main/java/io/github/libtmux/Server.java"])
+        assert flags == {
+            "scripts": False,
+            "jvm": True,
+            "clojure": True,
+            "tmux_matrix": True,
+            "docs": True,
+            "release_rehearsal": True,
+        }
+
+    def test_non_pr_and_missing_diff_fail_open(self) -> None:
+        """Push, merge_group, and failed git diffs enable every surface."""
+        for event in ("push", "merge_group", "schedule", "workflow_dispatch"):
+            assert all(plan.detect_changes(event=event).values())
+        assert all(
+            plan.detect_changes(
+                event="pull_request",
+                base_sha="0" * 40,
+                head_sha="1" * 40,
+                repo_root=pathlib.Path("/nonexistent/repo"),
+            ).values()
+        )
 
 
 if __name__ == "__main__":

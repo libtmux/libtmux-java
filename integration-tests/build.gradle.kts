@@ -64,43 +64,54 @@ val clojureIntegrationTest =
         mainClass.set("clojure.main")
         args("-m", "libtmux.internal.test-runner", "test")
         systemProperty("libtmux.clojure.expected", integrationClojureVersion)
+        val clojureTestDir = layout.projectDirectory.dir("src/test/clojure")
+        val clojureTestTree = fileTree(clojureTestDir) { include("**/*_test.clj") }
+        val customNamespaces = providers.gradleProperty("libtmuxClojureTestNamespaces")
         val namespaces =
-            provider {
-                fileTree("src/test/clojure") { include("**/*_test.clj") }
+            providers.provider {
+                val rootDir = clojureTestDir.asFile
+                clojureTestTree
                     .files
                     .sorted()
                     .joinToString(",") { source ->
-                        source.relativeTo(file("src/test/clojure"))
+                        source.relativeTo(rootDir)
                             .invariantSeparatorsPath
                             .removeSuffix(".clj")
                             .replace('_', '-')
                             .replace('/', '.')
                     }
             }
-        doFirst {
-            systemProperty(
-                "libtmux.clojure.test-namespaces",
-                providers.gradleProperty("libtmuxClojureTestNamespaces").orNull ?: namespaces.get(),
-            )
-        }
+        jvmArgumentProviders.add(
+            CommandLineArgumentProvider {
+                listOf(
+                    "-Dlibtmux.clojure.test-namespaces=${customNamespaces.orNull ?: namespaces.get()}",
+                )
+            },
+        )
         jvmArgs("-Dclojure.main.report=stderr")
+        val javaVersion = providers.gradleProperty("libtmuxJavaVersion").getOrElse("25").toInt()
         javaLauncher.set(javaToolchains.launcherFor {
-            languageVersion.set(
-                JavaLanguageVersion.of(
-                    providers.gradleProperty("libtmuxJavaVersion").getOrElse("25").toInt(),
-                ),
-            )
+            languageVersion.set(JavaLanguageVersion.of(javaVersion))
         })
+        inputs.property("clojureJavaVersion", javaVersion)
         environment.remove("TMUX")
         environment.remove("TMUX_PANE")
         environment("TMUX_TMPDIR", "/tmp/libtmux-java-test")
         systemProperty("libtmux.docs.root", rootProject.projectDir.path)
-        systemProperty(
-            "libtmux.tmux",
-            providers.gradleProperty("libtmuxTmuxBinary").getOrElse("tmux"),
-        )
+        val tmuxBinary = providers.gradleProperty("libtmuxTmuxBinary").getOrElse("tmux")
+        systemProperty("libtmux.tmux", tmuxBinary)
+        val searchPath = providers.environmentVariable("PATH")
+        inputs.files(providers.provider {
+            val binary = if (tmuxBinary.contains(File.separatorChar)) {
+                File(tmuxBinary)
+            } else {
+                searchPath.orNull.orEmpty().split(File.pathSeparator).map { File(it, tmuxBinary) }.firstOrNull(File::canExecute)
+            }
+            listOfNotNull(binary?.takeIf(File::isFile))
+        }).withPropertyName("clojureTmuxBinary").withPathSensitivity(PathSensitivity.NONE)
         providers.gradleProperty("libtmuxTmuxExpected").orNull?.let {
             systemProperty("libtmux.tmux.expected", it)
+            inputs.property("clojureTmuxExpected", it)
         }
         inputs.files(
             rootProject.fileTree(rootProject.projectDir) {
@@ -116,12 +127,13 @@ val prepareClojureIntegrationClasspath =
         description = "Writes the reusable native Clojure integration classpath."
         dependsOn(tasks.named("testClasses"))
         val destination = layout.buildDirectory.file("clojure/integration-classpath.txt")
-        inputs.files(sourceSets.test.map { it.runtimeClasspath })
+        val testRuntime = sourceSets.test.map { it.runtimeClasspath }
+        inputs.files(testRuntime)
         outputs.file(destination)
         doLast {
             destination.get().asFile.apply {
                 parentFile.mkdirs()
-                writeText(sourceSets.test.get().runtimeClasspath.asPath + "\n")
+                writeText(testRuntime.get().asPath + "\n")
             }
         }
     }

@@ -106,30 +106,33 @@ val clojureDependencyMetadata =
         val depsEdn = layout.projectDirectory.file("deps.edn")
         val exampleDepsEdn = layout.projectDirectory.file("examples/api/clojure/deps.edn")
         val gradleProperties = layout.projectDirectory.file("gradle.properties")
+        val clojureVersion = libs.versions.clojure
+        val coreAsyncVersion = libs.versions.core.async
+        val rootDirFile = layout.projectDirectory.asFile
         inputs.files(depsEdn, exampleDepsEdn, gradleProperties)
         doLast {
-            val clojureVersion = libs.versions.clojure.get()
-            val coreAsyncVersion = libs.versions.core.async.get()
+            val clojureVer = clojureVersion.get()
+            val coreAsyncVer = coreAsyncVersion.get()
             val developmentVersion =
                 gradleProperties.asFile.useLines { lines ->
                     lines.first { it.startsWith("libtmuxVersion=") }.substringAfter('=')
                 }
             val expected =
                 mapOf(
-                    "org.clojure/clojure" to clojureVersion,
-                    "org.clojure/core.async" to coreAsyncVersion,
+                    "org.clojure/clojure" to clojureVer,
+                    "org.clojure/core.async" to coreAsyncVer,
                     "io.github.libtmux/libtmux" to developmentVersion,
                     "io.github.libtmux/libtmux-junit5" to developmentVersion,
                 )
             val examplesExpected =
                 mapOf(
-                    "org.clojure/clojure" to clojureVersion,
+                    "org.clojure/clojure" to clojureVer,
                     "io.github.libtmux/libtmux-clojure" to developmentVersion,
                     "io.github.libtmux/libtmux-clojure-core-async" to developmentVersion,
                 )
             listOf(depsEdn to expected, exampleDepsEdn to examplesExpected).forEach { (source, baseline) ->
                 val declared = source.asFile.readText()
-                val location = source.asFile.relativeTo(projectDir)
+                val location = source.asFile.relativeTo(rootDirFile)
                 baseline.forEach { (coordinate, version) ->
                     val declaredVersions =
                         Regex("${Regex.escape(coordinate)}\\s+\\{:mvn/version\\s+\"([^\"]+)\"")

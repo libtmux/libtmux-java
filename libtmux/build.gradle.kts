@@ -185,11 +185,12 @@ fun registerOperationCatalogGenerator(
         group = "documentation"
         description = "Runs the operation-catalog Doclet over this module's sources, emitting operation-catalog.json."
 
-        val docletClasspath = catalogDoclet
+        val docletClass = operationCatalogDocletClass
+        val docletClasspath: FileCollection = files(catalogDoclet)
         // module-info.java documents a module, not a type; the Doclet only walks classes and
         // interfaces, and feeding it in would push javadoc into module mode for no benefit here.
         val sources = sourceSets.main.get().allJava.matching { exclude("module-info.java") }
-        val compileClasspath = sourceSets.main.get().compileClasspath
+        val compileClasspath: FileCollection = files(sourceSets.main.get().compileClasspath)
 
         inputs.files(sources).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.files(compileClasspath)
@@ -198,7 +199,7 @@ fun registerOperationCatalogGenerator(
         inputs.files(docletClasspath)
             .withPropertyName("catalogDocletClasspath")
             .withNormalizer(ClasspathNormalizer::class.java)
-        inputs.property("doclet", operationCatalogDocletClass)
+        inputs.property("doclet", docletClass)
         outputs.file(jsonFile)
         if (markdownFile != null) {
             outputs.file(markdownFile)
@@ -214,7 +215,7 @@ fun registerOperationCatalogGenerator(
         argumentProviders.add(
             CommandLineArgumentProvider {
                 val arguments = mutableListOf(
-                    "-doclet", operationCatalogDocletClass,
+                    "-doclet", docletClass,
                     "-docletpath", docletClasspath.asPath,
                     "-classpath", compileClasspath.asPath,
                     "-private",
@@ -248,15 +249,17 @@ val checkOperationsReferenceIsCurrent =
         group = "verification"
         description = "Fails when docs/reference/operations.md is stale against the current @Operation catalog."
         dependsOn(generateOperationCatalog)
-        inputs.file(generatedOperationsReference)
-        inputs.file(checkedInOperationsReference)
+        val generatedFile = generatedOperationsReference
+        val checkedInFile = checkedInOperationsReference
+        inputs.file(generatedFile)
+        inputs.file(checkedInFile)
 
         doLast {
-            require(checkedInOperationsReference.isFile) {
+            require(checkedInFile.isFile) {
                 "docs/reference/operations.md does not exist; run :libtmux:updateOperationsReference"
             }
-            val expected = generatedOperationsReference.get().asFile.readText()
-            val actual = checkedInOperationsReference.readText()
+            val expected = generatedFile.get().asFile.readText()
+            val actual = checkedInFile.readText()
             require(expected == actual) {
                 "docs/reference/operations.md is stale; run :libtmux:updateOperationsReference to refresh it"
             }
@@ -289,12 +292,14 @@ val checkOperationCatalogIsByteStable =
         group = "verification"
         description = "Fails when two Doclet runs over identical sources produce different operation-catalog.json bytes."
         dependsOn(generateOperationCatalog, generateOperationCatalogAgain)
-        inputs.file(operationCatalogJson)
-        inputs.file(operationCatalogJsonRepeat)
+        val firstFile = operationCatalogJson
+        val secondFile = operationCatalogJsonRepeat
+        inputs.file(firstFile)
+        inputs.file(secondFile)
 
         doLast {
-            val first = operationCatalogJson.get().asFile.readBytes()
-            val second = operationCatalogJsonRepeat.get().asFile.readBytes()
+            val first = firstFile.get().asFile.readBytes()
+            val second = secondFile.get().asFile.readBytes()
             require(first.contentEquals(second)) {
                 "operation-catalog.json is not byte-stable across two Doclet runs over the same sources"
             }

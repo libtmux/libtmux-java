@@ -7,6 +7,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
     open-pull-requests-limit: 10
     groups:
       gradle:
@@ -22,6 +25,9 @@ updates:
     directory: "/scripts"
     schedule:
       interval: "weekly"
+      day: "wednesday"
+      time: "09:00"
+      timezone: "UTC"
     groups:
       scripts:
         patterns: ["*"]
@@ -33,6 +39,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "friday"
+      time: "09:00"
+      timezone: "UTC"
     groups:
       actions:
         patterns: ["*"]
