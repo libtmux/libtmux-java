@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [options]
@@ -29,11 +29,11 @@ wheels = [
 
 [[package]]
 name = "libtmux"
-version = "0.61.0"
+version = "0.70.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/72/c2/6abbac4420c35b3f1140c72607117236b160173f74fd86941f99b28375d5/libtmux-0.61.0.tar.gz", hash = "sha256:2d6081081a629b9236a36a64f874667533811d2ce5a1b0caa9c821f4d9d2e618", size = 546122, upload-time = "2026-07-04T12:57:36.401Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/f1/a44043193fd4c212858cdca04b8e628ce557726bf81f04fdc9765d4c2ac7/libtmux-0.70.0.tar.gz", hash = "sha256:1496d6253aea98321a99b5e414f378154967a570ffd1f5dc9f1effaa01f782c3", size = 1491548, upload-time = "2026-11-28T23:17:25.409Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/14/934d0d9076d1d46fcc71f3397daea7921363781674337084b15d1bbcbf84/libtmux-0.61.0-py3-none-any.whl", hash = "sha256:b9315db6600757f840a8f16438725103e579aaa4be3c32728c105f2c284330df", size = 118059, upload-time = "2026-07-04T12:57:34.598Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/f6/9273ce6bba65485ad2c6d95eb287798913b463cfddd6c7737a01fb7587f6/libtmux-0.70.0-py3-none-any.whl", hash = "sha256:9fcdccc64bb354ca6e243e942484b58f4f950b4a14ff4a324ae2dc4005afe1b2", size = 188971, upload-time = "2026-11-28T23:17:23.977Z" },
 ]
 
 [[package]]
@@ -57,7 +57,7 @@ dev = [
     { name = "pytest", specifier = ">=9.2" },
     { name = "pytest-asyncio", specifier = ">=1.4" },
     { name = "ruff", specifier = ">=0.17" },
-    { name = "tmuxp", specifier = "==1.74.0" },
+    { name = "tmuxp", specifier = "==1.84.0" },
     { name = "ty", specifier = "==0.0.113" },
 ]
 
@@ -208,15 +208,15 @@ wheels = [
 
 [[package]]
 name = "tmuxp"
-version = "1.74.0"
+version = "1.84.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "libtmux" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/78/96/6493430a31ecb2c6e36292b758be70655e01802575008d0de77d728f271e/tmuxp-1.74.0.tar.gz", hash = "sha256:9e0480ea012999602635887e0461d395c2d8aa6e36a85b5a6d1d65dcd6c7809c", size = 1112085, upload-time = "2026-07-04T13:51:20.45Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/ab/f1738d5e2cb4731692071b77403375b8c692bb050c3b69bfdc103b86669f/tmuxp-1.84.0.tar.gz", hash = "sha256:eae5eb933e109d829f9f07a6eba10dba3a17e6387da3fe5dce329b5a5b021e83", size = 1168758, upload-time = "2026-11-29T01:36:38.311Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/b7/61069c7aee3f60755059d79637ec6c69e8ab093dfff7c8cbbde9f950e1ce/tmuxp-1.74.0-py3-none-any.whl", hash = "sha256:ec23e1809a5bea0c10f533b8ed680432274ccf87d6098117eff23f4c1b5d3878", size = 108950, upload-time = "2026-07-04T13:51:18.689Z" },
+    { url = "https://files.pythonhosted.org/packages/76/e7/02f3e5ce3051aa4bdec5d924054370ab60265eb1bc1bbce3e5a861a98196/tmuxp-1.84.0-py3-none-any.whl", hash = "sha256:161b40bcc8eb33bfaa5927e82c681b7f7f8a655dfc12c0ed38e2140eba3ddbe7", size = 111310, upload-time = "2026-11-29T01:36:36.856Z" },
 ]
 
 [[package]]

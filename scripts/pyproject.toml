@@ -12,7 +12,7 @@ dev = [
   "pytest-asyncio>=1.4",
   "ruff>=0.17",
   # The workspace CLI test extensions subclass the installed bridge builder.
-  "tmuxp==1.74.0",
+  "tmuxp==1.84.0",
   "ty==0.0.113",
 ]
 
