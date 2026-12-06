@@ -23,3 +23,4 @@ programs under `libtmux-workspace-cli/src/test/resources`,
 `integration-tests/src/test/resources` and `tools/mcp-swap/src/test/resources`,
 are in
 [CONTRIBUTING](../.github/CONTRIBUTING.md#checking-the-scripts).
+   
