@@ -73,7 +73,7 @@ tasks.withType<Test>().configureEach {
     // Read lazily in CommandLineArgumentProvider, not eagerly here: resolving testRuntimeClasspath
     // during configuration made it immutable before this same file's later `dependencies {}` additions
     // could still apply to it, and reading `sourceSets` in `doFirst` captures `Project` under CC.
-    val testCp: FileCollection = files(configurations.named("testRuntimeClasspath"), sourceSets.test.map { it.output })
+    val testCp: FileCollection = files(sourceSets.test.map { it.runtimeClasspath })
     jvmArgumentProviders.add(
         CommandLineArgumentProvider {
             listOf("-Dlibtmux.kotlin.testClasspath=${testCp.asPath}")
