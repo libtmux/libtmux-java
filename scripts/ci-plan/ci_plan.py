@@ -486,7 +486,8 @@ def detect_changes(
             check=True,
             timeout=30,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"detect_changes: git diff failed ({exc}); failing open", file=sys.stderr)
         return dict.fromkeys(CHANGE_KEYS, True)
     return classify_changes(diff.stdout.splitlines())
 
