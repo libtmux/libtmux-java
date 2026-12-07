@@ -70,9 +70,15 @@ tasks.withType<Test>().configureEach {
     systemProperty("libtmux.testJdk", testJdk.get())
     // For ExhaustivenessCompileTest and DslTest's compile fixtures: a fixture compiled against this
     // module's own real classes proves the compiler enforcement it claims, rather than a stand-in.
-    // Read in doFirst, not eagerly here: resolving testRuntimeClasspath during configuration made it
-    // immutable before this same file's later `dependencies {}` additions could still apply to it.
-    doFirst { systemProperty("libtmux.kotlin.testClasspath", sourceSets.test.get().runtimeClasspath.asPath) }
+    // Read lazily in CommandLineArgumentProvider, not eagerly here: resolving testRuntimeClasspath
+    // during configuration made it immutable before this same file's later `dependencies {}` additions
+    // could still apply to it, and reading `sourceSets` in `doFirst` captures `Project` under CC.
+    val testCp: FileCollection = files(sourceSets.test.map { it.runtimeClasspath })
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf("-Dlibtmux.kotlin.testClasspath=${testCp.asPath}")
+        },
+    )
 }
 
 // Reproducible archives, as every other module here publishes them.

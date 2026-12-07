@@ -4,6 +4,7 @@ import os
 import pathlib
 import stat
 import sys
+from collections.abc import Mapping, Sequence
 
 import pytest
 
@@ -137,3 +138,68 @@ def test_a_gh_that_hangs_refuses_the_release_instead_of_holding_the_job(
     monkeypatch.setattr(checks, "NETWORK_SECONDS", 0.3)
     with pytest.raises(checks.ReleaseCheckError, match="cannot list the runs"):
         checks.ci_passed("ci.yml", "abc123")
+
+
+def _fake_gh_matrix(
+    directory: pathlib.Path,
+    runs: Sequence[Mapping[str, object]],
+    jobs_by_id: Mapping[str, Sequence[Mapping[str, object]]],
+) -> None:
+    program = directory / "gh"
+    program.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"runs = {runs!r}\n"
+        f"jobs_by_id = {jobs_by_id!r}\n"
+        "if sys.argv[1:3] == ['run', 'list']:\n"
+        "    print(json.dumps(runs))\n"
+        "elif sys.argv[1:3] == ['run', 'view']:\n"
+        "    print(json.dumps({'jobs': jobs_by_id[sys.argv[3]]}))\n",
+        encoding="utf-8",
+    )
+    program.chmod(0o755)
+
+
+def test_full_matrix_passed_accepts_all_non_preview_lanes_and_refuses_edges_only(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    manifest = tmp_path / "tmux-lanes.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "lanes": ["3.3a", "3.4", "3.8"],
+                "previewLanes": ["master"],
+                "rejectionLanes": ["3.0a"],
+                "clientLane": "3.3a",
+            }
+        ),
+        encoding="utf-8",
+    )
+    edges_only = [
+        {"name": "tmux 3.3a, jdk 25", "conclusion": "success"},
+        {"name": "tmux 3.8, jdk 25", "conclusion": "success"},
+        {"name": "required", "conclusion": "success"},
+    ]
+    full_ok = [
+        {"name": "tmux 3.3a, jdk 25", "conclusion": "success"},
+        {"name": "tmux 3.4, jdk 25", "conclusion": "success"},
+        {"name": "tmux 3.8, jdk 25", "conclusion": "success"},
+        {"name": "tmux 3.0a, jdk 25 (must be refused)", "conclusion": "success"},
+        {"name": "tmux master, jdk 25 (preview, not supported)", "conclusion": "failure"},
+        {"name": "required", "conclusion": "success"},
+    ]
+    _fake_gh_matrix(tmp_path, [{"databaseId": 101, "conclusion": "success"}], {"101": edges_only})
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    assert checks.full_matrix_passed("abc123", manifest_path=manifest) == (False, "")
+
+    _fake_gh_matrix(
+        tmp_path,
+        [
+            {"databaseId": 101, "conclusion": "success"},
+            {"databaseId": 102, "conclusion": "success"},
+        ],
+        {"101": edges_only, "102": full_ok},
+    )
+    assert checks.full_matrix_passed("abc123", manifest_path=manifest) == (True, "102")

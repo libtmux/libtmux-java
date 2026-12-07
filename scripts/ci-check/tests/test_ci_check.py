@@ -155,13 +155,17 @@ class CheckTest(unittest.TestCase):
             "${{ matrix.slug }}",
         ):
             with self.subTest(spliced=spliced):
-                before = '"-Plibtmux.testJdk=$JDK" --stacktrace\n'
+                before = '"-Plibtmux.testJdk=$JDK"\n          --configuration-cache'
                 self.edit(
-                    check.MATRIX, before, f'"-Plibtmux.testJdk=$JDK" --stacktrace {spliced}\n'
+                    check.MATRIX,
+                    before,
+                    f'"-Plibtmux.testJdk=$JDK" {spliced}\n          --configuration-cache',
                 )
                 self.assertFlags("splices an input into a script")
                 self.edit(
-                    check.MATRIX, f'"-Plibtmux.testJdk=$JDK" --stacktrace {spliced}\n', before
+                    check.MATRIX,
+                    f'"-Plibtmux.testJdk=$JDK" {spliced}\n          --configuration-cache',
+                    before,
                 )
 
     def test_a_matrix_that_cannot_be_called_is_flagged(self) -> None:
@@ -298,8 +302,21 @@ class CheckTest(unittest.TestCase):
 
     def test_a_publish_that_does_not_wait_is_flagged(self) -> None:
         """Publishing before the matrix has passed defeats the call."""
-        self.edit(check.RELEASE, "needs: [tmux-matrix]", "needs: []")
+        self.edit(check.RELEASE, "needs: [check-matrix, tmux-matrix]", "needs: []")
         self.assertFlags("does not wait for the tmux matrix")
+
+    def test_a_release_that_skips_matrix_without_full_gate_is_flagged(self) -> None:
+        """Skipping tmux-matrix requires both full-matrix-passed and a guarded publish condition."""
+        original = (self.root / check.RELEASE).read_text()
+        self.edit(check.RELEASE, "full-matrix-passed", "ci-passed")
+        self.assertFlags("skips tmux-matrix without full-matrix-passed")
+        (self.root / check.RELEASE).write_text(original)
+        self.edit(
+            check.RELEASE,
+            "needs.check-matrix.outputs.reuse == 'true'",
+            "true",
+        )
+        self.assertFlags("does not require tmux-matrix or verified full reuse")
 
     def test_a_release_that_trusts_an_old_run_is_flagged(self) -> None:
         """Run history proves only what that run covered."""

@@ -317,8 +317,24 @@ def check_release(text: str) -> list[str]:
     job = jobs.get("tmux-matrix", "")
     if "uses: ./.github/workflows/tmux-matrix.yml" not in job or "scope: full" not in job:
         problems.append("release.yml does not run tmux-matrix.yml at scope full")
-    if not re.search(r"needs:\s*\[tmux-matrix]", jobs.get("publish", "")):
+    publish = jobs.get("publish", "")
+    needs_match = re.search(r"needs:\s*\[([^\]]+)\]", publish)
+    needs_list = (
+        [item.strip() for item in needs_match[1].split(",") if item.strip()] if needs_match else []
+    )
+    if "tmux-matrix" not in needs_list:
         problems.append("the publish job does not wait for the tmux matrix")
+    if "needs.check-matrix.outputs.reuse" in job:
+        check_matrix = jobs.get("check-matrix", "")
+        if "full-matrix-passed" not in check_matrix:
+            problems.append("release.yml skips tmux-matrix without full-matrix-passed")
+        if "check-matrix" not in needs_list:
+            problems.append("the publish job does not wait for check-matrix")
+        if (
+            "needs.tmux-matrix.result == 'success'" not in publish
+            or "needs.check-matrix.outputs.reuse == 'true'" not in publish
+        ):
+            problems.append("the publish job does not require tmux-matrix or verified full reuse")
     if "--workflow tmux-matrix.yml" in text:
         problems.append("release.yml trusts an earlier tmux matrix run instead of running one")
     return problems

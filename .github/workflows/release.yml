@@ -19,17 +19,39 @@ permissions:
   contents: read
   id-token: write
   attestations: write
-  # To read whether this commit's CI passed.
+  # To read whether this commit's CI and full tmux matrix passed.
   actions: read
 
 jobs:
+  check-matrix:
+    name: check reusable full tmux matrix
+    if: github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      reuse: ${{ steps.matrix.outputs.reuse }}
+      run_id: ${{ steps.matrix.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.12.0'
+          enable-cache: true
+
+      - id: matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: uv run scripts/release-checks/release_checks.py full-matrix-passed
+
   tmux-matrix:
     # A release proves the whole tmux table: the supported releases, the releases below the floor,
     # and the previews, which may fail without failing the run. A push to master runs only the oldest
-    # and newest supported release, so its run cannot stand in for this one. The tagged commit is
-    # tested here at full scope, and nothing publishes until it passes. Like publish, it is refused
-    # for a branch.
-    if: github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v')
+    # and newest supported release, so its run cannot stand in for this one unless a prior full-scope
+    # run already proved every non-preview lane on this exact commit.
+    needs: check-matrix
+    if: (github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v')) && needs.check-matrix.outputs.reuse != 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/tmux-matrix.yml
@@ -37,17 +59,19 @@ jobs:
       scope: full
 
   publish:
-    needs: [tmux-matrix]
+    needs: [check-matrix, tmux-matrix]
     # A tag push is already a tag ref by construction; a dispatch is refused unless the ref it runs
     # against is one too, so signing and Central secrets are never reachable from a branch.
-    if: github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      (github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v')) &&
+      (needs.tmux-matrix.result == 'success' ||
+        (needs.tmux-matrix.result == 'skipped' && needs.check-matrix.outputs.reuse == 'true'))
     # RELEASING.md records the one-time step this file cannot do: create this environment with a
     # tag-only deployment policy and a required reviewer, and move the signing and Central secrets
     # into it. A workflow condition can refuse a branch; only the environment protects the secrets
     # themselves if that condition is ever wrong.
     environment: release
-    runs-on: ubuntu-latest
-    # check alone takes about twelve minutes on a hosted runner; the upload follows it.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -55,23 +79,17 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: '0.12.0'
-          enable-cache: false
+          enable-cache: true
 
-      # This job checks on one JDK and one tmux. The commit is released on what it proved everywhere:
-      # CI on JDK 25 and 27 for exactly this commit, and every supported tmux lane, which the job
-      # above ran. CI is not re-run here: a run still in progress, or never made for this commit,
-      # refuses the release, which is started again once it has passed.
+      # The commit is released on what it proved everywhere: CI on JDK 25 and 27 for exactly this
+      # commit, and every supported tmux lane, which tmux-matrix (or check-matrix reuse) proved.
+      # CI is not re-run here: a run still in progress, or never made for this commit, refuses
+      # the release, which is started again once it has passed.
       - name: Require this commit's CI to have passed
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: uv run scripts/release-checks/release_checks.py ci-passed
-
-      - name: Install tmux
-        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
-        with:
-          update: "true"
-          args: install --no-install-recommends --yes tmux
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -81,6 +99,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           validate-wrappers: true
+          cache-read-only: true
 
       # A tag names the version; a manual run states it. Either way it is passed in rather than
       # committed, so no commit ever carries a release version in gradle.properties.
@@ -91,13 +110,6 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: uv run scripts/release-checks/release_checks.py release-version
 
-      # The gate runs before anything is uploaded. A deployment can be dropped, but a broken one
-      # should never get as far as needing to be.
-      - name: Check
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: ./gradlew check -PlibtmuxVersion="$VERSION" --stacktrace
-
       # A signing key may or may not carry a passphrase, and an unset secret arrives as an empty
       # string rather than as nothing. The publisher does not treat blank as absent, so an empty
       # value is offered as the passphrase and decryption fails. Set it only when there is one.
@@ -106,13 +118,43 @@ jobs:
           PASSPHRASE: ${{ secrets.SIGNING_PASSWORD }}
         run: uv run scripts/release-checks/release_checks.py carry-passphrase
 
+      - name: Import signing key for staged signature verification
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          PASSPHRASE: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" --import <<< "$SIGNING_KEY"
+
+      # Stage, verify every Central Portal invariant locally, and upload to the Portal without
+      # re-running the 246-task check suite that ci-passed and full tmux-matrix already proved.
+      - name: Stage the release
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          ./gradlew publishAllPublicationsToStagingRepository
+          -PlibtmuxVersion="$VERSION"
+          --configuration-cache -Dorg.gradle.workers.max=4
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          --stacktrace
+
+      - name: Verify staged release against Central Portal rules
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: uv run scripts/verify-staged-release/verify_staged_release.py "$VERSION"
+
       - name: Publish to the Central Portal
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.CENTRAL_PORTAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.CENTRAL_PORTAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./gradlew publishToMavenCentral -PlibtmuxVersion="$VERSION" --stacktrace
+        run: >-
+          ./gradlew publishToMavenCentral
+          -PlibtmuxVersion="$VERSION"
+          --configuration-cache -Dorg.gradle.workers.max=4
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          --stacktrace
 
       # The Portal records the files. This records which commit and workflow
       # produced them. A tag can be moved; the attestation cannot.

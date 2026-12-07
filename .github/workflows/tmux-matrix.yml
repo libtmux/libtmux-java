@@ -12,6 +12,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  merge_group:
   schedule:
     # Weekly, so a break that arrives from outside this repository — a runner image, a libevent, a
     # JDK — is found by the schedule rather than by the next person to open a pull request.
@@ -62,22 +63,38 @@ jobs:
     # The lanes for this event, read from the manifest. The plan also fails a dispatch that asks for
     # something CI will not do before any runner is spent on it, and the drift check runs here
     # because it takes seconds.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.plan.outputs.scope }}
       lanes: ${{ steps.plan.outputs.lanes }}
       jobs: ${{ steps.plan.outputs.jobs }}
+      should_run: ${{ steps.plan.outputs.should_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: '0.12.0'
-          enable-cache: false
+          enable-cache: true
 
       - name: The docs and the workflows follow the lanes
         run: uv run scripts/ci-check/ci_check.py
+
+      - name: Classify pull request changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          uv run scripts/ci-plan/ci_plan.py changes
+          --event "$EVENT"
+          --base-sha "$BASE_SHA"
+          --head-sha "$HEAD_SHA"
+          --github-output "$GITHUB_OUTPUT"
 
       - name: Plan the lanes
         id: plan
@@ -88,10 +105,12 @@ jobs:
           TMUX_REF: ${{ inputs.tmux-ref }}
           JDK: ${{ inputs.jdk }}
           TMATE: ${{ inputs.tmate }}
+          SHOULD_RUN: ${{ github.event_name == 'pull_request' && steps.changes.outputs.tmux_matrix || 'true' }}
         run: |
           uv run scripts/ci-plan/ci_plan.py matrix \
             --event "$EVENT" --ref-type "$REF_TYPE" --scope "$SCOPE" \
             --tmux-ref "$TMUX_REF" --jdk "$JDK" --tmate "$TMATE" \
+            --should-run "$SHOULD_RUN" \
             --github-output "$GITHUB_OUTPUT"
 
   lanes:
@@ -99,7 +118,8 @@ jobs:
     # supported range does not include, since the README and the matrix property list only the rest.
     name: tmux ${{ matrix.tmux }}, jdk ${{ matrix.jdk }}${{ matrix.experimental && ' (preview, not supported)' || '' }}${{ matrix.rejection && ' (must be refused)' || '' }}
     needs: plan
-    runs-on: ubuntu-latest
+    if: needs.plan.outputs.should_run == 'true'
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ matrix.timeout }}
     continue-on-error: ${{ matrix.experimental == true }}
     strategy:
@@ -116,7 +136,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: '0.12.0'
-          enable-cache: false
+          enable-cache: true
 
       # A release is pinned by checksum in the action; any other ref is resolved to the commit it
       # names. The action keys its cache on the runner image, so a build made on one image is not
@@ -151,6 +171,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           validate-wrappers: true
+          cache-read-only: true
 
       - name: Install the optional workspace Python test runtime
         uses: ./.github/actions/workspace-python
@@ -167,14 +188,16 @@ jobs:
       # One lane rather than testTmuxMatrix: each version builds and runs on its own runner, so the
       # lanes take the time of the slowest instead of the sum. A tmux the manifest does not
       # name runs as the ad hoc lane, in the directory named for it.
-      # One lane rather than testTmuxMatrix: each version builds and runs on its own runner, so the
-      # lanes take the time of the slowest instead of the sum.
       - name: Run the real-tmux suite
         if: ${{ matrix.adhoc == '' }}
         env:
           TASK: ${{ matrix.task }}
           JDK: ${{ matrix.jdk }}
-        run: ./gradlew "$TASK" "-PlibtmuxMatrix=$HOME/tmux-builds" "-Plibtmux.testJdk=$JDK" --stacktrace
+        run: >-
+          ./gradlew "$TASK" "-PlibtmuxMatrix=$HOME/tmux-builds" "-Plibtmux.testJdk=$JDK"
+          --configuration-cache -Dorg.gradle.workers.max=4
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          --stacktrace
 
       # A tmux the manifest does not name runs as the ad hoc lane, in the directory named for it.
       - name: Run the ad hoc real-tmux suite
@@ -183,7 +206,12 @@ jobs:
           TASK: ${{ matrix.task }}
           JDK: ${{ matrix.jdk }}
           ADHOC: ${{ matrix.adhoc }}
-        run: ./gradlew "$TASK" "-PlibtmuxMatrix=$HOME/tmux-builds" "-Plibtmux.testJdk=$JDK" "-PlibtmuxAdHoc=$ADHOC" --stacktrace
+        run: >-
+          ./gradlew "$TASK" "-PlibtmuxMatrix=$HOME/tmux-builds" "-Plibtmux.testJdk=$JDK"
+          "-PlibtmuxAdHoc=$ADHOC"
+          --configuration-cache -Dorg.gradle.workers.max=4
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          --stacktrace
 
       - name: Debug session after a failure
         if: failure() && github.event_name == 'workflow_dispatch' && matrix.tmate == 'on-failure'
@@ -211,7 +239,7 @@ jobs:
     needs:
       - plan
       - lanes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -219,9 +247,10 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: '0.12.0'
-          enable-cache: false
+          enable-cache: true
 
       - name: Every planned lane succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: uv run scripts/ci-plan/ci_plan.py verify --needs "$NEEDS"
+          SHOULD_RUN: ${{ needs.plan.outputs.should_run }}
+        run: uv run scripts/ci-plan/ci_plan.py verify --needs "$NEEDS" --should-run "$SHOULD_RUN"

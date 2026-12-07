@@ -38,38 +38,44 @@ val scaladocSite = tasks.register<JavaExec>("scaladocSite") {
     val main = sourceSets["main"]
     val output = layout.buildDirectory.dir("docs/scaladoc")
     val classes = main.output.classesDirs
+    val rootDirectory = rootDir
+    val rootDirPath = rootDir.path
+    val moduleName = project.name
+    val moduleVersion = provider { project.version.toString() }
+    val compileCp = main.compileClasspath
     // Configured when the task is realized, after the module script has added its generated sources,
     // so every source root takes part in the browser.
     val roots = main.scala.srcDirs.map { it to "" }
-    val sources = main.scala
+    val sources = files(main.scala)
     inputs.files(sources).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(classes).withPropertyName("classes").withNormalizer(ClasspathNormalizer::class.java)
-    inputs.files(main.compileClasspath).withPropertyName("documentedClasspath").withNormalizer(ClasspathNormalizer::class.java)
+    inputs.files(compileCp).withPropertyName("documentedClasspath").withNormalizer(ClasspathNormalizer::class.java)
     outputs.dir(output)
     classpath = scaladocTool
     mainClass = "dotty.tools.scaladoc.Main"
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     argumentProviders.add(CommandLineArgumentProvider {
+        val ver = moduleVersion.get()
         listOf(
             "-d", output.get().asFile.path,
-            "-classpath", main.compileClasspath.asPath,
-            "-sourceroot", rootDir.path,
-            "-project", project.name,
-            "-project-version", version.toString(),
+            "-classpath", compileCp.asPath,
+            "-sourceroot", rootDirPath,
+            "-project", moduleName,
+            "-project-version", ver,
             // Java types link to their Javadoc: the core's by the build path that holds its classes, the
             // JDK's and the Scala library's by the package path scaladoc reports for them.
             "-external-mappings:" + listOf(
-                ".*/libtmux/build/.*::javadoc::https://javadoc.io/doc/io.github.libtmux/libtmux/$version/",
+                ".*/libtmux/build/.*::javadoc::https://javadoc.io/doc/io.github.libtmux/libtmux/$ver/",
                 ".*java[.]base.*::javadoc::https://docs.oracle.com/en/java/javase/25/docs/api/java.base/",
                 "^scala/.*::scaladoc3::https://scala-lang.org/api/3.x/",
             ).joinToString(","),
-        ) + ScaladocSourceBrowser.options(rootDir, roots) + classes.files.filter { it.isDirectory }.map { it.path }
+        ) + ScaladocSourceBrowser.options(rootDirectory, roots) + classes.files.filter { it.isDirectory }.map { it.path }
     })
     // scaladoc reports an unresolved [[link]] as a warning and exits 0, and ignores -Werror, so its
     // output is kept and read back: a link that renders as plain text fails here, not in review.
     val report = layout.buildDirectory.file("tmp/scaladocSite/output.txt")
     doFirst {
-        project.delete(output)
+        output.get().asFile.deleteRecursively()
         output.get().asFile.mkdirs()
         val kept = FileOutputStream(report.get().asFile.apply { parentFile.mkdirs() })
         standardOutput = Tee(System.out, kept)

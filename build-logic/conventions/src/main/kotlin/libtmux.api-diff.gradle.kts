@@ -65,30 +65,34 @@ val generateApiDiffReport =
         outputs.file(report)
 
         val resolved = apiBaselineResolved
+        val baselineFiles = apiBaselineFiles
         onlyIf { resolved.get() }
 
         doFirst {
             report.get().asFile.parentFile.mkdirs()
-            args(
-                "--old",
-                apiBaselineFiles.singleFile.absolutePath,
-                "--new",
-                newJar.get().asFile.absolutePath,
-                "-a",
-                "public",
-            )
-            val excluded = exclude.get()
-            if (excluded.isNotEmpty()) {
-                // The module descriptor, not Java accessibility, is what actually hides a package
-                // listed here; a caller can never reach it either way.
-                args("--exclude", excluded.joinToString(","))
-            }
-            args(
-                "--ignore-missing-classes",
-                "--xml-file",
-                report.get().asFile.absolutePath,
-            )
         }
+        argumentProviders.add(
+            CommandLineArgumentProvider {
+                buildList {
+                    add("--old")
+                    add(baselineFiles.singleFile.absolutePath)
+                    add("--new")
+                    add(newJar.get().asFile.absolutePath)
+                    add("-a")
+                    add("public")
+                    val excluded = exclude.get()
+                    if (excluded.isNotEmpty()) {
+                        // The module descriptor, not Java accessibility, is what actually hides a package
+                        // listed here; a caller can never reach it either way.
+                        add("--exclude")
+                        add(excluded.joinToString(","))
+                    }
+                    add("--ignore-missing-classes")
+                    add("--xml-file")
+                    add(report.get().asFile.absolutePath)
+                }
+            },
+        )
     }
 
 tasks.register("checkApiDiffAgainstMigrationNotes") {

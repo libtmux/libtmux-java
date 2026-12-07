@@ -7,25 +7,39 @@ description: >-
 runs:
   using: composite
   steps:
+    - name: Restore cached workspace Python runtime
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/workspace-python
+          ${{ runner.temp }}/python-libtmux-core
+        key: workspace-python-${{ runner.os }}-${{ runner.arch }}-tmuxp-1.74.0-libtmux-5df9cb3e89647577b7dd8484f844ffe1053129bb-v1
+
     - name: Create the workspace Python environment
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      run: python3 -m venv "$RUNNER_TEMP/workspace-python"
+      run: uv venv --relocatable "$RUNNER_TEMP/workspace-python"
 
     - name: Install tmuxp 1.74.0 in it
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      run: $RUNNER_TEMP/workspace-python/bin/pip install tmuxp==1.74.0
+      run: uv pip install --python "$RUNNER_TEMP/workspace-python/bin/python" tmuxp==1.74.0
 
     - name: Create a repository for Python libtmux
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: git init --quiet "$RUNNER_TEMP/python-libtmux-core"
 
     - name: Fetch the pinned Python libtmux
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: >-
         git -C "$RUNNER_TEMP/python-libtmux-core" fetch --quiet --depth=1
         https://github.com/tmux-python/libtmux.git 5df9cb3e89647577b7dd8484f844ffe1053129bb
 
     - name: Check out the pinned Python libtmux
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: >-
         git -C "$RUNNER_TEMP/python-libtmux-core" checkout --quiet --detach

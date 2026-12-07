@@ -272,9 +272,10 @@ Two behaviours worth knowing:
    `./gradlew publishToMavenLocal -PlibtmuxVersion=0.1.N`.
 6. Wait for CI to pass on the `Tag v0.1.N` commit, then tag it. The Release
    workflow refuses a commit without a passing CI run and runs the whole tmux
-   matrix itself, which a push does not, then runs `check`,
-   uploads, and attests every published jar and the BOM pom. The attestation
-   names the commit and workflow that built them. A release refused for a run still in progress is started
+   matrix itself (or reuses a verified full-scope run already completed for
+   that exact commit), then stages, verifies, uploads, and attests every
+   published jar and the BOM pom. The attestation names the commit and workflow
+   that built them. A release refused for a run still in progress is started
    again from the Actions tab once it has passed.
 7. Open [the Portal](https://central.sonatype.com/publishing/deployments) and
    publish the deployment, or drop it.

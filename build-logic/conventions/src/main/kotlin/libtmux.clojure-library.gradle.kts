@@ -69,12 +69,15 @@ val namespaceGuardAgent = tasks.register<Jar>("clojureNamespaceGuardAgent") {
     destinationDirectory.set(layout.buildDirectory.dir("namespace-guard"))
 }
 
-val declaredClojureTests = provider { extra["clojureTestNamespaces"] as String }
-val discoveredClojureTests = provider {
-    fileTree("src/test/clojure") { include("**/*_test.clj") }
+val declaredClojureTests = providers.provider { extra["clojureTestNamespaces"] as String }
+val clojureTestDir = layout.projectDirectory.dir("src/test/clojure")
+val clojureTestTree = fileTree(clojureTestDir) { include("**/*_test.clj") }
+val discoveredClojureTests = providers.provider {
+    val rootPath = clojureTestDir.asFile
+    clojureTestTree
         .files
         .map { source ->
-            source.relativeTo(file("src/test/clojure"))
+            source.relativeTo(rootPath)
                 .invariantSeparatorsPath
                 .removeSuffix(".clj")
                 .replace('_', '-')
@@ -82,6 +85,10 @@ val discoveredClojureTests = provider {
         }
         .sorted()
 }
+
+val agentJarFile = namespaceGuardAgent.flatMap { it.archiveFile }
+val bootstrapJarFile = namespaceGuardBootstrap.flatMap { it.archiveFile }
+val asmJarFile = namespaceGuardAsmJar.flatMap { it.archiveFile }
 
 val clojureNamespaceLoad = tasks.register<JavaExec>("clojureNamespaceLoad") {
     group = "verification"
@@ -94,11 +101,19 @@ val clojureNamespaceLoad = tasks.register<JavaExec>("clojureNamespaceLoad") {
     javaLauncher.set(clojureJavaToolchains.launcherFor {
         languageVersion.set(JavaLanguageVersion.of(clojureJavaVersion))
     })
-    doFirst {
-        jvmArgs("-javaagent:${namespaceGuardAgent.get().archiveFile.get().asFile}=" +
-            namespaceGuardBootstrap.get().archiveFile.get().asFile + File.pathSeparator +
-            namespaceGuardAsmJar.get().archiveFile.get().asFile)
-    }
+    val agent = agentJarFile
+    val bootstrap = bootstrapJarFile
+    val asm = asmJarFile
+    val separator = File.pathSeparator
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf(
+                "-javaagent:${agent.get().asFile}=" +
+                    bootstrap.get().asFile + separator +
+                    asm.get().asFile,
+            )
+        },
+    )
 }
 
 val clojureNamespaceGuardTest = tasks.register<JavaExec>("clojureNamespaceGuardTest") {
@@ -112,11 +127,19 @@ val clojureNamespaceGuardTest = tasks.register<JavaExec>("clojureNamespaceGuardT
     javaLauncher.set(clojureJavaToolchains.launcherFor {
         languageVersion.set(JavaLanguageVersion.of(clojureJavaVersion))
     })
-    doFirst {
-        jvmArgs("-javaagent:${namespaceGuardAgent.get().archiveFile.get().asFile}=" +
-            namespaceGuardBootstrap.get().archiveFile.get().asFile + File.pathSeparator +
-            namespaceGuardAsmJar.get().archiveFile.get().asFile)
-    }
+    val agent = agentJarFile
+    val bootstrap = bootstrapJarFile
+    val asm = asmJarFile
+    val separator = File.pathSeparator
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf(
+                "-javaagent:${agent.get().asFile}=" +
+                    bootstrap.get().asFile + separator +
+                    asm.get().asFile,
+            )
+        },
+    )
 }
 
 val clojureTest = tasks.register<JavaExec>("clojureTest") {
@@ -130,19 +153,25 @@ val clojureTest = tasks.register<JavaExec>("clojureTest") {
     javaLauncher.set(clojureJavaToolchains.launcherFor {
         languageVersion.set(JavaLanguageVersion.of(clojureJavaVersion))
     })
-    doFirst {
-        systemProperty("libtmux.clojure.test-namespaces", declaredClojureTests.get())
-    }
+    val namespaces = declaredClojureTests
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf("-Dlibtmux.clojure.test-namespaces=${namespaces.get()}")
+        },
+    )
 }
 
 val clojureTestInventory = tasks.register("clojureTestInventory") {
     group = "verification"
     description = "Fails when a native Clojure test namespace is omitted from the runner."
-    inputs.files(fileTree("src/test/clojure") { include("**/*_test.clj") })
+    inputs.files(clojureTestTree)
+    val configured = declaredClojureTests
+    val discovered = discoveredClojureTests
     doLast {
-        val declared = declaredClojureTests.get().split(',').sorted()
-        require(declared == discoveredClojureTests.get()) {
-            "configured Clojure tests $declared do not match source tests ${discoveredClojureTests.get()}"
+        val declared = configured.get().split(',').sorted()
+        val found = discovered.get()
+        require(declared == found) {
+            "configured Clojure tests $declared do not match source tests $found"
         }
     }
 }
@@ -152,12 +181,13 @@ val prepareClojureTestClasspath = tasks.register("prepareClojureTestClasspath") 
     description = "Writes the reusable native Clojure test classpath."
     dependsOn(tasks.named("testClasses"))
     val destination = layout.buildDirectory.file("clojure/test-classpath.txt")
-    inputs.files(clojureSourceSets.named("test").map { it.runtimeClasspath })
+    val testRuntime = clojureSourceSets.named("test").map { it.runtimeClasspath }
+    inputs.files(testRuntime)
     outputs.file(destination)
     doLast {
         destination.get().asFile.apply {
             parentFile.mkdirs()
-            writeText(clojureSourceSets.named("test").get().runtimeClasspath.asPath + "\n")
+            writeText(testRuntime.get().asPath + "\n")
         }
     }
 }
@@ -181,8 +211,11 @@ val clojureApiSite = tasks.register<JavaExec>("clojureApiSite") {
     group = "documentation"
     description = "Generates native Clojure HTML and its offline source browser."
     outputs.dir(nativeApiDirectory)
-    doFirst { delete(nativeApiDirectory) }
+    val outDir = nativeApiDirectory
+    doFirst { outDir.get().asFile.deleteRecursively() }
 }
+val runnerScript = rootProject.layout.projectDirectory.file("gradle/clojure-runner/libtmux/internal/api_reference.clj")
+val clojureModuleName = project.name
 listOf(checkClojureApiReference to "check", updateClojureApiReference to "write",
     clojureApiSite to "html").forEach { (task, mode) ->
     task.configure {
@@ -191,16 +224,16 @@ listOf(checkClojureApiReference to "check", updateClojureApiReference to "write"
         mainClass.set("clojure.main")
         args("-m", "libtmux.internal.api-reference", mode,
             if (mode == "html") nativeApiDirectory.get().asFile.path else clojureApiReference.asFile.path)
-        systemProperty("libtmux.clojure.reference.module", project.name)
+        systemProperty("libtmux.clojure.reference.module", clojureModuleName)
         jvmArgs("-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2", "-XX:TieredStopAtLevel=1")
         javaLauncher.set(clojureJavaToolchains.launcherFor {
             languageVersion.set(JavaLanguageVersion.of(clojureJavaVersion))
         })
         inputs.dir("src/main/clojure")
-        inputs.property("documentedNamespaces", provider {
+        inputs.property("documentedNamespaces", providers.provider {
             systemProperties["libtmux.clojure.main-namespaces"]
         })
-        inputs.file(rootProject.file("gradle/clojure-runner/libtmux/internal/api_reference.clj"))
+        inputs.file(runnerScript)
     }
 }
 
