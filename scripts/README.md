@@ -18,8 +18,6 @@ Python in a directory of its own with a README and tests, and is run through
 | [`release-checks/`](release-checks/README.md) | Decide the release version, require passing CI, and carry the signing passphrase |
 | [`verify-staged-release/`](verify-staged-release/README.md) | Check a staged release against what the Central Portal refuses |
 
-The format, lint, type and test commands for all of them, and for the Python test
-programs under `libtmux-workspace-cli/src/test/resources`,
-`integration-tests/src/test/resources` and `tools/mcp-swap/src/test/resources`,
-are in
-[CONTRIBUTING](../.github/CONTRIBUTING.md#checking-the-scripts).
+[CONTRIBUTING](../.github/CONTRIBUTING.md#checking-the-scripts) gives the format,
+lint, type and test commands for these scripts and the Python test programs under
+`libtmux-workspace-cli/src/test/resources` and `integration-tests/src/test/resources`.
