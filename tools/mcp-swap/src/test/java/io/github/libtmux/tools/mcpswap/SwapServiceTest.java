@@ -65,8 +65,9 @@ final class SwapServiceTest {
         try (var lock = SwapLock.acquire(home, environment)) {
             var guard = TransactionGuard.capture(clients, lock);
             guard.verifyLock();
-            assertRecordLockHeld(lock.path());
+            assertRecordLock(lock.path(), "blocked");
         }
+        assertRecordLock(SwapPaths.lock(home, environment), "acquired");
     }
 
     @Test
@@ -88,15 +89,22 @@ final class SwapServiceTest {
 
             assertTrue(failure.get() instanceof IOException);
             assertTrue(String.valueOf(failure.get().getMessage()).contains("active swap lock"));
-            assertRecordLockHeld(lock.path());
+            assertRecordLock(lock.path(), "blocked");
         }
     }
 
-    private void assertRecordLockHeld(Path path) throws IOException, InterruptedException {
-        var program = TestPrograms.copy("record_lock_probe.py", temporary);
-        var probe = new ProcessBuilder("python3", program.toString(), path.toString()).start();
-        assertTrue(probe.waitFor(5, TimeUnit.SECONDS), "record-lock probe timed out");
-        assertEquals(0, probe.exitValue(), "external fcntl client acquired the shared lock");
+    private static void assertRecordLock(Path path, String expected) throws IOException, InterruptedException {
+        var builder = new ProcessBuilder(TestPrograms.JAVA);
+        builder.command().addAll(TestPrograms.arguments("record-lock"));
+        builder.command().add(path.toString());
+        var probe = builder.redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try {
+            assertTrue(probe.waitFor(5, TimeUnit.SECONDS), "record-lock probe timed out");
+            assertEquals(0, probe.exitValue());
+            assertEquals(expected, probe.inputReader(StandardCharsets.UTF_8).readLine());
+        } finally {
+            probe.destroyForcibly().waitFor();
+        }
     }
 
     @Test
@@ -691,7 +699,7 @@ final class SwapServiceTest {
             Thread.sleep(100);
             assertTrue(contender.isAlive());
             first.verify();
-            assertRecordLockHeld(first.path());
+            assertRecordLock(first.path(), "blocked");
         } finally {
             first.close();
         }

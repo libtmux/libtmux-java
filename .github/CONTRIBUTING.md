@@ -188,10 +188,9 @@ the code that reads them.
 
 ### Checking the scripts
 
-The support scripts under [`scripts/`](../scripts/README.md), and the Python
-programs that tests run from `libtmux-workspace-cli/src/test/resources`,
-`integration-tests/src/test/resources` and `tools/mcp-swap/src/test/resources`,
-are checked outside Gradle with [uv](https://docs.astral.sh/uv/).
+Use [uv](https://docs.astral.sh/uv/) to check the support scripts under
+[`scripts/`](../scripts/README.md) and the Python test programs under
+`libtmux-workspace-cli/src/test/resources` and `integration-tests/src/test/resources`.
 `scripts/pyproject.toml` pins ruff, ty and pytest in `scripts/uv.lock`;
 `--locked` refuses to run against a stale lock. CI runs the same commands in
 the `scripts (ruff, ty, pytest)` job on Python 3.12. The script tools
@@ -211,8 +210,7 @@ $ uv run --project scripts --python 3.12 --locked ruff format \
     --check \
     scripts \
     libtmux-workspace-cli/src/test/resources \
-    integration-tests/src/test/resources \
-    tools/mcp-swap/src/test/resources
+    integration-tests/src/test/resources
 ```
 
 Lint:
@@ -222,8 +220,7 @@ $ uv run --project scripts --python 3.12 --locked ruff check \
     --config scripts/pyproject.toml \
     scripts \
     libtmux-workspace-cli/src/test/resources \
-    integration-tests/src/test/resources \
-    tools/mcp-swap/src/test/resources
+    integration-tests/src/test/resources
 ```
 
 Check types:
@@ -234,8 +231,7 @@ $ uv run --project scripts --python 3.12 --locked ty check \
     --project scripts \
     scripts \
     libtmux-workspace-cli/src/test/resources \
-    integration-tests/src/test/resources \
-    tools/mcp-swap/src/test/resources
+    integration-tests/src/test/resources
 ```
 
 Run the tests and doctests:
