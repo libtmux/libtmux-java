@@ -4,8 +4,9 @@ Repository-specific rules for `README.md`, per-module and root `CHANGELOG.md`
 files, `MIGRATION.md`, release notes, commit messages, CLI and help text, error
 messages, Javadoc, Clojure docstrings, and source comments in `libtmux-java`.
 
-Organization-wide voice, CommonMark 80-column wrapping, unwrapped pull request
-and issue bodies, commit and pull request shape, and slop-free prose live in
+Organization-wide voice, CommonMark 80-column repository wrapping, unwrapped
+release notes, pull request, issue, and comment bodies, commit and pull request
+shape, and slop-free prose live in
 [`libtmux/.github` `WRITING.md`](https://github.com/libtmux/.github/blob/main/WRITING.md).
 For build, test, and pull request gates, see
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
