@@ -613,7 +613,7 @@
   "Splits a Pane ref and returns a fresh captured pane occurrence.
   Options are `:command` (argv), `:directory`, `:environment`, `:direction`
   (`:below`, `:above`, `:right`, `:left`), `:cells` or `:percent` (mutually exclusive),
-  `:detached?`, `:empty?`, `:full-window?`, and `:zoomed?.` `:empty?` excludes `:command.`
+  `:detached?`, `:empty?`, `:full-window?`, and `:zoomed?`. `:empty?` excludes `:command`.
   A single argv element is executed literally, without shell interpolation.
   Use [[apply-layout!]] to arrange the resulting window."
   [pane options]
@@ -943,7 +943,7 @@
 (defn batch!
   "Runs independent argv commands using a fresh Java Batch and returns positions.
   Supply explicit targets. Failed/skipped outcomes are data; transport failure
-  throws with `:tmux/results.` Use `{:kind :wait}` for groups needing a release,
+  throws with `:tmux/results`. Use `{:kind :wait}` for groups needing a release,
   including blocking shell commands. No rollback or retry safety is promised.
   [[chain!]] carries an implicit target between dependent commands."
   ([server operations] (batch! server operations {}))
@@ -952,7 +952,7 @@
 (defn chain!
   "Runs dependent argv commands with tmux's implicit target between positions.
   Uses a fresh Java CommandChain. Failed/skipped outcomes are data; transport
-  failure throws with `:tmux/results.` Use `{:kind :wait}` for groups needing a
+  failure throws with `:tmux/results`. Use `{:kind :wait}` for groups needing a
   release, including blocking shell commands. No rollback or retry safety is
   promised.
   [[batch!]] runs commands with explicit independent targets."

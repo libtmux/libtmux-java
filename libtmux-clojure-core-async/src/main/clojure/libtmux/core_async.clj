@@ -103,6 +103,7 @@
                  max-bytes decoder-capacity]
           :or {event-capacity 0 upstream-capacity 256 encoding :bytes}} options]
      (when (or unknown
+               (not (#{:bytes :utf-8} encoding))
                (not (and (integer? event-capacity) (<= 0 event-capacity Integer/MAX_VALUE)))
                (not (and (integer? upstream-capacity) (<= 1 upstream-capacity Integer/MAX_VALUE)))
                (and (contains? options :max-bytes)
@@ -153,8 +154,10 @@
                             (when-not @outcome
                               (reset! outcome (terminal-outcome stopped (closed-terminal! subscription))))
                             (catch Throwable cleanup
-                              (if-let [^Throwable failure (:cause @outcome)]
-                                (.addSuppressed failure cleanup)
+                              (if-let [existing @outcome]
+                                (if-let [^Throwable failure (:cause existing)]
+                                  (.addSuppressed failure cleanup)
+                                  (swap! outcome assoc :cleanup/cause cleanup))
                                 (reset! outcome {:reason :cleanup-failure :cause cleanup
                                                  :loss {:adapter/events 0}}))))
                           (async/close! raw-events)

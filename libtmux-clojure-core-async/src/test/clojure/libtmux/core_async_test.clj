@@ -141,6 +141,11 @@
     (with-redefs [control/subscribe! (fn [_ _] (swap! subscribed inc) ::subscription)]
       (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:event-capacity -1})))
       (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:unknown true})))
+      (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:encoding :invalid})))
+      (is (thrown? IllegalArgumentException
+                   (adapter/observe! ::connection {:max-bytes (+ Long/MAX_VALUE 1N)})))
+      (is (thrown? IllegalArgumentException
+                   (adapter/observe! ::connection {:decoder-capacity (+ Integer/MAX_VALUE 1N)})))
       (doseq [bad [0 -1 "10" nil]]
         (is (thrown? IllegalArgumentException
                      (adapter/observe! ::connection {:max-bytes bad})))
@@ -183,3 +188,21 @@
           (is (= :cleanup-failure (:reason terminal)))
           (is (identical? cleanup (:cause terminal)))
           (is (= {:adapter/events 0} (:loss terminal))))))))
+
+(deftest cleanup-failure-preserves-recorded-terminal-outcome
+  (let [cleanup (ex-info "close failed" {:source :cleanup-test})
+        upstream {:reason :completed
+                  :loss {:upstream/events 2 :upstream/bytes 9}
+                  :trailing-text {"%1" "\\xc3"}}]
+    (with-redefs [control/subscribe! (fn [_ _] ::subscription)
+                  control/next! (fn [_]
+                                  {:stream/status :terminal
+                                   :stream/terminal upstream})
+                  control/close! (fn [_] (throw cleanup))]
+      (let [owner (adapter/observe! ::connection)
+            terminal (take-within (adapter/terminal owner))]
+        (is (= :completed (:reason terminal)))
+        (is (= {:upstream/events 2 :upstream/bytes 9 :adapter/events 0}
+               (:loss terminal)))
+        (is (= {"%1" "\\xc3"} (:trailing-text terminal)))
+        (is (identical? cleanup (:cleanup/cause terminal)))))))

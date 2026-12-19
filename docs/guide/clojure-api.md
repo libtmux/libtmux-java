@@ -392,7 +392,7 @@ Use [`capture!`][api:libtmux.core/capture!] to read lines after the wait;
 
 Runs independent argv commands using a fresh Java Batch and returns positions.
 Supply explicit targets. Failed/skipped outcomes are data; transport failure
-throws with `:tmux/results.` Use `{:kind :wait}` for groups needing a release,
+throws with `:tmux/results`. Use `{:kind :wait}` for groups needing a release,
 including blocking shell commands. No rollback or retry safety is promised.
 [`chain!`][api:libtmux.core/chain!] carries an implicit target between dependent
 commands.
@@ -423,7 +423,7 @@ output.
 
 Runs dependent argv commands with tmux's implicit target between positions.
 Uses a fresh Java CommandChain. Failed/skipped outcomes are data; transport
-failure throws with `:tmux/results.` Use `{:kind :wait}` for groups needing a
+failure throws with `:tmux/results`. Use `{:kind :wait}` for groups needing a
 release, including blocking shell commands. No rollback or retry safety is
 promised.
 [`batch!`][api:libtmux.core/batch!] runs commands with explicit independent
@@ -938,8 +938,8 @@ Splits a Pane ref and returns a fresh captured pane occurrence.
 Options are `:command` (argv), `:directory`, `:environment`, `:direction`
 (`:below`, `:above`, `:right`, `:left`), `:cells` or `:percent` (mutually
 exclusive),
-`:detached?`, `:empty?`, `:full-window?`, and `:zoomed?.` `:empty?` excludes
-`:command.`
+`:detached?`, `:empty?`, `:full-window?`, and `:zoomed?`. `:empty?` excludes
+`:command`.
 A single argv element is executed literally, without shell interpolation.
 Use [`apply-layout!`][api:libtmux.core/apply-layout!] to arrange the resulting
 window.
@@ -1168,9 +1168,9 @@ terminal; dereference only settles after cleanup.
 `(close-runtime! runtime)`
 
 Cancels owned tasks and callbacks and shuts down the runtime's executors.
-Waits within `:close-timeout-ms.` Interruption-resistant work can outlive that
+Waits within `:close-timeout-ms`. Interruption-resistant work can outlive that
 budget; it cannot be forcibly stopped. Pending cleanup throws `ex-info` with
-`:tmux/error` `:cleanup-pending.` Safe to call again; returns `nil` after
+`:tmux/error` `:cleanup-pending`. Safe to call again; returns `nil` after
 cleanup.
 [`task-state`][api:libtmux.async/task-state] keeps incomplete cleanup
 observable; [`cancel!`][api:libtmux.async/cancel!] targets one task.
@@ -1213,7 +1213,7 @@ Options are `:kind` (`:ordinary` by default, or `:wait`) and a positive
 or `{:status :busy :kind kind}` when admission is full. Timed deref does not
 cancel a task; [`cancel!`][api:libtmux.async/cancel!] or its deadline interrupts
 owned work. Effects that
-wait require `:wait.` Exceptions retain dispatch certainty and partial results.
+wait require `:wait`. Exceptions retain dispatch certainty and partial results.
 
 ### [`libtmux.async/task-kind`][libtmux.async]
 
@@ -1229,7 +1229,7 @@ progress.
 `(task-state task)`
 
 Reads task progress: `:queued`, `:running`, `:cancelling`, `:cleanup-pending`,
-or `:terminal.` A cancellation request is not proof cleanup has finished.
+or `:terminal`. A cancellation request is not proof cleanup has finished.
 [`cancel!`][api:libtmux.async/cancel!] requests interruption;
 [`completion-stage`][api:libtmux.async/completion-stage] settles after cleanup.
 
@@ -1239,7 +1239,7 @@ or `:terminal.` A cancellation request is not proof cleanup has finished.
 
 Returns a read-only CompletionStage applying `f` after successful task cleanup.
 Runs on the runtime's bounded callback lane with the caller's dynamic
-bindings. Full callback admission throws `ex-info` with `:tmux/error` `:busy.`
+bindings. Full callback admission throws `ex-info` with `:tmux/error` `:busy`.
 Closing the runtime cancels queued callbacks and interrupts active ones.
 After [`close-runtime!`][api:libtmux.async/close-runtime!], callbacks cannot
 issue later tmux calls.
