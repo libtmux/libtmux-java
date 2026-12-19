@@ -67,6 +67,9 @@ release that first shipped the module.
 
 ### Documented
 
+- **The MCP and workspace CLI quick starts now show the JBang commands for
+  Maven Central.** Each command selects the entry point in release `0.1.2`.
+
 - **The Kotlin and Scala quick starts now run as standalone programs.** Each
   includes its build file and starts a private tmux session using the
   published libraries. (#203)

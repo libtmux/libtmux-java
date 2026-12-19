@@ -47,6 +47,24 @@ questions.
 So on the `0.1.N` line, while `0.1.2` is being prepared, `libtmuxVersion` is
 `0.1.2-SNAPSHOT` and `libtmuxApiBaseline` is `0.1.1`.
 
+### Run the published launchers
+
+After the Central release is visible, set `version` to the version just
+published. Check that JBang selects each entry point in a headless shell:
+
+```console
+$ jbang run "io.github.libtmux:libtmux-workspace-cli:$version" --help \
+    </dev/null
+```
+
+```console
+$ jbang run "io.github.libtmux:libtmux-mcp:$version" </dev/null
+```
+
+The CLI prints its help. The MCP server consumes EOF and exits successfully.
+A main-class chooser on either path means a headless client cannot start the
+published artifact using its coordinate alone.
+
 ### The changelogs
 
 The root `CHANGELOG.md` and the `CHANGELOG.md` of each published module are
