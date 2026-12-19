@@ -56,6 +56,13 @@ changelog](../CHANGELOG.md).
   another name. A pane still named `tmux` after that is refused as before.
   (#156)
 
+- **`Versions.execute` no longer replays failed batches or treats non-absent
+  socket errors as a missing daemon.** A cached-version failure whose stderr
+  mentions absence forgets the cache only for `absent(result)` (`no server
+  running` or `(No such file or directory)`) and re-probes only for a lone
+  `new-session` sent with `-N`. `Permission denied` and `File name too long`
+  keep the cached version. (#301)
+
 ## 0.1.2 — 2026-11-01
 
 No entries for `libtmux`.

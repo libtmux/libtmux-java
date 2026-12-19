@@ -19,6 +19,7 @@ import io.github.libtmux.transport.TmuxTransport;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -582,6 +583,122 @@ final class MinimumTmuxTest {
             assertEquals(DispatchOutcome.NOT_DISPATCHED, failure.outcome());
             assertTrue(failure.safeToRetry());
             assertEquals(0, tmux.effects.get());
+        }
+    }
+
+    @Test
+    void aFailedBatchWithAbsentWordingNeverReplaysAnEarlierMutation() {
+        AtomicInteger mutations = new AtomicInteger();
+        AtomicInteger probes = new AtomicInteger();
+        TmuxTransport transport = new TmuxTransport() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (VersionProbes.is(request)) {
+                    probes.incrementAndGet();
+                    return VersionProbes.reply(request, "3.8");
+                }
+                return GroupedTmux.execute(request, 4242, "3.8", command -> {
+                    if (command.getFirst().equals("set-option")) {
+                        mutations.incrementAndGet();
+                        return new CommandResult(0, List.of(), List.of());
+                    }
+                    if (command.getFirst().equals("run-shell")) {
+                        return new CommandResult(1, List.of(), List.of("no server running on /tmp/other"));
+                    }
+                    return new CommandResult(0, List.of("ok"), List.of());
+                });
+            }
+
+            @Override
+            public void close() {}
+        };
+        try (Server server = Server.using(ServerConfig.builder().build(), transport)) {
+            assertTrue(server.cmd("set-option", "-g", "@warm", "1").succeeded());
+            mutations.set(0);
+
+            server.batch()
+                    .add("set-option", "-g", "@sentinel", "once")
+                    .add("run-shell", "tmux -L other ls")
+                    .run();
+
+            assertEquals(1, mutations.get(), "a failed batch must not replay an earlier mutation");
+            assertEquals(1, probes.get(), "a live daemon failure must not force a re-probe and retry");
+        }
+    }
+
+    @Test
+    void nonAbsentConnectionErrorsDoNotEvictCachedVersionOrReplay() {
+        for (String error : List.of(
+                "error connecting to /tmp/private (Permission denied)",
+                "error connecting to /tmp/very-long-socket-path (File name too long)")) {
+            AtomicInteger probes = new AtomicInteger();
+            AtomicBoolean fail = new AtomicBoolean();
+            TmuxTransport transport = new TmuxTransport() {
+                @Override
+                public CommandResult execute(CommandRequest request) {
+                    if (VersionProbes.is(request)) {
+                        probes.incrementAndGet();
+                        return VersionProbes.reply(request, "3.8");
+                    }
+                    if (fail.get()) {
+                        return new CommandResult(1, List.of(), List.of(error));
+                    }
+                    return GroupedTmux.execute(
+                            request, 4242, "3.8", command -> new CommandResult(0, List.of(), List.of()));
+                }
+
+                @Override
+                public void close() {}
+            };
+            try (Server server = Server.using(ServerConfig.builder().build(), transport)) {
+                assertTrue(server.cmd("list-sessions").succeeded());
+                fail.set(true);
+                CommandResult failed = server.cmd("list-sessions");
+                assertFalse(failed.succeeded());
+                fail.set(false);
+                assertTrue(server.cmd("list-sessions").succeeded());
+                assertEquals(1, probes.get(), error + " must not evict the cached version or re-probe");
+            }
+        }
+    }
+
+    @Test
+    void aNewSessionAfterDaemonDeathReProbesAndStartsReplacement() {
+        AtomicInteger probes = new AtomicInteger();
+        AtomicInteger starts = new AtomicInteger();
+        AtomicBoolean dead = new AtomicBoolean();
+        TmuxTransport transport = new TmuxTransport() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (VersionProbes.is(request)) {
+                    probes.incrementAndGet();
+                    return dead.get()
+                            ? new CommandResult(1, List.of(), List.of("no server running on /tmp/s"))
+                            : VersionProbes.reply(request, "3.8");
+                }
+                if (request.commands().equals(List.of(List.of("-V")))) {
+                    return new CommandResult(0, List.of("tmux 3.8"), List.of());
+                }
+                boolean hasNoStart = request.endpoint().contains("-N");
+                if (dead.get() && hasNoStart) {
+                    return new CommandResult(1, List.of(), List.of("no server running on /tmp/s"));
+                }
+                if (request.commands().stream().anyMatch(cmd -> cmd.getFirst().equals("new-session"))) {
+                    starts.incrementAndGet();
+                    dead.set(false);
+                }
+                return GroupedTmux.execute(request, 4242, "3.8", cmd -> new CommandResult(0, List.of("$0"), List.of()));
+            }
+
+            @Override
+            public void close() {}
+        };
+        try (Server server = Server.using(ServerConfig.builder().build(), transport)) {
+            assertTrue(server.cmd("list-sessions").succeeded());
+            dead.set(true);
+            assertTrue(server.cmd("new-session", "-d", "-s", "reborn").succeeded());
+            assertEquals(1, starts.get(), "new-session must start the replacement daemon after -N returned absent");
+            assertEquals(2, probes.get(), "new-session must re-probe after evicting the stale cached version");
         }
     }
 

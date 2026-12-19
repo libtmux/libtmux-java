@@ -78,8 +78,14 @@ public final class Versions {
         if (known != null) {
             try {
                 CommandResult result = dispatchChecked(transport, request, known, started, waiting, intent);
-                // A daemon that has gone answers without running anything, so asking again is safe.
-                if (!gone(result)) return result;
+                if (!absent(result)) {
+                    return result;
+                }
+                forget(transport, request);
+                // Only a lone new-session dispatched with -N is safe to re-probe and start.
+                if (!canStartAfterAbsent(request)) {
+                    return result;
+                }
             } catch (Replaced replaced) {
                 // Nothing ran; read the daemon again below.
             }
@@ -165,11 +171,11 @@ public final class Versions {
         if (known != null) known.remove(request.endpoint());
     }
 
-    /** Whether tmux found no daemon to run the request on, which leaves no effect behind. */
-    private static boolean gone(CommandResult result) {
-        return !result.succeeded()
-                && result.stderr().stream()
-                        .anyMatch(line -> line.contains("no server running") || line.contains("error connecting to"));
+    private static boolean canStartAfterAbsent(CommandRequest request) {
+        return request.commands().size() == 1
+                && !noStart(request.endpoint())
+                && !request.commands().getFirst().isEmpty()
+                && request.commands().getFirst().getFirst().equals("new-session");
     }
 
     /** Reports the daemon version, or validates the executable when the endpoint is unused. */
