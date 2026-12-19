@@ -56,6 +56,11 @@ changelog](../CHANGELOG.md).
   another name. A pane still named `tmux` after that is refused as before.
   (#156)
 
+- **`TmuxFormats.literal` now preserves `#` runs before `[`, and
+  `CommandChain` escapes window names.** Matches tmux `format_expand1`, so
+  literal `#[]` sequences survive session, window, split, and pane naming and
+  working directories while `#{...}` and `#(...)` remain escaped. (#220)
+
 - **`Pane.run` now rejects non-positive timeouts before touching tmux.**
   `command` and positive `timeout` validation run before acquiring
   `PaneInput.hold` or issuing any tmux command. (#302)

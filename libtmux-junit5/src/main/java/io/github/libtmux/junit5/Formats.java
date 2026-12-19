@@ -27,9 +27,33 @@ final class Formats {
         List<Scope> panes();
     }
 
-    /** Undoes {@code TmuxFormats.literal}: tmux reads {@code ##} in a format as one {@code #}. */
+    /**
+     * Undoes {@code TmuxFormats.literal}: tmux collapses {@code ##} pairs to {@code #}, except that
+     * {@code format_expand1} leaves every consecutive {@code #} run before {@code [} intact.
+     */
     static String literal(String value) {
-        return value.replace("##", "#");
+        if (value.indexOf('#') < 0) {
+            return value;
+        }
+        StringBuilder out = new StringBuilder(value.length());
+        int i = 0;
+        int len = value.length();
+        while (i < len) {
+            char ch = value.charAt(i);
+            if (ch != '#') {
+                out.append(ch);
+                i++;
+                continue;
+            }
+            int runStart = i;
+            while (i < len && value.charAt(i) == '#') {
+                i++;
+            }
+            int count = i - runStart;
+            int copies = i < len && value.charAt(i) == '[' ? count : count / 2 + count % 2;
+            out.repeat('#', copies);
+        }
+        return out.toString();
     }
 
     static String expand(String format, Function<String, @Nullable String> variables) {

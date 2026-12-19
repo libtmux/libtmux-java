@@ -29,13 +29,38 @@ public final class TmuxFormats {
     /**
      * Makes one caller value literal at one construction boundary.
      *
-     * <p>Doubling {@code #} is tmux's own escape for it, so the value arrives as itself.
+     * <p>Doubling {@code #} is tmux's own escape for it, except that tmux leaves every run of
+     * consecutive {@code #} immediately followed by {@code [} intact so style attributes such as
+     * {@code #[fg=red]} pass through {@code format_expand1} verbatim.
      *
      * @param value a value to be read as text rather than expanded
-     * @return the value with every {@code #} doubled
+     * @return the value escaped so tmux expands it back to itself
      */
     public static String literal(String value) {
-        return Objects.requireNonNull(value, "value").replace("#", "##");
+        Objects.requireNonNull(value, "value");
+        if (value.indexOf('#') < 0) {
+            return value;
+        }
+        StringBuilder escaped = new StringBuilder(value.length() + 4);
+        int i = 0;
+        int len = value.length();
+        while (i < len) {
+            char ch = value.charAt(i);
+            if (ch != '#') {
+                escaped.append(ch);
+                i++;
+                continue;
+            }
+            int runStart = i;
+            while (i < len && value.charAt(i) == '#') {
+                i++;
+            }
+            int count = i - runStart;
+            // tmux format_expand1 leaves an entire run of # intact before '['.
+            int copies = i < len && value.charAt(i) == '[' ? count : count * 2;
+            escaped.repeat('#', copies);
+        }
+        return escaped.toString();
     }
 
     private static final TmuxVersion DOLLAR_ESCAPED = new TmuxVersion(3, 4, "");
