@@ -54,22 +54,41 @@ final class PaneWaitTest {
     /**
      * No read starts once the deadline has passed.
      *
-     * <p>The text lands five milliseconds after a 120 ms deadline, which is before a poll that slept
-     * a full interval past the deadline would look — and so exactly what that poll would report.
-     *
-     * <p>Timed from the wait's own first read, not from the test's clock: the wait's deadline is
-     * measured from when it starts, and a loaded machine can start it late enough that a margin taken
-     * from the test's clock slides inside the deadline and the text is legitimately seen.
+     * <p>Uses a fake monotonic clock where the text lands 5 ms after a 120 ms deadline and the final
+     * sleep overshoots to that exact instant. Removing the post-sleep deadline check starts a fourth
+     * read and reports {@link PaneWait.Ended#SIGNALLED} instead of {@link PaneWait.Ended#TIMED_OUT}.
      */
     @Test
     void textThatAppearsAfterTheDeadlineIsNotReported() throws InterruptedException {
+        Duration timeout = Duration.ofMillis(120);
+        long arrivesAt = timeout.plusMillis(5).toNanos();
+        AtomicLong clock = new AtomicLong();
+        AtomicLong lastReadAt = new AtomicLong(Long.MIN_VALUE);
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
             Pane pane = server.panes().get(0);
-            Duration timeout = Duration.ofMillis(120);
-            tmux.textAfterFirstRead = timeout.plusMillis(5);
+            PaneWait.Ended ended = PaneWait.awaitCondition(
+                    pane,
+                    _ -> {
+                        long now = clock.get();
+                        lastReadAt.set(now);
+                        return now >= arrivesAt;
+                    },
+                    timeout,
+                    PaneWait.POLL,
+                    true,
+                    clock::get,
+                    nanos -> {
+                        long next = clock.addAndGet(nanos);
+                        if (next == timeout.toNanos()) {
+                            clock.addAndGet(Duration.ofMillis(5).toNanos());
+                        }
+                    });
 
-            assertEquals(TextOutcome.TIMED_OUT, pane.awaitText("listening", timeout));
+            assertEquals(PaneWait.Ended.TIMED_OUT, ended);
+            assertTrue(
+                    lastReadAt.get() <= timeout.toNanos(),
+                    "a read started past the deadline: " + Duration.ofNanos(lastReadAt.get()));
         }
     }
 
@@ -326,8 +345,6 @@ final class PaneWaitTest {
         private final AtomicLong recordClock = new AtomicLong();
         private volatile Duration captureTakes = Duration.ZERO;
         private volatile long textFrom = Long.MAX_VALUE;
-        private volatile @Nullable Duration textAfterFirstRead;
-        private volatile long firstRead = Long.MIN_VALUE;
         private volatile int secondsPerRead;
         private volatile @Nullable List<String> screen;
         private volatile int screenChangesAfter = Integer.MAX_VALUE;
@@ -384,11 +401,7 @@ final class PaneWaitTest {
                 return new CommandResult(0, read > screenChangesAfter ? screenAfterwards : scripted, List.of());
             }
             long now = System.nanoTime();
-            if (firstRead == Long.MIN_VALUE) {
-                firstRead = now;
-            }
-            Duration after = textAfterFirstRead;
-            boolean arrived = after == null ? now >= textFrom : now - firstRead >= after.toNanos();
+            boolean arrived = now >= textFrom;
             String shown = arrived ? "server listening" : "booting";
             return new CommandResult(0, List.of(shown), List.of());
         }

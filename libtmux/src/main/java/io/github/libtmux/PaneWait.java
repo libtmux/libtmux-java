@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
 /** Polls a pane on a timer for {@link Pane#awaitText} and {@link Pane#await}. */
@@ -34,6 +35,12 @@ final class PaneWait {
 
     private PaneWait() {}
 
+    /** Sleeps for a poll interval; replaceable in tests to drive a fake monotonic clock. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleepNanos(long nanos) throws InterruptedException;
+    }
+
     /** {@link Pane#watchText(String, Duration, Duration)}'s implementation. */
     static TextWait awaitText(Pane pane, String text, Duration timeout, Duration every) throws InterruptedException {
         TypedText typed = TypedText.in(pane);
@@ -53,7 +60,9 @@ final class PaneWait {
                 },
                 timeout,
                 every,
-                true);
+                true,
+                System::nanoTime,
+                TimeUnit.NANOSECONDS::sleep);
         TextOutcome outcome =
                 switch (ended) {
                     case SIGNALLED -> reading[1] ? TextOutcome.PRESENT_AT_ENTRY : TextOutcome.APPEARED;
@@ -76,7 +85,13 @@ final class PaneWait {
     static WakeReason await(Pane pane, Predicate<Pane> settled, Duration timeout, Duration every)
             throws InterruptedException {
         return switch (awaitCondition(
-                pane, bounded -> settled.test(bounded.refresh().through(pane.server())), timeout, every, false)) {
+                pane,
+                bounded -> settled.test(bounded.refresh().through(pane.server())),
+                timeout,
+                every,
+                false,
+                System::nanoTime,
+                TimeUnit.NANOSECONDS::sleep)) {
             case SIGNALLED -> WakeReason.SIGNALLED;
             case TIMED_OUT -> WakeReason.TIMED_OUT;
             case SERVER_GONE -> WakeReason.SERVER_GONE;
@@ -85,7 +100,7 @@ final class PaneWait {
     }
 
     /** How a wait ended, before the public wait maps it to its own outcome type. */
-    private enum Ended {
+    enum Ended {
         SIGNALLED,
         TIMED_OUT,
         SERVER_GONE,
@@ -106,8 +121,14 @@ final class PaneWait {
      * pane" the same way, so that one gets a second look to tell {@link WakeReason#SERVER_GONE} from a
      * failure that belongs to the caller.
      */
-    private static Ended awaitCondition(
-            Pane pane, Predicate<Pane> poll, Duration timeout, Duration every, boolean paneGoneIsAnAnswer)
+    static Ended awaitCondition(
+            Pane pane,
+            Predicate<Pane> poll,
+            Duration timeout,
+            Duration every,
+            boolean paneGoneIsAnAnswer,
+            LongSupplier clock,
+            Sleeper sleeper)
             throws InterruptedException {
         Objects.requireNonNull(timeout, "timeout");
         Objects.requireNonNull(every, "every");
@@ -118,14 +139,14 @@ final class PaneWait {
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("timeout is negative: " + timeout);
         }
-        long deadline = System.nanoTime() + nanos(timeout);
+        long deadline = clock.getAsLong() + nanos(timeout);
         boolean first = true;
         while (true) {
             if (Thread.interrupted()) {
                 throw new InterruptedException(
                         "interrupted while waiting on pane " + pane.id().value());
             }
-            Duration left = Duration.ofNanos(Math.max(1, deadline - System.nanoTime()));
+            Duration left = Duration.ofNanos(Math.max(1, deadline - clock.getAsLong()));
             Duration budget = first && left.compareTo(SHORTEST_READ) < 0 ? SHORTEST_READ : left;
             first = false;
             try {
@@ -137,12 +158,12 @@ final class PaneWait {
             } catch (LibTmuxException unreadable) {
                 return afterFailedRead(pane, unreadable, paneGoneIsAnAnswer);
             }
-            long remaining = deadline - System.nanoTime();
+            long remaining = deadline - clock.getAsLong();
             if (remaining <= 0) {
                 return Ended.TIMED_OUT;
             }
-            TimeUnit.NANOSECONDS.sleep(Math.min(nanos(every), remaining));
-            if (deadline - System.nanoTime() <= 0) {
+            sleeper.sleepNanos(Math.min(nanos(every), remaining));
+            if (deadline - clock.getAsLong() <= 0) {
                 return Ended.TIMED_OUT;
             }
         }

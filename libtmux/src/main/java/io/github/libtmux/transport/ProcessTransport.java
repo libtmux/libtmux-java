@@ -54,11 +54,10 @@ import org.jspecify.annotations.Nullable;
  * its caller knows it was never registered.
  *
  * <p>The caller itself may be a virtual thread: {@code Process.waitFor} releases its carrier. The
- * drains stay platform threads, although on JDK 25 neither a monitor nor a pipe read pins a virtual
- * thread any more. A virtual thread is always a daemon, and a drain has to finish the reply it is
- * reading rather than be dropped at exit; and a library does not own the scheduler, where a
- * caller's CPU-bound task that never blocks keeps its carrier and a drain waiting behind it lets
- * the pipe fill.
+ * drains stay daemon platform threads, although on JDK 25 neither a monitor nor a pipe read pins a
+ * virtual thread any more. Being daemons keeps a forgotten transport from holding the JVM open,
+ * while staying platform threads avoids coupling pipe drains to a caller-owned virtual-thread
+ * scheduler where a CPU-bound task that never blocks keeps its carrier and lets the pipe fill.
  *
  * <p>Launching and closing are ordered by an explicit gate rather than a flag, because checking a
  * flag and then acting on it lets a caller start a child after {@code close()} has already decided
@@ -72,10 +71,9 @@ public final class ProcessTransport implements TmuxTransport {
     private static final long TERMINATION_SECONDS = 60;
 
     /**
-     * How long a pump with nothing to do keeps its thread, and so how long an unclosed transport
-     * keeps a JVM alive after its last command. Long enough that an ordinary burst of commands
-     * reuses threads rather than making new ones, short enough that a program which forgot to close
-     * still exits promptly.
+     * How long an idle daemon pump keeps its thread after its last command. Long enough that an
+     * ordinary burst of commands reuses threads rather than making new ones, short enough that an
+     * unclosed transport releases its threads promptly.
      */
     private static final long IDLE_PUMP_SECONDS = 10;
 

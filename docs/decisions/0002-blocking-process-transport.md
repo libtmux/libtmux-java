@@ -1,6 +1,12 @@
 # 0002. Admission-bounded platform pumps drain a tmux process
 
-Status: Accepted
+Status: Accepted (reconfirmed on JDK 25 LTS)
+
+> Note (JDK 25): Although JEP 491 unpinned monitor blocking in JDK 24+, pump
+> threads remain daemon platform threads (`worker.setDaemon(true)`) because the
+> library does not own the caller's virtual-thread scheduler; a CPU-bound task
+> that holds a carrier could still starve a virtual-thread pipe drain and fill
+> the pipe. In-flight replies are awaited by the caller's own thread.
 
 ## Context
 
