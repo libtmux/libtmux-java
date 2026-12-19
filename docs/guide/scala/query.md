@@ -74,10 +74,29 @@ Using.resource(Server.open(config)) { server =>
 ```
 
 The Cats module reads the same expressions over a captured `Vector`, inside
-the effect's own `map`: `server.panes.map(_.filter(...))` (`Vector[Pane[F]]`
-does not itself carry `.matching` — apply the predicate to each pane's own
-`.info` field instead, or to `.underlying.asJava` for a Java expression). This
-is still local evaluation over a captured vector; it does not run a Java
+the effect's own `map`: `Vector[Pane[F]]` does not itself carry `.matching`, so
+apply the predicate to each pane's own `.info` field, or pass `p.asJava` to the
+Java expression:
+
+<!-- snippet: scala-io: query-cats-as-java -->
+```scala
+import _root_.cats.effect.IO
+import io.github.libtmux.scaladsl.{Pane => DirectPane}
+import io.github.libtmux.scaladsl.cats.{config => _, *}
+import io.github.libtmux.scaladsl.cats.{Server => ScalaServer}
+import io.github.libtmux.scaladsl.query.*
+
+ScalaServer.resource[IO](config).use { server =>
+  val expression = DirectPane.width.atLeast(1)
+  server.panes().map { panes =>
+    val matched = panes.filter(p => expression.asJava.test(p.asJava))
+    assert(matched.nonEmpty)
+    assert(matched.forall(_.info.size().width() >= 1))
+  }
+}
+```
+
+This is still local evaluation over a captured vector; it does not run a tmux
 command.
 
 An invalid field/operator combination must fail at compilation:

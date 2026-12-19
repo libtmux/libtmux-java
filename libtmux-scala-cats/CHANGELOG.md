@@ -14,6 +14,11 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`CommandChain.arrange` accepts `Layout` and `WindowLayout` values.** Matches
+  the typed Java overloads alongside `arrange(String)`. (#304)
+
 ## 0.1.3-alpha.2 — 2026-12-19
 
 ### Added

@@ -20,35 +20,88 @@ final class Observation[T] private (private val sub: EventSubscription[T])
     extends AutoCloseable {
 
   private val reading = new AtomicBoolean(false)
+  private val closed = new AtomicBoolean(false)
+  @volatile private var prefetched: Option[Delivery[T]] = None
 
   /** Runs `use` over every step waiting or arriving within `pollTimeout` per
     * poll, until the subscription closes. Rejects a second, overlapping `read`
-    * on this observation.
+    * on this observation, and invalidates the supplied iterator once `use`
+    * returns.
     *
     * @throws java.lang.IllegalStateException
-    *   if another `read` on this observation is already in progress
+    *   if another `read` on this observation is already in progress, or if the
+    *   iterator is used after `use` returns
     */
   def read[A](pollTimeout: Duration)(use: Iterator[Delivery[T]] => A): A = {
     if (!reading.compareAndSet(false, true))
       throw new IllegalStateException(
         "an observation already has an active consumer"
       )
-    try
-      use(
-        Iterator.unfold(())(_ =>
-          sub.next(pollTimeout).toScala.map(step => (step, ()))
-        )
-      )
-    finally reading.set(false)
+    val active = new AtomicBoolean(true)
+    val iterator = new Iterator[Delivery[T]] {
+      private var ended = false
+
+      private def requireActive(): Unit =
+        if (!active.get())
+          throw new IllegalStateException(
+            "observation iterator used outside its read scope"
+          )
+
+      override def hasNext: Boolean = {
+        requireActive()
+        if (closed.get()) {
+          ended = true
+          false
+        } else if (prefetched.isDefined) true
+        else if (ended) false
+        else {
+          val nextStep = sub.next(pollTimeout).toScala
+          nextStep match {
+            case some @ Some(_) =>
+              if (closed.get()) {
+                ended = true
+                false
+              } else {
+                prefetched = some
+                true
+              }
+            case None =>
+              ended = true
+              false
+          }
+        }
+      }
+
+      override def next(): Delivery[T] = {
+        requireActive()
+        if (!hasNext) throw new NoSuchElementException("observation ended")
+        prefetched match {
+          case Some(value) =>
+            prefetched = None
+            value
+          case None =>
+            ended = true
+            throw new NoSuchElementException("observation ended")
+        }
+      }
+    }
+    try use(iterator)
+    finally {
+      active.set(false)
+      reading.set(false)
+    }
   }
 
-  /** The cumulative overflow count. A
-    * [[io.github.libtmux.control.Delivery$Gap Delivery.Gap]] read by [[read]]
-    * says where it sits.
+  /** The cumulative overflow count. A `Delivery.Gap` read by [[read]] says
+    * where it sits.
     */
   def droppedCount: Long = sub.droppedCount()
 
-  def close(): Unit = sub.close()
+  def close(): Unit = {
+    closed.set(true)
+    prefetched = None
+    sub.close()
+  }
 }
 
 object Observation {
