@@ -8,12 +8,15 @@ import io.github.libtmux.Server;
 import io.github.libtmux.TmuxVersion;
 import io.github.libtmux.control.ControlClient;
 import io.github.libtmux.junit5.TmuxExtension;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Whatever a caller writes, tmux keeps, over both ways a command reaches it.
@@ -40,6 +43,56 @@ final class QuotingPropertyIntegrationTest {
     @Test
     void aValueSurvivesTheArgumentVector(Server server) {
         checkValues(server, null);
+    }
+
+    @Test
+    void literalHashBracketAndFormatExpressionsSurviveNamesAndDirectories(Server server, @TempDir Path tempDir)
+            throws Exception {
+        String bracketName = "a#[]b";
+        String doubleBracketName = "a##[b";
+        String formatName = "a#{session_id}";
+        Path bracketDir = Files.createDirectory(tempDir.resolve(bracketName));
+
+        var session = server.newSession(b -> b.named(bracketName)
+                .firstWindowNamed(bracketName)
+                .in(bracketDir)
+                .running("sleep", "60"));
+        assertEquals(bracketName, session.name());
+        var firstWindow = session.activeWindow().orElseThrow();
+        assertEquals(bracketName, firstWindow.name());
+        assertEquals(
+                bracketDir.toRealPath().toString(),
+                firstWindow
+                        .activePane()
+                        .orElseThrow()
+                        .variables(List.of("pane_current_path"))
+                        .get("pane_current_path"));
+
+        var pane = firstWindow.activePane().orElseThrow().retitle(bracketName);
+        assertEquals(bracketName, pane.title());
+
+        var split = pane.split(s -> s.in(bracketDir).running("sleep", "60"));
+        assertEquals(
+                bracketDir.toRealPath().toString(),
+                split.variables(List.of("pane_current_path")).get("pane_current_path"));
+
+        var secondWindow =
+                session.newWindow(w -> w.named(doubleBracketName).in(bracketDir).running("sleep", "60"));
+        assertEquals(doubleBracketName, secondWindow.name());
+
+        String chainNewName = "chain-new-#{session_id}";
+        String chainRenamedName = "chain-ren-#{session_id}-#[]";
+        var created = server.chain().newWindow(chainNewName).run();
+        assertTrue(created.succeeded());
+        assertTrue(server.windows().stream().anyMatch(w -> w.name().equals(chainNewName)));
+
+        var renamed =
+                server.chain().newWindow("tmp").renameWindow(chainRenamedName).run();
+        assertTrue(renamed.succeeded());
+        assertTrue(server.windows().stream().anyMatch(w -> w.name().equals(chainRenamedName)));
+
+        var broken = split.breakOut(formatName);
+        assertEquals(formatName, broken.name());
     }
 
     @Test

@@ -2,6 +2,12 @@ package io.github.libtmux;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.libtmux.format.RowFormat;
+import io.github.libtmux.internal.CommandStrings;
+import io.github.libtmux.transport.CommandRequest;
+import io.github.libtmux.transport.CommandResult;
+import io.github.libtmux.transport.TmuxTransport;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -21,8 +27,69 @@ final class TmuxFormatsTest {
     private static final TmuxVersion V3_7 = new TmuxVersion(3, 7, "");
 
     @Test
-    void aLiteralDoublesEveryHash() {
+    void aLiteralDoublesEveryHashExceptRunsBeforeStyleBracket() {
         assertEquals("##{pane_id} ##", TmuxFormats.literal("#{pane_id} #"));
+        assertEquals("a#[]b", TmuxFormats.literal("a#[]b"));
+        assertEquals("a##[b", TmuxFormats.literal("a##[b"));
+        assertEquals("a####3", TmuxFormats.literal("a##3"));
+        assertEquals("a#[##S] ##", TmuxFormats.literal("a#[#S] #"));
+    }
+
+    @Test
+    void commandChainEscapesWindowNames() {
+        List<List<String>> seen = new ArrayList<>();
+        String sep = RowFormat.of("x").separator();
+        TmuxTransport transport = new TmuxTransport() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (VersionProbes.is(request)) {
+                    return VersionProbes.reply(request, "3.8");
+                }
+                seen.addAll(request.commands());
+                String cmd = CommandStrings.group(request.commands());
+                if (cmd.contains("list-sessions")) {
+                    return new CommandResult(
+                            0, List.of("1" + sep + "100" + sep + "3.8", "$0" + sep + "s" + sep + "0"), List.of());
+                }
+                if (cmd.contains("list-windows")) {
+                    return new CommandResult(
+                            0,
+                            List.of("$0" + sep + "0" + sep + "@0" + sep + "w" + sep + "1" + sep + "0" + sep + "80" + sep
+                                    + "24" + sep + "c3a4,80x24,0,0,0"),
+                            List.of());
+                }
+                if (cmd.contains("list-panes")) {
+                    return new CommandResult(
+                            0,
+                            List.of("$0" + sep + "0" + sep + "@0" + sep + "%0" + sep + "0" + sep + "1" + sep + "sh"
+                                    + sep + "" + sep + "80" + sep + "24" + sep + "0" + sep + "0" + sep + "1" + sep
+                                    + "1" + sep + "1" + sep + "1" + sep + "" + sep + "/tmp" + sep + "1"),
+                            List.of());
+                }
+                return new CommandResult(0, List.of(), List.of());
+            }
+
+            @Override
+            public void close() {}
+        };
+        try (Server server = Server.using(ServerConfig.builder().build(), transport)) {
+            server.chain()
+                    .newWindow("a#{session_id}")
+                    .renameWindow("b#{session_id}#[]c")
+                    .run();
+        }
+        assertEquals(
+                List.of("new-window", "-n", "a##{session_id}"),
+                seen.stream()
+                        .filter(c -> c.getFirst().equals("new-window"))
+                        .findFirst()
+                        .orElseThrow());
+        assertEquals(
+                List.of("rename-window", "--", "b##{session_id}#[]c"),
+                seen.stream()
+                        .filter(c -> c.getFirst().equals("rename-window"))
+                        .findFirst()
+                        .orElseThrow());
     }
 
     /** 3.4 alone escapes a {@code $} that a letter, {@code _}, or <code>{</code> follows. */

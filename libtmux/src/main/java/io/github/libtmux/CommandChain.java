@@ -33,13 +33,13 @@ public final class CommandChain {
     /** Creates a window and makes it the one following steps act on. */
     @Operation(Kind.CAPTURED)
     public CommandChain newWindow(String name) {
-        return then("new-window", "-n", name);
+        return then("new-window", "-n", TmuxFormats.literal(name));
     }
 
     /** Renames the current window. */
     @Operation(Kind.CAPTURED)
     public CommandChain renameWindow(String name) {
-        return then("rename-window", "--", name);
+        return then("rename-window", "--", TmuxFormats.literal(name));
     }
 
     /**
