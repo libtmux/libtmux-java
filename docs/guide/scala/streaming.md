@@ -47,9 +47,11 @@ Server.resource[IO](config).use { server =>
 ```
 
 `events` retains Java's typed notifications and its unknown notification
-variant. `output` yields pane-attributed `PaneOutput` values. Their `data` is
-decoded terminal text, not exact bytes or a captured screen. A marker may span
-several values; retain the necessary suffix while matching it.
+variant. `output` yields pane-attributed `PaneOutput` values; `output(capacity,
+maxBytes)` adds a byte limit alongside the event capacity (default 16 MiB).
+`PaneOutput.data()` is decoded per pane, while `PaneOutput.bytes()` preserves
+the raw wire bytes for incremental decoding with `PaneOutputDecoder`. A marker
+may span several values; retain the necessary suffix while matching it.
 
 ## Loss and state reconciliation
 

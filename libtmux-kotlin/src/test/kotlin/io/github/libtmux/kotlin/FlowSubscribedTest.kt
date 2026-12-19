@@ -63,7 +63,7 @@ class FlowSubscribedTest {
                     }
                 }
                 assertTrue(steps.any { it is Delivery.Gap }, "expected Delivery.Gap when maxBytes=1L: $steps")
-                assertEquals(0, steps.count { it is Delivery.Event }, "no event exceeds maxBytes=1L: $steps")
+                assertEquals(0, steps.count { it is Delivery.Event }, "no event fits within maxBytes=1L: $steps")
             } finally {
                 control.close()
                 server.close()
