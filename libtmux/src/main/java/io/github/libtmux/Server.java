@@ -264,16 +264,34 @@ public final class Server implements AutoCloseable {
      */
     @Operation(Kind.MUTATION)
     public Session newSession(SessionSpec spec) {
+        SessionId created = newSessionId(spec);
+        ServerSnapshot fresh = snapshot();
+        return fresh.session(created)
+                .map(session -> new Session(this, fresh, session))
+                .orElseThrow(() -> new TargetGoneException("the session just created is already gone"));
+    }
+
+    /**
+     * Starts a session and returns the ID tmux printed before any subsequent lookup.
+     *
+     * <p>A short-lived program can finish before a session handle can be read. The ID confirms
+     * tmux accepted the creation, even if the session has already gone. Use the program's own
+     * completion record to decide whether to retry its work.
+     *
+     * @param spec the session to create
+     * @return the ID reported by the creating command
+     * @throws CommandRejectedException if tmux refuses the creation
+     * @throws MalformedResponseException if tmux creates a session without reporting its ID
+     * @since 0.1.3
+     */
+    @Operation(Kind.MUTATION)
+    public SessionId newSessionId(SessionSpec spec) {
         CommandResult result = run(spec.argv("#{session_id}"));
         List<String> reported = result.stdout();
         if (reported.isEmpty()) {
             throw new MalformedResponseException(SessionCreation.failureMessage(config, result));
         }
-        SessionId created = new SessionId(reported.get(0));
-        ServerSnapshot fresh = snapshot();
-        return fresh.session(created)
-                .map(session -> new Session(this, fresh, session))
-                .orElseThrow(() -> new TargetGoneException("the session just created is already gone"));
+        return new SessionId(reported.get(0));
     }
 
     /**

@@ -303,6 +303,7 @@ public final class io/github/libtmux/kotlin/PaneOperationsKt {
 	public static final fun sendLiteral (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun splitId (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun stopPiping (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun swapWith (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun variables (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -392,6 +393,7 @@ public final class io/github/libtmux/kotlin/ServerOperationsKt {
 	public static final fun lock (Lio/github/libtmux/kotlin/Server;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun newSession (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/SessionSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun newSession (Lio/github/libtmux/kotlin/Server;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun newSessionId (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/SessionSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun pane (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/PaneId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun paneFields (Lio/github/libtmux/kotlin/Server;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun panes (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/query/FilterExpr;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -451,6 +453,7 @@ public final class io/github/libtmux/kotlin/SessionOperationsKt {
 	public static final fun lastWindow (Lio/github/libtmux/kotlin/Session;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun newWindow (Lio/github/libtmux/kotlin/Session;Lio/github/libtmux/WindowSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun newWindow (Lio/github/libtmux/kotlin/Session;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun newWindowId (Lio/github/libtmux/kotlin/Session;Lio/github/libtmux/WindowSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun nextWindow (Lio/github/libtmux/kotlin/Session;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun previousWindow (Lio/github/libtmux/kotlin/Session;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun refresh (Lio/github/libtmux/kotlin/Session;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -549,6 +552,7 @@ public final class io/github/libtmux/kotlin/WindowOperationsKt {
 	public static final fun selectLayout (Lio/github/libtmux/kotlin/Window;Lio/github/libtmux/Layout;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Window;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Window;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun splitId (Lio/github/libtmux/kotlin/Window;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun stopSynchronizingPanes (Lio/github/libtmux/kotlin/Window;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun synchronizePanes (Lio/github/libtmux/kotlin/Window;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun unlink (Lio/github/libtmux/kotlin/Window;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

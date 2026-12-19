@@ -3,7 +3,9 @@ package io.github.libtmux;
 import com.google.errorprone.annotations.CheckReturnValue;
 import io.github.libtmux.catalog.Kind;
 import io.github.libtmux.catalog.Operation;
+import io.github.libtmux.exception.CommandRejectedException;
 import io.github.libtmux.exception.LibTmuxException;
+import io.github.libtmux.exception.MalformedResponseException;
 import io.github.libtmux.exception.ServerUnavailableException;
 import io.github.libtmux.exception.TargetGoneException;
 import io.github.libtmux.format.RowFormat;
@@ -258,8 +260,7 @@ public final class Session {
      */
     @Operation(Kind.MUTATION)
     public Window newWindow(WindowSpec spec) {
-        List<String> reported = server.run(snapshot, spec.argv(state.id().value(), CREATED.template()))
-                .stdout();
+        Optional<WindowContext> reported = createWindow(spec);
         ServerSnapshot fresh = server.refresh(snapshot);
         if (reported.isEmpty()) {
             // Only reuseExisting gets here: tmux selects the window it already had and reports
@@ -271,14 +272,45 @@ public final class Session {
                                     .findFirst())
                     .orElseThrow(() -> new TargetGoneException("tmux reported no window and none carries that name"));
         }
-        List<String> fields = CREATED.split(reported.get(0));
-        WindowContext created = new WindowContext(
-                new SessionId(fields.get(0)),
-                new WindowIndex(Integer.parseInt(fields.get(2))),
-                new WindowId(fields.get(1)));
+        WindowContext created = reported.orElseThrow();
         return fresh.window(created)
                 .map(window -> new Window(server, fresh, window))
                 .orElseThrow(() -> new TargetGoneException("the window just created is already gone"));
+    }
+
+    /**
+     * Creates a window and returns the ID reported by tmux, without a follow-up lookup.
+     *
+     * <p>The window's program may already have exited when this call returns. When
+     * {@link WindowSpec.Builder#reuseExisting()} selects an existing window, tmux prints no ID.
+     *
+     * @param spec the window to create or reuse
+     * @return the reported window ID, or empty when tmux reuses a window without naming it
+     * @throws CommandRejectedException if tmux refuses the creation
+     * @throws TargetGoneException if the server captured by this handle was replaced
+     * @throws MalformedResponseException if tmux creates a new window without reporting its ID
+     * @since 0.1.3
+     */
+    @Operation(Kind.MUTATION)
+    public Optional<WindowId> newWindowId(WindowSpec spec) {
+        Optional<WindowContext> created = createWindow(spec);
+        if (created.isEmpty() && !spec.reuseExisting()) {
+            throw new MalformedResponseException("tmux created a window without reporting which");
+        }
+        return created.map(WindowContext::window);
+    }
+
+    private Optional<WindowContext> createWindow(WindowSpec spec) {
+        List<String> reported = server.run(snapshot, spec.argv(state.id().value(), CREATED.template()))
+                .stdout();
+        if (reported.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> fields = CREATED.split(reported.get(0));
+        return Optional.of(new WindowContext(
+                new SessionId(fields.get(0)),
+                new WindowIndex(Integer.parseInt(fields.get(2))),
+                new WindowId(fields.get(1))));
     }
 
     /**

@@ -121,6 +121,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `split()` | MUTATION | Splits this pane in half, putting the new one below it. |
 | `io.github.libtmux.Pane` | `split(java.util.function.Consumer<io.github.libtmux.SplitSpec.Builder>)` | MUTATION | Splits this pane as described. |
 | `io.github.libtmux.Pane` | `split(io.github.libtmux.SplitSpec)` | MUTATION | Splits this pane according to a spec, which may be reused across panes. |
+| `io.github.libtmux.Pane` | `splitId(io.github.libtmux.SplitSpec)` | MUTATION | Splits this pane and returns the ID tmux printed before any subsequent lookup. |
 | `io.github.libtmux.Pane` | `pasteBuffer(java.lang.String)` | MUTATION | Pastes a named buffer into this pane, as though it had been typed. |
 | `io.github.libtmux.Pane` | `paste(java.lang.String)` | MUTATION | Pastes text into this pane as one block, leaving nothing behind on the server. |
 | `io.github.libtmux.Pane` | `paste(java.lang.String, java.lang.Runnable)` | MUTATION | As {@link #paste(String)}, after a caller rechecks state once its private buffer is ready. |
@@ -134,6 +135,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Server` | `newSession(java.lang.String)` | MUTATION | Creates a detached session and returns that exact session. |
 | `io.github.libtmux.Server` | `newSession(java.util.function.Consumer<io.github.libtmux.SessionSpec.Builder>)` | MUTATION | Creates a session as described. |
 | `io.github.libtmux.Server` | `newSession(io.github.libtmux.SessionSpec)` | MUTATION | Creates a session according to a spec, which may be reused across servers. |
+| `io.github.libtmux.Server` | `newSessionId(io.github.libtmux.SessionSpec)` | MUTATION | Starts a session and returns the ID tmux printed before any subsequent lookup. |
 | `io.github.libtmux.Server` | `hasSession(java.lang.String)` | READ | Whether a session with this name exists. |
 | `io.github.libtmux.Server` | `killSession(java.lang.String)` | MUTATION | Ends the session with this name, and everything in it. |
 | `io.github.libtmux.Server` | `isAlive()` | READ | Whether the server is running and answering. |
@@ -218,6 +220,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Session` | `newWindow(java.lang.String)` | MUTATION | Creates a window in this session and returns that exact window. |
 | `io.github.libtmux.Session` | `newWindow(java.util.function.Consumer<io.github.libtmux.WindowSpec.Builder>)` | MUTATION | Creates a window in this session as described. |
 | `io.github.libtmux.Session` | `newWindow(io.github.libtmux.WindowSpec)` | MUTATION | Creates a window in this session according to a spec, which may be reused across sessions. |
+| `io.github.libtmux.Session` | `newWindowId(io.github.libtmux.WindowSpec)` | MUTATION | Creates a window and returns the ID reported by tmux, without a follow-up lookup. |
 | `io.github.libtmux.Session` | `expand(java.lang.String)` | READ | Expands a tmux format in this session's context, and answers with what it came to. |
 | `io.github.libtmux.Session` | `rename(java.lang.String)` | MUTATION | Renames this session and returns its replacement capture. |
 | `io.github.libtmux.Session` | `kill()` | MUTATION | Ends this session. |
@@ -245,6 +248,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Window` | `split()` | MUTATION | Splits this window's active pane in half, putting the new one below it. |
 | `io.github.libtmux.Window` | `split(java.util.function.Consumer<io.github.libtmux.SplitSpec.Builder>)` | MUTATION | Splits this window's active pane as described. |
 | `io.github.libtmux.Window` | `split(io.github.libtmux.SplitSpec)` | MUTATION | Splits this window's active pane according to a spec, which may be reused across windows. |
+| `io.github.libtmux.Window` | `splitId(io.github.libtmux.SplitSpec)` | MUTATION | Splits this window's active pane and returns the ID from the creating command. |
 | `io.github.libtmux.Window` | `expand(java.lang.String)` | READ | Expands a tmux format in this window's context, and answers with what it came to. |
 | `io.github.libtmux.Window` | `rename(java.lang.String)` | MUTATION | Renames this window and returns its replacement capture. |
 | `io.github.libtmux.Window` | `linkTo(io.github.libtmux.Session)` | MUTATION | Links this window into another session, so one window sits in both. |

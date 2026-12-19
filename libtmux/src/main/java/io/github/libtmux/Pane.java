@@ -4,6 +4,7 @@ import com.google.errorprone.annotations.CheckReturnValue;
 import io.github.libtmux.batch.Batch;
 import io.github.libtmux.catalog.Kind;
 import io.github.libtmux.catalog.Operation;
+import io.github.libtmux.exception.CommandRejectedException;
 import io.github.libtmux.exception.DispatchException;
 import io.github.libtmux.exception.LibTmuxException;
 import io.github.libtmux.exception.MalformedResponseException;
@@ -1019,33 +1020,42 @@ public final class Pane {
      */
     @Operation(Kind.MUTATION)
     public Pane split(SplitSpec spec) {
-        return created(server, snapshot, spec.argv(state.id().value(), CREATED.template(), server.version(snapshot)));
+        return created(server, snapshot, splitId(spec));
     }
 
     /**
-     * Runs a command that reports one new pane, and hands back a handle on it.
+     * Splits this pane and returns the ID tmux printed before any subsequent lookup.
      *
-     * <p>The creating command names the pane it made, so the result is exact rather than whichever
-     * pane a fresh listing happens to put last — two splits racing would otherwise be
-     * indistinguishable.
+     * @param spec the pane to create
+     * @return the reported pane ID, even if its program has already exited
+     * @throws CommandRejectedException if tmux refuses the creation
+     * @throws TargetGoneException if the server captured by this handle was replaced
+     * @throws MalformedResponseException if tmux creates a pane without reporting its ID
+     * @throws UnsupportedFeatureException if the spec needs a newer tmux
+     * @since 0.1.3
      */
-    static Pane created(Server server, ServerSnapshot previous, List<String> argv) {
-        List<String> reported = server.run(previous, argv).stdout();
+    @Operation(Kind.MUTATION)
+    public PaneId splitId(SplitSpec spec) {
+        return splitId(server, snapshot, state.id().value(), spec);
+    }
+
+    static PaneId splitId(Server server, ServerSnapshot snapshot, String target, SplitSpec spec) {
+        List<String> argv = spec.argv(target, CREATED.template(), server.version(snapshot));
+        List<String> reported = server.run(snapshot, argv).stdout();
         if (reported.isEmpty()) {
             throw new MalformedResponseException("tmux created a pane without reporting which");
         }
-        PaneId id = new PaneId(CREATED.split(reported.get(0)).get(0));
+        return new PaneId(CREATED.split(reported.getFirst()).getFirst());
+    }
+
+    /** Reads the exact pane ID named by the creating command, including when splits race. */
+    static Pane created(Server server, ServerSnapshot previous, PaneId id) {
         ServerSnapshot fresh = server.refresh(previous);
         return fresh.panes().stream()
                 .filter(pane -> pane.id().equals(id))
                 .findFirst()
                 .map(pane -> new Pane(server, fresh, pane))
                 .orElseThrow(() -> new TargetGoneException("the pane just created is already gone"));
-    }
-
-    /** The format a creating command reports its new pane through. */
-    static String createdFormat() {
-        return CREATED.template();
     }
 
     /** Pastes a named buffer into this pane, as though it had been typed. */

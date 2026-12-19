@@ -3,6 +3,7 @@ package io.github.libtmux;
 import com.google.errorprone.annotations.CheckReturnValue;
 import io.github.libtmux.catalog.Kind;
 import io.github.libtmux.catalog.Operation;
+import io.github.libtmux.exception.CommandRejectedException;
 import io.github.libtmux.exception.LibTmuxException;
 import io.github.libtmux.exception.MalformedResponseException;
 import io.github.libtmux.exception.ServerUnavailableException;
@@ -251,7 +252,23 @@ public final class Window {
      */
     @Operation(Kind.MUTATION)
     public Pane split(SplitSpec spec) {
-        return Pane.created(server, snapshot, spec.argv(target(), Pane.createdFormat(), server.version(snapshot)));
+        return Pane.created(server, snapshot, splitId(spec));
+    }
+
+    /**
+     * Splits this window's active pane and returns the ID from the creating command.
+     *
+     * @param spec the pane to create
+     * @return the reported pane ID, even if its program has already exited
+     * @throws CommandRejectedException if tmux refuses the creation
+     * @throws TargetGoneException if the server captured by this handle was replaced
+     * @throws MalformedResponseException if tmux creates a pane without reporting its ID
+     * @throws UnsupportedFeatureException if the spec needs a newer tmux
+     * @since 0.1.3
+     */
+    @Operation(Kind.MUTATION)
+    public PaneId splitId(SplitSpec spec) {
+        return Pane.splitId(server, snapshot, target(), spec);
     }
 
     /**
