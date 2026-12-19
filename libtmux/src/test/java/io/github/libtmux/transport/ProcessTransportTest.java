@@ -525,6 +525,20 @@ final class ProcessTransportTest {
     }
 
     @Test
+    void pumpThreadsAreDaemonPlatformThreads() {
+        try (ProcessTransport transport = new ProcessTransport(1)) {
+            assertEquals(
+                    List.of("ok"), transport.execute(shell("echo ok", GENEROUS)).stdout());
+            List<Thread> pumps = Thread.getAllStackTraces().keySet().stream()
+                    .filter(thread -> thread.getName().startsWith("libtmux-pump-"))
+                    .toList();
+            assertFalse(pumps.isEmpty(), "expected active idle pump thread(s) after execution");
+            assertTrue(pumps.stream().allMatch(Thread::isDaemon), "pump threads must be daemons");
+            assertTrue(pumps.stream().noneMatch(Thread::isVirtual), "pump threads must be platform threads");
+        }
+    }
+
+    @Test
     void aRequestExpiredBeforeAdmissionNeverCrossesTheProcessBoundary() {
         AtomicInteger clockReads = new AtomicInteger();
         AtomicInteger starts = new AtomicInteger();
@@ -1377,13 +1391,11 @@ final class ProcessTransportTest {
     }
 
     /**
-     * A forgotten {@code close()} must not keep the JVM alive forever.
+     * An idle pump thread releases itself after its idle timeout.
      *
-     * <p>The pumps are not daemon threads, so that a drain in flight finishes rather than being
-     * abandoned halfway and reported as a whole reply. That is right while there is work and wrong
-     * once there is none: before this, any program that ran one command and forgot to close hung at
-     * exit, which for a command-line tool is indistinguishable from a deadlock. An idle pump now
-     * lets go of its thread, and the JVM with it.
+     * <p>Pump threads are daemon platform threads ({@code worker.setDaemon(true)}), so an unclosed
+     * transport never holds the JVM open. Even so, an idle pump exits once its timeout expires so
+     * threads do not accumulate on long-lived processes.
      *
      * <p>Runs with the timeout shortened, so the gate costs a moment rather than the ten seconds a
      * real one waits.
@@ -1407,13 +1419,13 @@ final class ProcessTransportTest {
                 Thread.sleep(25);
             }
 
-            assertEquals(0, livePumpThreads(), "an idle pump kept its thread, so an unclosed transport pins the JVM");
+            assertEquals(0, livePumpThreads(), "an idle pump kept its thread after the idle timeout");
         } finally {
             transport.close();
         }
     }
 
-    /** Counts this transport's own threads, which are the ones that would hold a JVM open. */
+    /** Counts live pump threads owned by transports in this JVM. */
     private static long livePumpThreads() {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(Thread::isAlive)

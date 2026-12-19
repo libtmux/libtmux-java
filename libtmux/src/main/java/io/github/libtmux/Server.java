@@ -62,10 +62,9 @@ import org.jspecify.annotations.Nullable;
  * <p>Closing this object releases its owned transport. The tmux server and its sessions keep
  * running. Call {@link #killServer()} to stop the tmux server.
  *
- * <p>Close it anyway. A server that owns its transport holds the threads that drain tmux's output,
- * and those are not daemons, so that a reply being read when a program ends is finished rather than
- * truncated. They do let go once they have been idle, so forgetting to close delays a JVM's exit by
- * seconds instead of preventing it — but only closing releases them at once.
+ * <p>Close it anyway. A server that owns its transport holds daemon pump threads that drain tmux's
+ * output until they go idle; closing releases them at once instead of waiting for their idle timeout,
+ * and never holds the JVM open if a caller forgets to close.
  *
  * <p><strong>Threads.</strong> Share one freely. A server holds nothing a call changes, its transport
  * is thread-safe by contract, and the record of what was typed into each pane is concurrent; calls

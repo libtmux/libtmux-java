@@ -100,6 +100,12 @@ changelog](../CHANGELOG.md).
   `new-session` sent with `-N`. `Permission denied` and `File name too long`
   keep the cached version. (#301)
 
+### Documented
+
+- **`Server` and `ProcessTransport` Javadoc match daemon pump threads.** Pump
+  threads are daemon platform threads (`worker.setDaemon(true)`), so forgetting
+  to close a server does not hold the JVM open. (#307)
+
 ## 0.1.2 — 2026-11-01
 
 No entries for `libtmux`.

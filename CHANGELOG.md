@@ -88,6 +88,10 @@ release that first shipped the module.
   object, or read it from a capture, by what you do with it. Before, only the
   server's directory, on `open!`, grouped any of them. (#184)
 
+- **ADR 0002 now notes its JDK 25 LTS reconfirmation.** Explains why
+  `ProcessTransport` keeps daemon platform pump threads even after JEP 491
+  unpinned monitor blocking. (#307)
+
 ### Security
 
 - **`./gradlew` now uses Gradle 9.9.3.** Builds verify transitive snapshot
