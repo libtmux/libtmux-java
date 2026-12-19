@@ -30,7 +30,7 @@ final class SessionLookup {
         if (rows.isEmpty()) {
             return Optional.empty();
         }
-        TmuxVersion version = TmuxVersion.parse(rows.get(0).text("version"));
+        TmuxVersion version = TmuxVersion.parse(rows.getFirst().text("version"));
         rows = format.rows(TmuxFormats.printed(result.stdout(), version));
         for (String stored : TmuxFormats.storedNames(name, version)) {
             for (RowFormat.Row row : rows) {

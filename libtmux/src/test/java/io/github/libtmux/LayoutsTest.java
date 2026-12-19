@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.libtmux.batch.Batch;
 import io.github.libtmux.exception.LibTmuxException;
 import io.github.libtmux.exception.UnsupportedFeatureException;
 import io.github.libtmux.internal.support.Capabilities;
@@ -291,6 +292,37 @@ final class LayoutsTest {
         assertEquals(1, JsonLayout.leaves(prefix + "{\"extra\":".repeat(198) + "{}" + "}".repeat(199)));
         String nested = prefix + "{\"extra\":".repeat(199) + "{}" + "}".repeat(200);
         assertThrows(IllegalArgumentException.class, () -> JsonLayout.leaves(nested));
+    }
+
+    @Test
+    void commandChainArrangeChecksBuiltInAndSerializedLayouts() {
+        List<List<String>> sent = new ArrayList<>();
+        Batch v38Batch = new Batch(commands -> {
+            sent.addAll(commands);
+            return new CommandResult(0, List.of(), List.of());
+        });
+        String classic = serialized("80x24,0,0,1");
+        new CommandChain(v38Batch, () -> V3_8)
+                .arrange(Layout.MAIN_HORIZONTAL_MIRRORED)
+                .arrange(new WindowLayout.Classic(classic))
+                .arrange(new WindowLayout.Json(JSON_LAYOUT))
+                .run();
+        List<List<String>> selects = sent.stream()
+                .filter(command -> command.getFirst().equals("select-layout"))
+                .toList();
+        assertEquals(
+                List.of(
+                        List.of("select-layout", "main-horizontal-mirrored"),
+                        List.of("select-layout", classic),
+                        List.of("select-layout", JSON_LAYOUT)),
+                selects);
+
+        Batch v33Batch = new Batch(_ -> new CommandResult(0, List.of(), List.of()));
+        CommandChain v33 = new CommandChain(v33Batch, () -> V3_3A);
+        assertThrows(UnsupportedFeatureException.class, () -> v33.arrange(Layout.MAIN_HORIZONTAL_MIRRORED));
+        assertThrows(UnsupportedFeatureException.class, () -> v33.arrange(new WindowLayout.Json(JSON_LAYOUT)));
+        assertThrows(IllegalArgumentException.class, () -> v33.arrange(new WindowLayout.Classic("tiled")));
+        assertThrows(IllegalArgumentException.class, () -> v33.arrange(new WindowLayout.Classic("0000,80x24,0,0,1")));
     }
 
     private static String serialized(String body) {

@@ -47,8 +47,8 @@ public final class TmuxFilters {
                 join("||", or.operands().stream().map(TmuxFilters::compile).toList(), "0");
             case FilterExpr.Not<?> not -> "#{!:" + compile(not.operand()) + "}";
             case FilterExpr.Compare<?, ?> compare -> compare(compare);
-            case FilterExpr.ToMany<?, ?> ignored -> refuse();
-            case FilterExpr.ToOne<?, ?> ignored -> refuse();
+            case FilterExpr.ToMany<?, ?> _ -> refuse();
+            case FilterExpr.ToOne<?, ?> _ -> refuse();
         };
     }
 
@@ -56,7 +56,7 @@ public final class TmuxFilters {
         if (parts.isEmpty()) {
             return identity;
         }
-        String combined = parts.get(parts.size() - 1);
+        String combined = parts.getLast();
         for (int index = parts.size() - 2; index >= 0; index--) {
             combined = "#{" + operator + ":" + parts.get(index) + "," + combined + "}";
         }
@@ -113,7 +113,6 @@ public final class TmuxFilters {
         return escaped.toString();
     }
 
-    @SuppressWarnings("unchecked")
     private static String in(String field, Object operand) {
         java.util.Collection<?> values = (java.util.Collection<?>) operand;
         java.util.List<String> parts = new java.util.ArrayList<>();

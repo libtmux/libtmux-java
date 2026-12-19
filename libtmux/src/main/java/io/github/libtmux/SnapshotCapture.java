@@ -140,7 +140,7 @@ final class SnapshotCapture {
         if (reported.size() != 1) {
             throw new MalformedResponseException("tmux did not report exactly one server identity row: " + reported);
         }
-        RowFormat.Row row = reported.get(0);
+        RowFormat.Row row = reported.getFirst();
         long pid = row.count("pid");
         if (pid <= 0) {
             throw new MalformedResponseException("tmux reported a malformed server pid: " + pid);
@@ -166,7 +166,7 @@ final class SnapshotCapture {
 
         return consistent(() -> {
             List<SessionState> sessions =
-                    sessionStates(rows(SESSIONS, answered.get(0), "list-sessions", process.version()));
+                    sessionStates(rows(SESSIONS, answered.getFirst(), "list-sessions", process.version()));
             if (sessions.isEmpty()) {
                 // A server with no sessions has no current target, so tmux refuses the rest of the
                 // group. An empty sessions listing is the whole hierarchy, so there is nothing to read.
@@ -280,7 +280,8 @@ final class SnapshotCapture {
             RowFormat paneFormat,
             boolean floatingKnown,
             java.util.function.Predicate<SessionState> keep) {
-        List<SessionState> listed = sessionStates(rows(SESSIONS, answered.get(0), "list-sessions", process.version()));
+        List<SessionState> listed =
+                sessionStates(rows(SESSIONS, answered.getFirst(), "list-sessions", process.version()));
         if (listed.isEmpty()) {
             // As in a full capture: with no session there is no current target, and tmux refuses
             // the rest of the group.

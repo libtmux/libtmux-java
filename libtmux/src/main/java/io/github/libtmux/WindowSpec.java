@@ -156,6 +156,26 @@ public final class WindowSpec {
     }
 
     @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof WindowSpec that
+                && Objects.equals(name, that.name)
+                && Objects.equals(directory, that.directory)
+                && environment.equals(that.environment)
+                && detached == that.detached
+                && Objects.equals(placement, that.placement)
+                && Objects.equals(index, that.index)
+                && replaceExisting == that.replaceExisting
+                && reuseExisting == that.reuseExisting
+                && command.equals(that.command);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                name, directory, environment, detached, placement, index, replaceExisting, reuseExisting, command);
+    }
+
+    @Override
     public String toString() {
         return "WindowSpec[" + (name == null ? "unnamed" : name) + (placement == null ? "" : " " + placement) + "]";
     }

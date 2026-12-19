@@ -20,6 +20,12 @@ changelog](../CHANGELOG.md).
   block's server is stopped and its directory removed however the block ends.
   (#142)
 
+### Changed
+
+- **Generated facade drops guarded `Pane` `Runnable` input hooks and gains
+  typed `CommandChain.arrange` overloads.** Reflects core API containment on
+  `PaneInput` and new `Layout` / `WindowLayout` overloads. (#303)
+
 ## 0.1.2 — 2026-11-01
 
 No entries for `libtmux-kotlin`.

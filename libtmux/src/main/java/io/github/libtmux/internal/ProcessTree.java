@@ -121,7 +121,7 @@ public final class ProcessTree {
                 } else {
                     descendant.destroy();
                 }
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException _) {
                 // The bounded wait and final live check decide whether reclamation succeeded.
             }
         }
@@ -137,7 +137,7 @@ public final class ProcessTree {
             } else {
                 root.destroy();
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // The bounded wait and final live check decide whether reclamation succeeded.
         }
     }

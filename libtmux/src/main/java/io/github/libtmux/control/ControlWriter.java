@@ -130,7 +130,7 @@ final class ControlWriter {
         if (!requested) {
             return;
         }
-        String line = lines.size() == 1 ? lines.get(0) : "";
+        String line = lines.size() == 1 ? lines.getFirst() : "";
         if (line.startsWith(MARKER)) {
             unanswered.remove(line);
             return;

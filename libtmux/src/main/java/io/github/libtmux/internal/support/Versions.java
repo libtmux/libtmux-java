@@ -161,8 +161,7 @@ public final class Versions {
 
     private static void remember(TmuxTransport transport, CommandRequest request, String version) {
         synchronized (KNOWN) {
-            KNOWN.computeIfAbsent(transport, ignored -> new ConcurrentHashMap<>())
-                    .put(request.endpoint(), version);
+            KNOWN.computeIfAbsent(transport, _ -> new ConcurrentHashMap<>()).put(request.endpoint(), version);
         }
     }
 

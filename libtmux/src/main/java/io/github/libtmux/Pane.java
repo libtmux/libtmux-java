@@ -688,16 +688,8 @@ public final class Pane {
         sendKeys(keys, () -> {});
     }
 
-    /**
-     * As {@link #sendKeys(List)}, after a caller validates the prepared input destination.
-     *
-     * <p>The callback runs after recipient discovery and immediately before recording and dispatch.
-     * If it throws, no keys are sent and no echo is recorded.
-     *
-     * @param beforeSend validates current input ownership
-     */
-    @Operation(Kind.MUTATION)
-    public void sendKeys(List<String> keys, Runnable beforeSend) {
+    /** Package-private guarded dispatch called by {@link PaneInput#sendKeys}. */
+    void sendKeys(List<String> keys, Runnable beforeSend) {
         try (PaneInput.Lease input = PaneInput.hold(this)) {
             Objects.requireNonNull(input, "input");
             Objects.requireNonNull(beforeSend, "beforeSend");
@@ -729,16 +721,8 @@ public final class Pane {
         sendLiteral(keys, () -> {});
     }
 
-    /**
-     * As {@link #sendLiteral(List)}, after a caller validates the prepared input destination.
-     *
-     * <p>The callback runs after recipient discovery and immediately before recording and dispatch.
-     * If it throws, no keys are sent and no echo is recorded.
-     *
-     * @param beforeSend validates current input ownership
-     */
-    @Operation(Kind.MUTATION)
-    public void sendLiteral(List<String> keys, Runnable beforeSend) {
+    /** Package-private guarded dispatch called by {@link PaneInput#sendLiteral}. */
+    void sendLiteral(List<String> keys, Runnable beforeSend) {
         try (PaneInput.Lease input = PaneInput.hold(this)) {
             Objects.requireNonNull(input, "input");
             Objects.requireNonNull(beforeSend, "beforeSend");
@@ -1038,7 +1022,7 @@ public final class Pane {
         if (reported.isEmpty()) {
             throw new MalformedResponseException("tmux created a pane without reporting which");
         }
-        PaneId id = new PaneId(CREATED.split(reported.get(0)).get(0));
+        PaneId id = new PaneId(CREATED.split(reported.getFirst()).getFirst());
         ServerSnapshot fresh = server.refresh(previous);
         return fresh.panes().stream()
                 .filter(pane -> pane.id().equals(id))
@@ -1116,7 +1100,7 @@ public final class Pane {
                 settleFailure(recorded, failure);
                 try {
                     server.buffers().delete(buffer);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException _) {
                     // Already gone, or the server is; neither changes what the caller is told.
                 }
                 throw failure;
@@ -1125,15 +1109,8 @@ public final class Pane {
         }
     }
 
-    /**
-     * As {@link #paste(String)}, after a caller rechecks state once its private buffer is ready.
-     *
-     * <p>If the check throws, the text is not pasted and the private buffer is removed.
-     *
-     * @param beforePaste runs after staging and immediately before the paste dispatch
-     */
-    @Operation(Kind.MUTATION)
-    public void paste(String text, Runnable beforePaste) {
+    /** Package-private guarded dispatch called by {@link PaneInput#paste}. */
+    void paste(String text, Runnable beforePaste) {
         try (PaneInput.Lease input = PaneInput.hold(this)) {
             Objects.requireNonNull(input, "input");
             Objects.requireNonNull(text, "text");
@@ -1166,7 +1143,7 @@ public final class Pane {
             } catch (RuntimeException failure) {
                 try {
                     server.buffers().delete(buffer);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException _) {
                     // Already gone, or the server is; neither changes what the caller is told.
                 }
                 throw failure;

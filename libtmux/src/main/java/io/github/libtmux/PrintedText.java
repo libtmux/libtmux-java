@@ -79,7 +79,7 @@ final class PrintedText {
         }
         try {
             output = TmuxFormats.printed(
-                    output, TmuxVersion.parse(result.stdout().get(0)));
+                    output, TmuxVersion.parse(result.stdout().getFirst()));
         } catch (RuntimeException notAVersion) {
             // Not tmux's own answer, as from a test double; keep what came back.
         }

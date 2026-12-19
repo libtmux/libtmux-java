@@ -30,7 +30,9 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.CommandChain` | `splitLeftRight()` | CAPTURED | Splits the current pane into a left and a right one. |
 | `io.github.libtmux.CommandChain` | `splitTopBottom()` | CAPTURED | Splits the current pane into a top and a bottom one. |
 | `io.github.libtmux.CommandChain` | `sendLine(java.lang.String)` | CAPTURED | Types a line into the current pane and presses Enter, which is how a command gets run. |
-| `io.github.libtmux.CommandChain` | `arrange(java.lang.String)` | MUTATION | Arranges the current window. |
+| `io.github.libtmux.CommandChain` | `arrange(io.github.libtmux.Layout)` | READ | Arranges the current window using a built-in layout. |
+| `io.github.libtmux.CommandChain` | `arrange(io.github.libtmux.WindowLayout)` | READ | Arranges the current window using a previously captured layout. |
+| `io.github.libtmux.CommandChain` | `arrange(java.lang.String)` | READ | Arranges the current window. |
 | `io.github.libtmux.CommandChain` | `then(java.lang.String[])` | CAPTURED | Adds any tmux command, for whatever this class does not name. |
 | `io.github.libtmux.CommandChain` | `then(java.util.List<java.lang.String>)` | CAPTURED | Adds any tmux command. |
 | `io.github.libtmux.CommandChain` | `run()` | MUTATION | Runs the whole chain in one tmux invocation, attributing each step. |
@@ -105,9 +107,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `capture(io.github.libtmux.CaptureSpec)` | READ | Reads part of this pane according to a spec, which may be reused across panes. |
 | `io.github.libtmux.Pane` | `send(java.lang.String)` | MUTATION | Sends keys to this pane without pressing Enter. |
 | `io.github.libtmux.Pane` | `sendKeys(java.util.List<java.lang.String>)` | MUTATION | Sends an ordered group of key names to this pane, as tmux resolves them. |
-| `io.github.libtmux.Pane` | `sendKeys(java.util.List<java.lang.String>, java.lang.Runnable)` | MUTATION | As {@link #sendKeys(List)}, after a caller validates the prepared input destination. |
 | `io.github.libtmux.Pane` | `sendLiteral(java.util.List<java.lang.String>)` | MUTATION | Sends an ordered group of strings to this pane as the characters they spell. |
-| `io.github.libtmux.Pane` | `sendLiteral(java.util.List<java.lang.String>, java.lang.Runnable)` | MUTATION | As {@link #sendLiteral(List)}, after a caller validates the prepared input destination. |
 | `io.github.libtmux.Pane` | `sendLine(java.lang.String)` | MUTATION | Sends a line to this pane and presses Enter, which is how a command gets run. |
 | `io.github.libtmux.Pane` | `breakOut()` | MUTATION | Moves this pane into a window of its own, leaving tmux to name it. |
 | `io.github.libtmux.Pane` | `expand(java.lang.String)` | READ | Expands a tmux format in this pane's context, and answers with what it came to. |
@@ -123,7 +123,6 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `split(io.github.libtmux.SplitSpec)` | MUTATION | Splits this pane according to a spec, which may be reused across panes. |
 | `io.github.libtmux.Pane` | `pasteBuffer(java.lang.String)` | MUTATION | Pastes a named buffer into this pane, as though it had been typed. |
 | `io.github.libtmux.Pane` | `paste(java.lang.String)` | MUTATION | Pastes text into this pane as one block, leaving nothing behind on the server. |
-| `io.github.libtmux.Pane` | `paste(java.lang.String, java.lang.Runnable)` | MUTATION | As {@link #paste(String)}, after a caller rechecks state once its private buffer is ready. |
 | `io.github.libtmux.Pane` | `clearHistory()` | MUTATION | Discards this pane's scrollback. |
 | `io.github.libtmux.Pane` | `swapWith(io.github.libtmux.Pane)` | MUTATION | Swaps this pane's position with another's. |
 | `io.github.libtmux.Pane` | `joinTo(io.github.libtmux.Window)` | MUTATION | Moves this pane into another window, splitting it. |

@@ -102,15 +102,15 @@ final class Typing {
         // A boolean is right here and wrong on Pane: this one is a tool argument off the wire,
         // not a choice a reader of this file makes.
         if (literal) {
-            pane.sendLiteral(keys, beforeSend);
+            PaneInput.sendLiteral(pane, keys, beforeSend);
         } else {
-            pane.sendKeys(keys, beforeSend);
+            PaneInput.sendKeys(pane, keys, beforeSend);
         }
         if (enter) {
             // A keypress, sent by name, inside the same reservation as the text above - nothing
             // else can interleave between typing a line and submitting it, and this can never be
             // the "-l typed the word Enter" trap because it never goes through sendLiteral.
-            pane.sendKeys(List.of("Enter"), beforeSend);
+            PaneInput.sendKeys(pane, List.of("Enter"), beforeSend);
         }
         return new Sent(
                 pane.id().value(),
@@ -148,7 +148,8 @@ final class Typing {
             }
             // tmux turns the line feeds in a buffer into carriage returns as it pastes, so a trailing
             // newline is what submits the text — there is no flag that means "and Enter".
-            pane.paste(
+            PaneInput.paste(
+                    pane,
                     enter ? text + "\n" : text,
                     () -> lease.requireSamePaste(PaneInputCohort.resolve(pane, call.caller())));
             return new Pasted(

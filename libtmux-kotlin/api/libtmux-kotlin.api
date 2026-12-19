@@ -71,6 +71,8 @@ public final class io/github/libtmux/kotlin/CommandChain {
 }
 
 public final class io/github/libtmux/kotlin/CommandChainOperationsKt {
+	public static final fun arrange (Lio/github/libtmux/kotlin/CommandChain;Lio/github/libtmux/Layout;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun arrange (Lio/github/libtmux/kotlin/CommandChain;Lio/github/libtmux/WindowLayout;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun arrange (Lio/github/libtmux/kotlin/CommandChain;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun run (Lio/github/libtmux/kotlin/CommandChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -283,7 +285,6 @@ public final class io/github/libtmux/kotlin/PaneOperationsKt {
 	public static final fun kill (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun mode (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun noteTyped (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun paste (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Ljava/lang/Runnable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun paste (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun pasteBuffer (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun pipeTo (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -296,10 +297,8 @@ public final class io/github/libtmux/kotlin/PaneOperationsKt {
 	public static final fun retitle (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun select (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun send (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun sendKeys (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Ljava/lang/Runnable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun sendKeys (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun sendLine (Lio/github/libtmux/kotlin/Pane;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun sendLiteral (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Ljava/lang/Runnable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun sendLiteral (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

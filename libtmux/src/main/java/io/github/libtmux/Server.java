@@ -269,7 +269,7 @@ public final class Server implements AutoCloseable {
         if (reported.isEmpty()) {
             throw new MalformedResponseException(SessionCreation.failureMessage(config, result));
         }
-        SessionId created = new SessionId(reported.get(0));
+        SessionId created = new SessionId(reported.getFirst());
         ServerSnapshot fresh = snapshot();
         return fresh.session(created)
                 .map(session -> new Session(this, fresh, session))
@@ -461,7 +461,7 @@ public final class Server implements AutoCloseable {
         }
         long pid;
         try {
-            pid = Long.parseLong(reported.get(0).strip());
+            pid = Long.parseLong(reported.getFirst().strip());
         } catch (NumberFormatException notAPid) {
             return;
         }
@@ -924,7 +924,7 @@ public final class Server implements AutoCloseable {
      *
      * <pre>{@code
      * // Given: Server server
-     * List<String> screen = server.within(Duration.ofMillis(500)).panes().get(0).capture();
+     * List<String> screen = server.within(Duration.ofMillis(500)).panes().getFirst().capture();
      * }</pre>
      *
      * <p>Shares this server's transport, so it has the same identity and its handles compare equal
@@ -1276,7 +1276,7 @@ public final class Server implements AutoCloseable {
     private static <T> Optional<T> atMostOne(String what, List<T> matches) {
         return switch (matches.size()) {
             case 0 -> Optional.empty();
-            case 1 -> Optional.of(matches.get(0));
+            case 1 -> Optional.of(matches.getFirst());
             default ->
                 throw new CardinalityException.MultipleMatches(
                         "expected at most one " + what + ", found " + matches.size() + ", starting with "
@@ -1451,7 +1451,7 @@ public final class Server implements AutoCloseable {
     public CommandResult run(List<String> argv) {
         CommandResult result = cmd(argv);
         if (!result.succeeded()) {
-            throw failed(argv.get(0), result);
+            throw failed(argv.getFirst(), result);
         }
         return result;
     }
@@ -1482,7 +1482,7 @@ public final class Server implements AutoCloseable {
     CommandResult run(ServerSnapshot snapshot, List<String> argv) {
         CommandResult result = cmd(snapshot, argv);
         if (!result.succeeded()) {
-            throw failed(argv.get(0), result);
+            throw failed(argv.getFirst(), result);
         }
         return result;
     }
@@ -1511,7 +1511,7 @@ public final class Server implements AutoCloseable {
                 input,
                 new TmuxFeatures.Intent(commands, false, namedBufferCleanup));
         if (!result.succeeded()) {
-            String verbs = commands.stream().map(argv -> argv.get(0)).collect(Collectors.joining(" then "));
+            String verbs = commands.stream().map(List::getFirst).collect(Collectors.joining(" then "));
             throw failed(verbs, result);
         }
         return result;

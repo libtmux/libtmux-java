@@ -277,8 +277,7 @@ public final class ProcessTransport implements TmuxTransport {
             OptionalInt exitCode,
             @Nullable CommandResult result,
             Span span) {
-        List<String> verbs =
-                request.commands().stream().map(command -> command.get(0)).toList();
+        List<String> verbs = request.commands().stream().map(List::getFirst).toList();
         int stdoutLines = result == null ? 0 : result.stdout().size();
         int stderrLines = result == null ? 0 : result.stderr().size();
         String error = result == null ? "" : OperationReport.bound(result.stderr());
@@ -305,9 +304,7 @@ public final class ProcessTransport implements TmuxTransport {
 
     /** The first word of each command: what ran, without anything a caller put in it. */
     private static String verbs(CommandRequest request) {
-        return request.commands().stream()
-                .map(command -> command.get(0))
-                .collect(java.util.stream.Collectors.joining(" then "));
+        return request.commands().stream().map(List::getFirst).collect(java.util.stream.Collectors.joining(" then "));
     }
 
     private static long elapsedMillis(long startedNanos) {

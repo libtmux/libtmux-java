@@ -102,6 +102,43 @@ final class ServerConfigTest {
     }
 
     @Test
+    void equalConfigsAndLaunchesCompareEqual() {
+        ServerConfig first = ServerConfig.builder()
+                .endpoint(ServerEndpoint.namedSocket("fixture"))
+                .defaultTimeout(Duration.ofSeconds(5))
+                .build();
+        ServerConfig second = first.toBuilder().build();
+        ServerConfig different = first.toBuilder().force256Colors(true).build();
+        ServerConfig otherTimeout =
+                first.toBuilder().defaultTimeout(Duration.ofSeconds(6)).build();
+        io.github.libtmux.transport.OperationObserver observer = _ -> {};
+        ServerConfig observed = first.toBuilder().observer(observer).build();
+
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+        assertEquals(first.toString(), second.toString());
+        assertFalse(first.equals(null));
+        assertFalse(first.equals("fixture"));
+        assertFalse(first.equals(different));
+        assertFalse(first.equals(otherTimeout));
+        assertFalse(first.equals(observed));
+        assertFalse(first.toString().equals(observed.toString()));
+
+        ServerLaunch launchA =
+                ServerLaunch.builder().timeout(Duration.ofSeconds(3)).build();
+        ServerLaunch launchB =
+                ServerLaunch.builder().timeout(Duration.ofSeconds(3)).build();
+        ServerLaunch launchC =
+                ServerLaunch.builder().timeout(Duration.ofSeconds(4)).build();
+
+        assertEquals(launchA, launchB);
+        assertEquals(launchA.hashCode(), launchB.hashCode());
+        assertEquals(launchA.toString(), launchB.toString());
+        assertFalse(launchA.equals(null));
+        assertFalse(launchA.equals(launchC));
+    }
+
+    @Test
     void theCommandPrefixIsTheBinaryThenTheServerSelection() {
         ServerConfig config = ServerConfig.builder()
                 .endpoint(ServerEndpoint.namedSocket("fixture"))

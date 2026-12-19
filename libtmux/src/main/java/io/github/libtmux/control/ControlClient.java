@@ -350,12 +350,12 @@ public final class ControlClient implements AutoCloseable {
         try {
             ControlReply reply = writer.exchange(line(argv), timeout);
             long[] timing = writer.takeTiming(System.nanoTime() - started);
-            report(argv.get(0), reply, timing);
+            report(argv.getFirst(), reply, timing);
             if (LOG.isLoggable(System.Logger.Level.DEBUG)) {
                 LOG.log(
                         System.Logger.Level.DEBUG,
                         "tmux control {0} {1} in {2} ms",
-                        argv.get(0),
+                        argv.getFirst(),
                         reply.outcome()
                                 .name()
                                 .toLowerCase(java.util.Locale.ROOT)
@@ -370,7 +370,7 @@ public final class ControlClient implements AutoCloseable {
             try {
                 observer.accept(new OperationReport(
                         ids.incrementAndGet(),
-                        List.of(argv.get(0)),
+                        List.of(argv.getFirst()),
                         certainty,
                         OptionalInt.empty(),
                         0,
@@ -690,8 +690,7 @@ public final class ControlClient implements AutoCloseable {
         }
         PaneId pane = new PaneId(new String(line, start, paneEnd - start, StandardCharsets.US_ASCII));
         byte[] piece = unescape(line, data);
-        String text =
-                paneText.computeIfAbsent(pane, ignored -> new Utf8.Stream()).decode(piece);
+        String text = paneText.computeIfAbsent(pane, _ -> new Utf8.Stream()).decode(piece);
         offer(outputSubscriptions, new PaneOutput(pane, text, ByteBuffer.wrap(piece)));
     }
 
@@ -706,7 +705,7 @@ public final class ControlClient implements AutoCloseable {
     }
 
     private <T> EventSubscription<T> subscribe(List<EventSubscription<T>> subscriptions, int capacity) {
-        return subscribe(subscriptions, capacity, Long.MAX_VALUE, ignored -> 0);
+        return subscribe(subscriptions, capacity, Long.MAX_VALUE, _ -> 0);
     }
 
     private <T> EventSubscription<T> subscribe(

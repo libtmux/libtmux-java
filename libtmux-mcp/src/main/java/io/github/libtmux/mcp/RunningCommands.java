@@ -2,6 +2,7 @@ package io.github.libtmux.mcp;
 
 import io.github.libtmux.Pane;
 import io.github.libtmux.PaneCommand;
+import io.github.libtmux.PaneInput;
 import io.github.libtmux.Server;
 import io.github.libtmux.WakeReason;
 import io.github.libtmux.exception.DispatchException;
@@ -106,7 +107,7 @@ final class RunningCommands {
             freshPane = Targets.pane(server, pane.id().value());
             Pane target = freshPane;
             try {
-                freshPane.sendLiteral(List.of(typed + "\r"), () -> {
+                PaneInput.sendLiteral(freshPane, List.of(typed + "\r"), () -> {
                     String freshCommand = lease.requireSameRun(PaneInputCohort.resolve(target, call.caller()));
                     requirePosixShell(freshCommand);
                     possiblyDispatched.set(true);

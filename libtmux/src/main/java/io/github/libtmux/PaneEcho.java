@@ -42,7 +42,7 @@ final class PaneEcho {
 
     private static String currentLine(PaneEchoState state) {
         List<String> lines = state.pendingLines();
-        return lines.isEmpty() ? "" : lines.get(lines.size() - 1);
+        return lines.isEmpty() ? "" : lines.getLast();
     }
 
     record Live(@ReadOnly List<String> pending, @ReadOnly List<String> recent) {
@@ -122,7 +122,7 @@ final class PaneEcho {
         }
         List<Entry> kept = new ArrayList<>(recent);
 
-        if (!kept.isEmpty() && kept.get(kept.size() - 1).text().equals(text)) {
+        if (!kept.isEmpty() && kept.getLast().text().equals(text)) {
             kept.set(kept.size() - 1, new Entry(text, now));
         } else {
             kept.add(new Entry(text, now));
@@ -316,7 +316,7 @@ final class PaneEcho {
         sweep(now);
         Key key = new Key(identity, pane);
         while (true) {
-            PaneEchoState observed = states.computeIfAbsent(key, ignored -> PaneEchoState.fresh(now));
+            PaneEchoState observed = states.computeIfAbsent(key, _ -> PaneEchoState.fresh(now));
             // Serialize dispatches to one pane without blocking captures or unrelated panes.
             observed.dispatch().lock();
             PaneEchoState current = states.get(key);

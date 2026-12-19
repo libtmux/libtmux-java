@@ -72,7 +72,9 @@ public record ControlEvent(
 
     /** The name a subscription was registered under, for an event that came from one. */
     public Optional<String> subscription() {
-        return "subscription-changed".equals(kind) && !fields.isEmpty() ? Optional.of(fields.get(0)) : Optional.empty();
+        return "subscription-changed".equals(kind) && !fields.isEmpty()
+                ? Optional.of(fields.getFirst())
+                : Optional.empty();
     }
 
     /** The first field naming a pane, which is how an event says which pane it is about. */

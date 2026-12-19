@@ -35,6 +35,14 @@ changelog](../CHANGELOG.md).
   `IllegalStateException` if the server still answers or a program left another
   one under the directory. A start under a root also ends servers there whose
   JVM was killed. (#142)
+- **`CommandChain.arrange` accepts `Layout` and `WindowLayout` values.**
+  Typed overloads complement `arrange(String)` and carry `@Operation(Kind.READ)`
+  to reflect eager chain-building validation. (#303)
+- **`ServerConfig`, `ServerLaunch`, `SessionSpec`, `WindowSpec`, `SplitSpec`,
+  and `CaptureSpec` implement structural `equals` and `hashCode`.**
+  `ServerConfig`, `ServerLaunch`, and `CaptureSpec` also include their fields
+  in `toString()`. Equal builder-built specs and configs now compare equal
+  instead of falling back to identity equality. (#303)
 
 ### Changed
 
@@ -43,6 +51,12 @@ changelog](../CHANGELOG.md).
   an explicit byte limit alongside its event limit. See the
   [migration notes](../MIGRATION.md#output-subscriptions-bound-payload-bytes).
   (#20)
+- **Guarded `sendKeys`, `sendLiteral`, and `paste` `Runnable` overloads moved
+  from `Pane` to `@Advanced PaneInput`.** Public `Pane` and generated Kotlin,
+  Scala, and Cats facades no longer expose MCP reservation hooks. See the
+  [migration notes][pane-input]. (#303)
+
+[pane-input]: ../MIGRATION.md#guarded-pane-input-hooks-moved-to-paneinput
 
 ### Fixed
 
