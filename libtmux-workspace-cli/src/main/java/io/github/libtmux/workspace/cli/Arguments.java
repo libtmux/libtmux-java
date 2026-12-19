@@ -70,6 +70,12 @@ final class Arguments {
         load.addOption(flag("Disable progress; TMUXP_PROGRESS=0 also disables it.", "--no-progress"));
         root.addSubcommand("load", load);
 
+        CommandSpec check = command("check", "Compare a workspace's windows and pane counts with a live session.");
+        check.addPositional(positional("workspace-file", "0", "1", String.class));
+        sockets(check);
+        check.addOption(value("Override the workspace session name.", "-s"));
+        root.addSubcommand("check", check);
+
         CommandSpec freeze =
                 command("freeze", "Capture recoverable session topology; original command history is unavailable.");
         freeze.addPositional(positional("session", "0", "0..1", String.class));

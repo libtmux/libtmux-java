@@ -46,6 +46,28 @@ development](#generated-reference-and-development)
 Without it, tmux detects the terminal's capabilities. `-8` fails before
 workspace lookup: supported tmux releases removed 88-color mode.
 
+### Checking running windows
+
+`check FILE` resolves the workspace like `load`. It reads the session named in
+the file or selected by `-s`, on the endpoint selected by `-S`, `-L`, or the
+environment. It leaves the workspace file and tmux state untouched.
+
+Every expected window consumes one live window. Explicit indexes are reserved
+first. A supplied window name goes through the same variable expansion as
+`load` and must then match the live name literally. Pane counts must match.
+Unspecified indexes or names are unconstrained. Additional live windows count
+as a mismatch.
+
+Use `--json` for one result or `--ndjson` for a single terminal event. Each
+result contains `expected` and `observed` arrays. An unspecified name or index
+is `null` in `expected`. Live windows include their `window_id`.
+
+Exit status `0` means a match, and `1` reports a difference or missing
+session. The comparison covers window names, indexes and pane counts. It
+leaves layout, focus, options, processes and working directories out of
+scope. Python builders require a native window plan before they can be
+compared.
+
 ### Layouts and focus
 
 - All input layouts are checked before scripts run or sessions change.

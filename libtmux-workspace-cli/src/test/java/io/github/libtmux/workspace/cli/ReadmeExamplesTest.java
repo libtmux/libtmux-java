@@ -25,7 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>{@link DocumentedCommandsTest} holds every documented command to the parser. This goes
  * further for the one example the README builds on: it saves the workspace file the README shows,
- * runs the {@code load} and {@code freeze} commands the README shows against a real tmux, and reads
+ * runs the {@code load}, {@code check} and {@code freeze} commands the README shows against a real tmux, and reads
  * what they print. Only the socket differs, because the README's path is a developer's scratch
  * directory and a test's belongs under the test root.
  */
@@ -67,7 +67,7 @@ final class ReadmeExamplesTest {
     }
 
     @Test
-    void theLoadAndFreezeExamplesRunAsWritten() throws Exception {
+    void theLoadCheckAndFreezeExamplesRunAsWritten() throws Exception {
         String readme = Files.readString(MarkdownCommands.repository().resolve("libtmux-workspace-cli/README.md"));
         Matcher file = Pattern.compile("(?s)```yaml\\n(.*?)```").matcher(readme);
         assertTrue(file.find(), "the README shows no workspace file");
@@ -88,6 +88,16 @@ final class ReadmeExamplesTest {
                 assertEquals("completed", last.path("event").asText(), loaded.out());
                 assertEquals("ok", last.path("status").asText(), loaded.out());
                 assertTrue(server.hasSession("dev"), "loading did not leave the session the README names");
+
+                Result checked = invoke(documented(readme, "check", socket));
+                assertEquals(0, checked.code(), checked.toString());
+                JsonNode comparison = JSON.readTree(checked.out());
+                assertEquals(
+                        "editor",
+                        comparison.path("expected").path(0).path("window_name").asText());
+                assertEquals(
+                        2,
+                        comparison.path("observed").path(0).path("pane_total").asInt());
 
                 Result frozen = invoke(documented(readme, "freeze", socket));
 

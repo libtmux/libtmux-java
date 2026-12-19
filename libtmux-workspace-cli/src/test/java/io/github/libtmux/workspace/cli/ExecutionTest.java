@@ -2457,6 +2457,118 @@ final class ExecutionTest {
         }
     }
 
+    @Test
+    void checkDistinguishesWrongWindowNamesAndPaneCountsBeforeReuse() throws Exception {
+        Path source = directory.resolve("check.yaml");
+        Path socket = directory.resolve("check-socket");
+        Path marker = directory.resolve("script-ran");
+        Files.writeString(source, """
+                session_name: configured
+                before_script: touch %s
+                windows:
+                  - window_name: editor
+                    window_index: 0
+                    panes: [null, null]
+                """.formatted(marker));
+        String[] check = {"check", source.toString(), "-s", "desk", "-S", socket.toString()};
+        Result missing = invoke(check);
+        assertEquals(1, missing.code(), missing.toString());
+        assertFalse(Files.exists(socket), missing.toString());
+
+        try (Server server = server(socket)) {
+            try {
+                var editor = server.newSession("desk").windows().getFirst().rename("editor");
+                Result wrongCount = invoke("check", source.toString(), "-s", "desk", "-S", socket.toString(), "--json");
+                assertEquals(1, wrongCount.code(), wrongCount.toString());
+                JsonNode report = new ObjectMapper().readTree(wrongCount.out());
+                assertEquals(
+                        "session_mismatch",
+                        report.path("errors").path(0).path("code").asText());
+                assertEquals(
+                        "editor",
+                        report.path("expected").path(0).path("window_name").asText());
+                assertEquals(
+                        2, report.path("expected").path(0).path("pane_total").asInt());
+                assertEquals(
+                        "editor",
+                        report.path("observed").path(0).path("window_name").asText());
+                assertEquals(
+                        0, report.path("observed").path(0).path("window_index").asInt(-1));
+                assertEquals(
+                        1, report.path("observed").path(0).path("pane_total").asInt());
+
+                var wrong = editor.rename("other");
+                wrong.split();
+                Result sameIndex = invoke(check);
+                assertEquals(1, sameIndex.code(), sameIndex.toString());
+                assertTrue(sameIndex.out().contains("Observed 0 other  2 panes"), sameIndex.toString());
+                var _ = wrong.refresh().rename("editor");
+                Result match = invoke(check);
+                assertEquals(0, match.code(), match.toString());
+                assertTrue(match.out().contains("Expected 0 editor"), match.toString());
+                assertTrue(match.out().contains("Observed 0 editor"), match.toString());
+                assertEquals(
+                        wrong.id(),
+                        server.sessions().getFirst().windows().getFirst().id());
+                assertFalse(Files.exists(marker));
+            } finally {
+                if (server.isAlive()) server.killServer();
+            }
+        }
+    }
+
+    @Test
+    void checkReservesIndexesAndCountsEachLiveWindowOnce() throws Exception {
+        Path source = directory.resolve("duplicates.yaml");
+        Path socket = directory.resolve("duplicates-socket");
+        String name = "Paper's café; log #1";
+        Files.writeString(source, """
+                session_name: desk
+                windows:
+                  - window_name: "Paper's café; log #1"
+                    panes: [null, null]
+                  - window_name: "Paper's café; log #1"
+                    window_index: 0
+                    panes: [null, null]
+                  - panes: [null]
+                """);
+        try (Server server = server(socket)) {
+            try {
+                var session = server.newSession("desk");
+                session.windows().getFirst().rename(name).split();
+                session.refresh().newWindow(name).split();
+                session.refresh().newWindow("anonymous");
+                Result result = invoke("check", source.toString(), "-S", socket.toString(), "--json");
+                assertEquals(0, result.code(), result.toString());
+                JsonNode report = new ObjectMapper().readTree(result.out());
+                assertTrue(report.path("expected").path(0).path("window_index").isNull(), result.toString());
+                assertEquals(
+                        name,
+                        report.path("observed").path(1).path("window_name").asText());
+                assertEquals(3, report.path("observed").size(), result.toString());
+
+                server.newSession("other");
+                assertEquals(
+                        0,
+                        invoke("check", source.toString(), "-S", socket.toString())
+                                .code());
+                var extra = session.refresh().newWindow("extra");
+                assertEquals(
+                        1,
+                        invoke("check", source.toString(), "-S", socket.toString())
+                                .code());
+                extra.kill();
+                var _ = session.refresh().windows().get(1).rename("not another copy");
+                assertEquals(
+                        1,
+                        invoke("check", source.toString(), "-S", socket.toString())
+                                .code());
+            } finally {
+                if (server.isAlive()) server.killServer();
+            }
+        }
+    }
+
     /** Reuse is a comparison: a running session missing a window the document asks for is not "ok". */
     @Test
     void reusingASessionMissingADocumentWindowIsNotReportedAsSuccess() throws Exception {

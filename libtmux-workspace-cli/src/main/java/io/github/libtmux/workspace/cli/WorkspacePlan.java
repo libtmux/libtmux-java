@@ -47,7 +47,11 @@ record WorkspacePlan(
             boolean focus,
             Map<String, String> options,
             Map<String, String> optionsAfter,
-            List<Pane> panes) {}
+            List<Pane> panes) {
+        boolean identifies(int liveIndex, String liveName) {
+            return index >= 0 ? index == liveIndex : name.isEmpty() || name.equals(liveName);
+        }
+    }
 
     static WorkspacePlan read(Main.Context context, Path source, String rename) throws java.io.IOException {
         return parse(context, source, Documents.read(source), rename, true);

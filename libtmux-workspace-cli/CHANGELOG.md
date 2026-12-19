@@ -14,6 +14,11 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`tmux-workspace check` compares a workspace with a running session.** It
+  lists expected and live window names, indexes and pane counts before reuse.
+
 ### Fixed
 
 - **`tmux-workspace --ndjson` now writes each event and its newline together.**
