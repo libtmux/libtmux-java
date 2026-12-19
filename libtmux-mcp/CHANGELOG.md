@@ -14,6 +14,8 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.2 — 2026-12-19
+
 ### Changed
 
 - **`libtmux-mcp` and its stdio launcher use MCP Java SDK 2.2.0 and Reactor

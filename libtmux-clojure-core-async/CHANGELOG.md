@@ -12,6 +12,8 @@ CI, and release tooling, are in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.2 — 2026-12-19
+
 ### Added
 
 - **`libtmux-clojure-core-async` adapts control output to core.async.**

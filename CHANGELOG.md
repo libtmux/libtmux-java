@@ -26,6 +26,8 @@ release that first shipped the module.
 
 ## Unreleased
 
+## 0.1.3-alpha.2 — 2026-12-19
+
 ### Changed
 
 - **The API examples start their own tmux server.** The Java, Kotlin, Scala

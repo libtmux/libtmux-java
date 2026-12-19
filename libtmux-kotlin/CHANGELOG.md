@@ -14,6 +14,8 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.2 — 2026-12-19
+
 ### Added
 
 - **`Server.start` and `withPrivateServer` scope a private tmux server.** The

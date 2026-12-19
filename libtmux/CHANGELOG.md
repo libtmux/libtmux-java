@@ -14,6 +14,8 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.2 — 2026-12-19
+
 ### Added
 
 - **`Server.captureServer()` exposes one captured tmux graph.** Sessions,

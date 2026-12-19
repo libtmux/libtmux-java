@@ -14,6 +14,10 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.2 — 2026-12-19
+
+No entries for `libtmux-junit5`.
+
 ## 0.1.2 — 2026-11-01
 
 No entries for `libtmux-junit5`.
