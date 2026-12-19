@@ -67,6 +67,10 @@ release that first shipped the module.
 
 ### Documented
 
+- **`RecoverBuildQueue` recovers from two coordinator crashes.** The Java
+  example reattaches to a worker by pane ID and commits one artifact per
+  logical job across attempts. (#272)
+
 - **The Kotlin and Scala quick starts now run as standalone programs.** Each
   includes its build file and starts a private tmux session using the
   published libraries. (#203)

@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Every example's own {@code main}, in its own JVM, as a reader would run it.
@@ -45,6 +47,7 @@ final class MainsTest {
                 List.of(
                         "BuildAWorkspace",
                         "FindPanesRunning",
+                        "RecoverBuildQueue",
                         "RunACommand",
                         "ServeTmuxOverMcp",
                         "WatchPaneOutput",
@@ -67,6 +70,26 @@ final class MainsTest {
         String out = launch("FindPanesRunning", socket.path().toString(), "no-such-command-anywhere");
 
         assertEquals("", out);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void queueRecoversAfterTwoCrashes(boolean naive) throws Exception {
+        Path root = Path.of(System.getProperty("java.io.tmpdir"), naive ? "q-naive" : "q");
+        String out = launch("RecoverBuildQueue", naive ? "--naive" : "--safe", root.toString());
+
+        assertTrue(out.contains("Coordinator stopped before publication"), out);
+        assertTrue(out.contains("Coordinator stopped after publication"), out);
+        String worker = out.lines()
+                .filter(line -> line.startsWith("Started attempt-1 pane %"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(out.contains("Reattached" + worker.substring("Started".length())), out);
+        assertTrue(out.contains("Started attempt-2 pane %"), out);
+        assertTrue(out.endsWith("Published app-release: " + (naive ? 2 : 1) + "\n"), out);
+        try (var files = Files.list(root)) {
+            assertTrue(files.findAny().isEmpty(), out);
+        }
     }
 
     @Test
