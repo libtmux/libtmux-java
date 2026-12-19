@@ -12,6 +12,16 @@ CI, and release tooling, are in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Fixed
+
+- **`await-text!` maps `PANE_GONE` to `:pane-gone`.** Prevents an
+  unmatched-clause exception when the target pane disappears during a wait.
+  (#225)
+- **`new-session!`, `new-window!`, `split-pane!`, and `rename!` project
+  handles directly using `serverIdentity()`.** Avoids a redundant
+  `captureServer()` while preserving `:tmux/pid`, `:session/windows`, and
+  `:window/panes`. (#306)
+
 ## 0.1.3-alpha.2 — 2026-12-19
 
 ### Changed

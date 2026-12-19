@@ -219,6 +219,36 @@
      :client/active-window (when entry (active-window entry))
      :client/active-pane (when entry (active-pane entry))}))
 
+(defn- server-map [^ServerIdentity server-identity]
+  (let [pid (.processId server-identity)]
+    {:tmux/realm (.realm server-identity)
+     :tmux/server (.server server-identity)
+     :tmux/pid (when (.isPresent pid) (.getAsLong pid))}))
+
+(defn ^:no-doc from-pane
+  "Converts a captured Java Pane handle to a persistent pane map without tmux I/O."
+  [^Pane pane]
+  (pane-entry (server-map (.serverIdentity pane)) pane))
+
+(defn ^:no-doc from-window
+  "Converts a captured Java Window handle to a persistent window map without tmux I/O."
+  [^Window window]
+  (let [server (server-map (.serverIdentity window))
+        ps (mapv #(pane-entry server %) (.panes window))
+        by-link (group-by :tmux/link ps)]
+    (window-entry server by-link window)))
+
+(defn ^:no-doc from-session
+  "Converts a captured Java Session handle to a persistent session map without tmux I/O."
+  [^Session session]
+  (let [server (server-map (.serverIdentity session))
+        ws (mapv (fn [^Window w]
+                   (let [ps (mapv #(pane-entry server %) (.panes w))]
+                     (window-entry server (group-by :tmux/link ps) w)))
+                 (.windows session))
+        by-session (group-by (comp :session/id :tmux/link) ws)]
+    (session-entry server by-session session)))
+
 (defn from-capture
   "Converts an authenticated Java CapturedServer to eager persistent values.
   Reads no live getters and issues no commands. Relations share these values;
@@ -226,10 +256,7 @@
   [[libtmux.core/snapshot!]] acquires this Java capture and projects it for callers."
   [^CapturedServer capture]
   (let [^ServerIdentity server-identity (.identity capture)
-        pid (.processId server-identity)
-        server {:tmux/realm (.realm server-identity)
-                :tmux/server (.server server-identity)
-                :tmux/pid (when (.isPresent pid) (.getAsLong pid))}
+        server (server-map server-identity)
         snapshot (.snapshot capture)
         ps (mapv #(pane-entry server %) (.panes capture))
         by-link (group-by :tmux/link ps)

@@ -106,7 +106,7 @@
   (fixture/with-owned-server
    (fn [{:keys [server]}]
      (let [cause (ex-info "capture failed" {:tmux/error :tmux/transport :tmux/dispatch :not-dispatched})
-           error (with-redefs [data/from-capture (fn [_] (throw cause))]
+           error (with-redefs [data/from-session (fn [_] (throw cause))]
                    (try (tmux/new-session! server {:name "mutation-applied"})
                         (catch clojure.lang.ExceptionInfo e e)))]
        (is (identical? cause (.getCause ^Throwable error)))

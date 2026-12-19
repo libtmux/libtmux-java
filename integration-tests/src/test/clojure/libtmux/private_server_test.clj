@@ -33,3 +33,15 @@
     (is (= :tmux/validation (:tmux/error (ex-data error))))
     (is (= 0 (count (iterator-seq (.iterator (Files/list root))))))
     (Files/delete root)))
+
+(deftest await-text-maps-pane-gone-without-unmatched-clause
+  (let [root (test-root)]
+    (try
+      (with-open [server (tm/start! (options root))]
+        (let [session (tm/new-session! server {:name "pane-gone-test"})
+              pane (first (get (first (:session/windows session)) :window/panes))
+              pane-ref (:tmux/ref pane)]
+          (tm/kill! pane-ref)
+          (is (= :pane-gone (tm/await-text! pane-ref "never-appears" (java.time.Duration/ofSeconds 2))))))
+      (finally
+        (Files/deleteIfExists root)))))

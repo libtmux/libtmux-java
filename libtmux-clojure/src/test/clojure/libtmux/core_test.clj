@@ -1,6 +1,8 @@
 (ns libtmux.core-test
-  (:require [clojure.test :refer [deftest is]]
-            [libtmux.core :as tmux])
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is]]
+            [libtmux.core :as tmux]
+            [libtmux.data :as data])
   (:import [io.github.libtmux Server ServerConfig]
            [io.github.libtmux.transport TmuxTransport CommandRequest CommandResult DispatchOutcome]
            [io.github.libtmux.exception DispatchException DispatchException$Failed ServerClosedException]))
@@ -200,3 +202,75 @@
         (is (= :possible (:tmux/effects (ex-data error)))))
       (finally
         (doseq [f (reverse (file-seq (.toFile root)))] (.delete ^java.io.File f))))))
+
+(deftest text-outcome-mapping-is-exhaustive
+  (let [mapper (ns-resolve 'libtmux.core 'text-outcome-keyword)]
+    (doseq [outcome (io.github.libtmux.TextOutcome/values)]
+      (is (keyword? (mapper outcome)) (str "unmapped TextOutcome: " outcome)))))
+
+(deftest mutations-avoid-redundant-capture-and-keep-pid
+  (let [calls (atom [])
+        list-sessions-count (fn [] (count (filter #(= "list-sessions" %) @calls)))
+        sep (.separator (io.github.libtmux.format.RowFormat/of (into-array String ["x"])))
+        row (fn [& xs] (str/join sep xs))
+        answer (fn [argv]
+                 (case (first argv)
+                   "new-session" (CommandResult. 0 ["$0"] [])
+                   "new-window" (CommandResult. 0 [(row "$0" "@1" "1")] [])
+                   "split-window" (CommandResult. 0 ["%1"] [])
+                   "rename-session" (CommandResult. 0 [] [])
+                   "rename-window" (CommandResult. 0 [] [])
+                   "display-message" (CommandResult. 0 [(row "4242" "3.7c" "10")] [])
+                   "list-sessions" (CommandResult. 0 [(row "$0" "demo" "0" "2")] [])
+                   "list-windows" (CommandResult. 0 [(row "$0" "@0" "0" "main" "1" "2" "1" "80" "24" "layout")
+                                                     (row "$0" "@1" "1" "logs" "0" "1" "0" "80" "24" "layout")] [])
+                   "list-panes" (CommandResult. 0 [(row "$0" "@0" "0" "%0" "0" "1" "sh" "80" "24" "0" "0" "t" "/tmp" "11" "1" "1" "1" "1" "0")
+                                                   (row "$0" "@0" "0" "%1" "1" "0" "sh" "80" "24" "0" "0" "t" "/tmp" "12" "1" "1" "1" "1" "0")
+                                                   (row "$0" "@1" "1" "%2" "0" "1" "sh" "80" "24" "0" "0" "t" "/tmp" "13" "1" "1" "1" "1" "0")] [])
+                   "list-clients" (CommandResult. 0 [] [])
+                   (CommandResult. 0 [] [])))
+        run-cmd (fn [cmd]
+                  (swap! calls conj (first cmd))
+                  (if (and (= "display-message" (first cmd))
+                           (= 3 (count cmd))
+                           (not (.contains ^String (nth cmd 2) "#{")))
+                    [(nth cmd 2)]
+                    (.stdout ^CommandResult (answer cmd))))]
+    (with-open [server (fake-server
+                        (fn [^CommandRequest request]
+                          (let [out (mapcat (fn [argv]
+                                              (let [v (vec argv)]
+                                                (if (= "if-shell" (first v))
+                                                  (let [^String branch (nth v (- (count v) 2))]
+                                                    (when (seq branch)
+                                                      (mapcat (fn [part]
+                                                                (let [words (mapv second (re-seq #"'([^']*)'" part))]
+                                                                  (when (seq words) (run-cmd words))))
+                                                              (str/split branch #" ; " -1))))
+                                                  (run-cmd v))))
+                                            (.commands request))]
+                            (CommandResult. 0 (vec out) []))))]
+      (let [created (tmux/new-session! server {:name "demo"})
+            _ (is (= 1 (list-sessions-count)) "new-session! must not issue a second captureServer()")
+            _ (is (= 4242 (get-in created [:tmux/identity :tmux/pid])))
+            _ (is (seq (:session/windows created)))
+            _ (reset! calls [])
+            win (tmux/new-window! (:tmux/ref created) {:name "logs"})
+            _ (is (= 1 (list-sessions-count)) "new-window! must not issue a second captureServer()")
+            _ (is (= 4242 (get-in win [:tmux/identity :tmux/pid])))
+            _ (is (seq (:window/panes win)))
+            _ (reset! calls [])
+            pane (first (:window/panes (first (:session/windows created))))
+            split (tmux/split-pane! (:tmux/ref pane) {})
+            _ (is (= 1 (list-sessions-count)) "split-pane! must not issue a second captureServer()")
+            _ (is (= 4242 (get-in split [:tmux/identity :tmux/pid])))
+            _ (reset! calls [])
+            renamed (tmux/rename! (:tmux/ref created) "demo2")
+            _ (is (= 1 (list-sessions-count)) "rename! (session) must not issue a second captureServer()")
+            _ (is (= 4242 (get-in renamed [:tmux/identity :tmux/pid])))
+            _ (is (data/same-entity? created renamed))
+            _ (reset! calls [])
+            renamed-win (tmux/rename! (:tmux/ref win) "logs2")]
+        (is (= 1 (list-sessions-count)) "rename! (window) must not issue a second captureServer()")
+        (is (= 4242 (get-in renamed-win [:tmux/identity :tmux/pid])))
+        (is (data/same-entity? win renamed-win))))))
