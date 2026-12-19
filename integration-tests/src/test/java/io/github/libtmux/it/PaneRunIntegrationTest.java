@@ -88,6 +88,21 @@ final class PaneRunIntegrationTest {
     }
 
     @Test
+    void aLiteralCaretSuffixWithoutNewlineIsPreserved(Server server) throws InterruptedException {
+        Pane pane = shell(server, "caret", 120);
+
+        PaneRun label = pane.run("printf '%s%s' 'CAP' 'TURE^7'", GENEROUS);
+        assertEquals(OptionalInt.of(0), label.exitStatus());
+        assertEquals(List.of("CAPTURE^7"), label.output());
+        assertTrue(label.exact());
+
+        PaneRun math = pane.run("printf '2^3'", GENEROUS);
+        assertEquals(OptionalInt.of(0), math.exitStatus());
+        assertEquals(List.of("2^3"), math.output());
+        assertTrue(math.exact());
+    }
+
+    @Test
     void aCommandThatPrintsNothingAnswersWithNothing(Server server) throws InterruptedException {
         PaneRun ran = shell(server, "quiet", 120).run("true", GENEROUS);
 

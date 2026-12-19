@@ -100,6 +100,31 @@ final class PaneCommandTest {
 
         assertEquals(List.of(), framed.lines());
         assertEquals(OptionalInt.of(130), framed.status());
+
+        PaneCommand.Framed quit = run.frame(List.of(start(run), "^\\" + end(run, 131)));
+
+        assertEquals(List.of(), quit.lines());
+        assertEquals(OptionalInt.of(131), quit.status());
+    }
+
+    @Test
+    void caretTextInNormalOutputIsPreservedExactly() {
+        PaneCommand run = PaneCommand.fresh();
+
+        PaneCommand.Framed math = run.frame(List.of(start(run), "2^3" + end(run, 0)));
+        assertEquals(List.of("2^3"), math.lines());
+        assertTrue(math.exact());
+        assertEquals(OptionalInt.of(0), math.status());
+
+        PaneCommand.Framed label = run.frame(List.of(start(run), "CAPTURE^7" + end(run, 0)));
+        assertEquals(List.of("CAPTURE^7"), label.lines());
+        assertTrue(label.exact());
+        assertEquals(OptionalInt.of(0), label.status());
+
+        PaneCommand.Framed sigterm = run.frame(List.of(start(run), "foo^C" + end(run, 143)));
+        assertEquals(List.of("foo^C"), sigterm.lines());
+        assertTrue(sigterm.exact());
+        assertEquals(OptionalInt.of(143), sigterm.status());
     }
 
     /**

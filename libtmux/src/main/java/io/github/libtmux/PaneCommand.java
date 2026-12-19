@@ -125,7 +125,7 @@ public final class PaneCommand {
             if (read.isPresent()) {
                 end = index;
                 status = read;
-                last = ahead(line);
+                last = ahead(line, read.getAsInt());
                 break;
             }
         }
@@ -149,10 +149,12 @@ public final class PaneCommand {
      * newline to push the marker onto the next row. A terminal's interrupt echo sits between the two
      * and is the terminal's, not the command's, so a run of those is taken off the end.
      */
-    private String ahead(String line) {
+    private String ahead(String line, int status) {
         String text = line.substring(0, line.lastIndexOf(endMark + ":"));
-        while (text.length() >= 2 && text.charAt(text.length() - 2) == '^') {
-            text = text.substring(0, text.length() - 2);
+        if (status == 130 || status == 131) {
+            while (text.endsWith("^C") || text.endsWith("^\\")) {
+                text = text.substring(0, text.length() - 2);
+            }
         }
         return text.stripTrailing();
     }

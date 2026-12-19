@@ -445,4 +445,36 @@ final class PaneWaitTest {
         @Override
         public void close() {}
     }
+
+    @Test
+    void paneRunRejectsNonPositiveTimeoutBeforeTouchingTmux() {
+        AtomicInteger calls = new AtomicInteger();
+        SlowTmux recorder = new SlowTmux() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (!VersionProbes.is(request)) {
+                    calls.incrementAndGet();
+                }
+                return super.execute(request);
+            }
+        };
+        try (Server server = recorder.server()) {
+            Pane pane = server.panes().get(0);
+            calls.set(0);
+            assertThrows(IllegalArgumentException.class, () -> pane.run("echo hi", Duration.ZERO));
+            assertThrows(IllegalArgumentException.class, () -> pane.run("echo hi", Duration.ofSeconds(-1)));
+            assertEquals(0, calls.get(), "invalid timeout must fail before contacting tmux");
+        }
+    }
+
+    @Test
+    void paneWaitSaturatesHugeTimeoutInsteadOfOverflowing() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+            tmux.screen = List.of("booting");
+            tmux.screenAfterReads(1, List.of("ready"));
+            assertEquals(TextOutcome.APPEARED, pane.awaitText("ready", Duration.ofDays(200_000)));
+        }
+    }
 }
