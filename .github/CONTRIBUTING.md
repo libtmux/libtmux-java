@@ -195,7 +195,7 @@ Use [uv](https://docs.astral.sh/uv/) to check the support scripts under
 `--locked` refuses to run against a stale lock. CI runs the same commands in
 the `scripts (ruff, ty, pytest)` job on Python 3.12. The script tools
 include the same tmuxp 1.74.0 release that the workspace bridge runs.
-Only the exact ty pin is exempt from the three-day release cooldown.
+Only ty and ruff are exempt from the three-day release cooldown.
 Install the pinned tools:
 
 ```console
