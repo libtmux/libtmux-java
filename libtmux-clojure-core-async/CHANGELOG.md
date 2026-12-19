@@ -14,32 +14,15 @@ in the [main changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-### Added
-
-- **`observe!` forwards `:max-bytes` and `:decoder-capacity`.** Validates both
-  bounds and `:encoding` before subscribing, then passes `:max-bytes` and
-  `:decoder-capacity` to `libtmux.control/subscribe!` when supplied.
-
-### Fixed
-
-- **`:cleanup-failure` terminal outcomes include `:loss`.** Matches the
-  `:adapter-failure` outcome map shape by setting `:loss {:adapter/events 0}`.
-  When close fails after a clean terminal outcome is already recorded, keeps
-  that outcome and attaches `:cleanup/cause`.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-No entries for `libtmux-clojure-core-async`.
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-No entries for `libtmux-clojure-core-async`.
-
-## 0.1.3-alpha.2 — 2026-12-19
+First release.
 
 ### Added
 
 - **`libtmux-clojure-core-async` adapts control output to core.async.**
-  Closeable owners publish output and terminal outcomes through channels,
-  stop stalled subscriptions, and leave borrowed connections usable. The core
-  package does not require core.async. (#20)
+  `libtmux.core-async/observe!` starts a closeable virtual worker over a
+  borrowed connection, validates `:encoding`, `:max-bytes`, and
+  `:decoder-capacity` before subscribing, publishes output and terminal outcomes
+  through channels with separate `:adapter/events` loss, preserves a recorded
+  clean outcome with `:cleanup/cause` if closing fails, and leaves the
+  borrowed connection usable. The core package does not require core.async.
+  (#20)

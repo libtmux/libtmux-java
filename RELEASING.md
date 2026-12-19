@@ -53,6 +53,11 @@ The root `CHANGELOG.md` and the `CHANGELOG.md` of each published module are
 dated together. The `Tag v0.1.N` commit renames `## Unreleased` in every one of
 them to the version heading and keeps an empty `## Unreleased` above it; a
 module with nothing under the new heading says ``No entries for `<module>`.``
+When cutting a final release after prereleases (`alpha`, `beta`, `rc`), fold
+every net change since the previous final release into that final release
+heading, remove superseded prerelease headings, drop prerelease-only churn, and
+never write a promotion stub. See
+[`libtmux/.github` `WRITING.md`](https://github.com/libtmux/.github/blob/main/WRITING.md#changelog-and-release-notes).
 Each jar carries its module's file, and
 [`scripts/verify-staged-release`](scripts/verify-staged-release/README.md)
 refuses a staged jar without it.

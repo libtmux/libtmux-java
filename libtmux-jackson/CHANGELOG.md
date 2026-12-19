@@ -16,18 +16,6 @@ changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-No entries for `libtmux-jackson`.
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-No entries for `libtmux-jackson`.
-
-## 0.1.3-alpha.2 — 2026-12-19
-
 No entries for `libtmux-jackson`.
 
 ## 0.1.2 — 2026-11-01

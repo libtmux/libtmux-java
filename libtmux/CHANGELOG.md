@@ -16,30 +16,21 @@ changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-No entries for `libtmux`.
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-No entries for `libtmux`.
-
-## 0.1.3-alpha.2 — 2026-12-19
-
 ### Added
 
 - **`Server.captureServer()` exposes one captured tmux graph.** Sessions,
   window links, pane occurrences and clients share the same observations and
   remain local to traverse. (#20)
+
 - **Control output preserves pane bytes and supports incremental text
   decoding.** Subscribers can distinguish output gaps, connection closure and
   transport failures while retaining the original termination cause. (#20)
+
 - **`PaneCommand.awaitShellStart(pane, current)` waits for the shell of a pane
   created a moment ago.** It waits only when `current` is `tmux`, up to two
   seconds, and returns whether it waited, so the caller reads the pane's command
   again. `Pane.run` and the MCP server's `run_shell_command` use it. (#156)
+
 - **`Server.start` starts a private tmux server that the handle owns.** The
   server has a directory of its own under `ServerLaunch.root`
   (`/tmp/libtmux-java-dev` by default), reads an empty config unless
@@ -49,17 +40,21 @@ No entries for `libtmux`.
   `IllegalStateException` if the server still answers or a program left another
   one under the directory. A start under a root also ends servers there whose
   JVM was killed. (#142)
+
 - **`CommandChain.arrange` accepts `Layout` and `WindowLayout` values.**
   Typed overloads complement `arrange(String)` and carry `@Operation(Kind.READ)`
   to reflect eager chain-building validation. (#303)
+
 - **`ServerConfig`, `ServerLaunch`, `SessionSpec`, `WindowSpec`, `SplitSpec`,
   and `CaptureSpec` implement structural `equals` and `hashCode`.**
   `ServerConfig`, `ServerLaunch`, and `CaptureSpec` also include their fields
   in `toString()`. Equal builder-built specs and configs now compare equal
   instead of falling back to identity equality. (#303)
+
 - **`ServerMirror.open(Session, Duration, Duration)` bounds control-client
   attachment.** Callers can set `attachTimeout` independently from
   `refreshEvery`. (#305)
+
 - **`Session.serverIdentity()`, `Window.serverIdentity()`, and
   `Pane.serverIdentity()` expose the captured server identity.** Includes the
   process ID without triggering a tmux command. (#306)
@@ -71,6 +66,7 @@ No entries for `libtmux`.
   an explicit byte limit alongside its event limit. See the
   [migration notes](../MIGRATION.md#output-subscriptions-bound-payload-bytes).
   (#20)
+
 - **Guarded `sendKeys`, `sendLiteral`, and `paste` `Runnable` overloads moved
   from `Pane` to `@Advanced PaneInput`.** Public `Pane` and generated Kotlin,
   Scala, and Cats facades no longer expose MCP reservation hooks. See the
@@ -80,10 +76,14 @@ No entries for `libtmux`.
 
 ### Fixed
 
-- **`Server.start` retries when a private tmux daemon starts answering during its first readiness check.** It returns the running server once a version-checked request succeeds within the startup deadline. (#219)
+- **`Server.start` retries when a private tmux daemon starts answering during
+  its first readiness check.** It returns the running server once a
+  version-checked request succeeds within the startup deadline. (#219)
+
 - **`ControlClient.close()` now ends subscriptions with `CLOSED` when tmux
   sends `%exit` during shutdown.** Waiting readers receive an empty result.
   An unsolicited `%exit` still reports `CONTROL_EXIT`. (#179, #207)
+
 - **`Pane.run` waits for the shell of a pane created a moment ago.** tmux names
   such a pane `tmux` until its shell starts, and `Pane.run` refused it with
   `IllegalStateException` on the first read. It now waits up to two seconds for

@@ -28,25 +28,10 @@ release that first shipped the module.
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4, delivering Java correctness
-and API containment fixes, Scala, Kotlin, and Clojure binding fixes, the
-`libtmux-clojure` and `libtmux-clojure-core-async` modules, tmux 3.8
-support, root `llms.txt`, and pre-release `libtmux-clojure-core-async`
-option validation and close-error outcome fixes (#331, #332).
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-### Documented
-
-- **Add root `llms.txt` index for AI-consumer discoverability.** Links guides,
-  published modules and coordinates, MCP/AI docs, `AGENTS.md`, and release
-  policy without hard-coding version numbers. (#328)
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-No root-level entries for this release.
-
-## 0.1.3-alpha.2 — 2026-12-19
+Adds `libtmux-clojure` and `libtmux-clojure-core-async`, owned private servers
+via `Server.start`, tmux 3.8 support, MCP Java SDK 2.2.0, root `llms.txt`, and
+correctness fixes across Java, Scala, Kotlin, and Clojure. Per-module entries
+live in each module's `CHANGELOG.md`.
 
 ### Changed
 
@@ -89,6 +74,10 @@ No root-level entries for this release.
 
 ### Documented
 
+- **Add root `llms.txt` index for AI-consumer discoverability.** Links guides,
+  published modules and coordinates, MCP/AI docs, `AGENTS.md`, and release
+  policy without hard-coding version numbers. (#328)
+
 - **The Kotlin and Scala quick starts now run as standalone programs.** Each
   includes its build file and starts a private tmux session using the
   published libraries. (#203)
@@ -96,10 +85,6 @@ No root-level entries for this release.
 - **`:docs:test` now checks the Java examples in Javadoc.** The suite compiles
   API comment examples and checks their displayed results against tmux.
   Examples that only compile or are skipped carry a reason. (#204)
-
-- **The Clojure READMEs show how to install with `publishToMavenLocal`.**
-  The core.async example reads pane output and the adapter's terminal result.
-  (#202)
 
 - **Clojure has native API references and runnable examples.** The module
   READMEs and guides cover captured data, tmux operations, cancellation and
@@ -125,6 +110,7 @@ No root-level entries for this release.
 - **CI checks the workspace test extensions against tmuxp.** The script
   check includes the Java test resources and their installed session types.
   (#219)
+
 - **Clojure uses the existing Gradle build and publication workflow.** The
   core and optional adapter join the BOM and release checks. Compatibility
   jobs cover the newest Clojure and the oldest and newest supported tmux on

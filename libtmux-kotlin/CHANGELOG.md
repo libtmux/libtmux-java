@@ -16,50 +16,41 @@ changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-No entries for `libtmux-kotlin`.
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-### Added
-
-- **`ControlClient.output(capacity, maxBytes, onSubscribed)` adds the byte
-  limit overload.** Forwards to Java `ControlClient.subscribeOutput(int, long)`.
-
-### Fixed
-
-- **`coldFlowFrom` reads `EventSubscription.termination()` on closure.**
-  Completes cleanly on `CLOSED`/`COMPLETED` and fails on unexpected cause-less
-  end reasons instead of completing silently.
-- **DSL rejects environment variables on the first window block.** `tmux
-  new-session` applies `-e` to the whole session, so first-window `env(...)`
-  previously dropped entries silently. (#305) Also clarifies `env(...)` KDoc on
-  overwriting duplicate keys and documents the first-window error on
-  `WindowBuilder.env`.
-- **`liveState` and `withLiveState` decouple `attachTimeout` from
-  `refreshEvery` and close mirrors cleanly on cancellation.** Wires
-  `attachTimeout` directly into Java `ServerMirror.open(Session, Duration,
-  Duration)` and defaults `refreshEvery` to Kotlin `Duration.ZERO`. (#305)
-- **Suspend wait and control calls validate `Duration` parameters.** Rejects
-  infinite, negative, and (where required) zero durations before converting to
-  `java.time.Duration`. (#305)
-
-## 0.1.3-alpha.2 — 2026-12-19
-
 ### Added
 
 - **`Server.start` and `withPrivateServer` scope a private tmux server.** The
   block's server is stopped and its directory removed however the block ends.
   (#142)
 
+- **`ControlClient.output(capacity, maxBytes, onSubscribed)` adds the byte
+  limit overload.** Forwards to Java `ControlClient.subscribeOutput(int, long)`.
+
 ### Changed
 
 - **Generated facade drops guarded `Pane` `Runnable` input hooks and gains
   typed `CommandChain.arrange` overloads.** Reflects core API containment on
   `PaneInput` and new `Layout` / `WindowLayout` overloads. (#303)
+
+### Fixed
+
+- **`coldFlowFrom` reads `EventSubscription.termination()` on closure.**
+  Completes cleanly on `CLOSED`/`COMPLETED` and fails on unexpected cause-less
+  end reasons instead of completing silently.
+
+- **DSL rejects environment variables on the first window block.** `tmux
+  new-session` applies `-e` to the whole session, so first-window `env(...)`
+  previously dropped entries silently. Also clarifies `env(...)` KDoc on
+  overwriting duplicate keys and documents the first-window error on
+  `WindowBuilder.env`. (#305)
+
+- **`liveState` and `withLiveState` decouple `attachTimeout` from
+  `refreshEvery` and close mirrors cleanly on cancellation.** Wires
+  `attachTimeout` directly into Java `ServerMirror.open(Session, Duration,
+  Duration)` and defaults `refreshEvery` to Kotlin `Duration.ZERO`. (#305)
+
+- **Suspend wait and control calls validate `Duration` parameters.** Rejects
+  infinite, negative, and (where required) zero durations before converting to
+  `java.time.Duration`. (#305)
 
 ## 0.1.2 — 2026-11-01
 

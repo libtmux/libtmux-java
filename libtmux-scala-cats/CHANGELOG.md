@@ -16,27 +16,17 @@ changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
 ### Added
+
+- **`Server.start[F]` is a `Resource` over a private tmux server.** Releasing it
+  stops tmux and removes its directory. (#142)
+
+- **`CommandChain.arrange` accepts `Layout` and `WindowLayout` values.** Matches
+  the typed Java overloads alongside `arrange(String)`. (#304)
 
 - **`Control.output(capacity, maxBytes)` adds the byte limit overload.**
   Forwards to Java `ControlClient.subscribeOutput(int, long)`. (#323)
 
-### Fixed
-
-- **`Control.output` Scaladoc describes `PaneOutput.bytes()` and
-  `PaneOutputDecoder`.** Replaces the stale note claiming Java does not
-  preserve terminal bytes or character boundaries. (#323)
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-### Added
-
-- **`CommandChain.arrange` accepts `Layout` and `WindowLayout` values.** Matches
-  the typed Java overloads alongside `arrange(String)`. (#304)
 - **`Observation.termination` exposes `EventSubscription.Termination`.**
   Reports the first end classification recorded by Java.
 
@@ -45,12 +35,11 @@ Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
 - **`Observation.UnknownCause` carries `EventSubscription.EndReason`.** Reads
   `underlying.termination()` instead of claiming Java exposes no cause.
 
-## 0.1.3-alpha.2 — 2026-12-19
+### Fixed
 
-### Added
-
-- **`Server.start[F]` is a `Resource` over a private tmux server.** Releasing it
-  stops tmux and removes its directory. (#142)
+- **`Control.output` Scaladoc describes `PaneOutput.bytes()` and
+  `PaneOutputDecoder`.** Replaces the stale note claiming Java does not
+  preserve terminal bytes or character boundaries. (#323)
 
 ## 0.1.2 — 2026-11-01
 

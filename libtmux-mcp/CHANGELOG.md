@@ -16,18 +16,6 @@ changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-No entries for `libtmux-mcp`.
-
-## 0.1.3-alpha.3 — 2026-12-19
-
-No entries for `libtmux-mcp`.
-
-## 0.1.3-alpha.2 — 2026-12-19
-
 ### Changed
 
 - **`libtmux-mcp` and its stdio launcher use MCP Java SDK 2.2.0 and Reactor
