@@ -12,6 +12,10 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.4 — 2026-12-19
+
+No entries for `libtmux-clojure-core-async`.
+
 ## 0.1.3-alpha.3 — 2026-12-19
 
 No entries for `libtmux-clojure-core-async`.

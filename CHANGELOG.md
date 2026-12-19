@@ -26,6 +26,8 @@ release that first shipped the module.
 
 ## Unreleased
 
+## 0.1.3-alpha.4 — 2026-12-19
+
 ### Documented
 
 - **Add root `llms.txt` index for AI-consumer discoverability.** Links guides,

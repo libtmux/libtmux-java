@@ -46,7 +46,7 @@ lives:
 <!-- snippet: skip: build configuration, not library code -->
 ```kotlin
 dependencies {
-    implementation(platform("io.github.libtmux:libtmux-bom:0.1.3-alpha.3"))
+    implementation(platform("io.github.libtmux:libtmux-bom:0.1.3-alpha.4"))
     implementation("io.github.libtmux:libtmux-jackson")
 }
 ```

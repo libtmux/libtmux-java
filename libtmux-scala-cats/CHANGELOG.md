@@ -14,6 +14,8 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.4 — 2026-12-19
+
 ### Added
 
 - **`Control.output(capacity, maxBytes)` adds the byte limit overload.**
