@@ -91,7 +91,7 @@ import kotlin.annotations.jvm.ReadOnly;
  *
  * <ul>
  *   <li>Run: {@link #run}
- *   <li>Wait: {@link #awaitText}, {@link #watchText}, {@link #await}
+ *   <li>Wait: {@link #awaitText}, {@link #watchText}, {@link #watchTextMatching}, {@link #await}
  *   <li>Process state: {@link #dead}
  * </ul>
  *
@@ -516,6 +516,45 @@ public final class Pane {
     public TextWait watchText(String text, Duration timeout, Duration every) throws InterruptedException {
         Objects.requireNonNull(text, "text");
         return PaneWait.awaitText(this, text, timeout, every);
+    }
+
+    /**
+     * Waits until a visible line matches a predicate and returns the screen at the last read.
+     *
+     * <p>As with {@link #watchText(String, Duration)}, the screen rejoins wrapped rows, discounts
+     * recorded input echo, and drops trailing blank rows. The predicate tests those same lines in
+     * screen order until one matches. It runs on the calling thread and should return promptly.
+     * Exceptions from the predicate propagate to the caller.
+     *
+     * <pre>{@code
+     * // Given: Pane pane
+     * TextWait wait = pane.watchTextMatching("42"::equals, Duration.ZERO);
+     * }</pre>
+     *
+     * @param lineMatches tests one line of the screen
+     * @param timeout how long to keep looking, with the first-read allowance of {@link #awaitText}
+     * @return the outcome and the matching or last successfully read screen
+     * @throws LibTmuxException if a read fails while this pane and server are still present
+     * @throws IllegalArgumentException if {@code timeout} is negative
+     * @throws InterruptedException if the waiting thread is interrupted
+     */
+    @Operation(Kind.WAIT)
+    public TextWait watchTextMatching(Predicate<? super String> lineMatches, Duration timeout)
+            throws InterruptedException {
+        return watchTextMatching(lineMatches, timeout, PaneWait.POLL);
+    }
+
+    /**
+     * As {@link #watchTextMatching(Predicate, Duration)}, with a caller-supplied polling interval.
+     *
+     * @param every how long to leave between looks, at least 10 ms
+     * @throws IllegalArgumentException if {@code every} is shorter than 10 ms
+     */
+    @Operation(Kind.WAIT)
+    public TextWait watchTextMatching(Predicate<? super String> lineMatches, Duration timeout, Duration every)
+            throws InterruptedException {
+        Objects.requireNonNull(lineMatches, "lineMatches");
+        return PaneWait.watchTextMatching(this, lineMatches, timeout, every);
     }
 
     /**

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.Pane;
 import io.github.libtmux.Server;
+import io.github.libtmux.ServerConfig;
 import io.github.libtmux.TextOutcome;
 import io.github.libtmux.TextWait;
 import io.github.libtmux.exception.LibTmuxException;
@@ -20,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -93,7 +95,8 @@ final class DeadPaneWaitIntegrationTest {
         try (StoppedClient _ = StoppedClient.attach(server, "outlives", withStoppedClient);
                 Reads reads = new Reads()) {
             Pane watched = reads.over(server, pane);
-            Future<TextWait> waiting = waiter.submit(() -> watched.watchText("never-printed", Duration.ofSeconds(60)));
+            Future<TextWait> waiting =
+                    waiter.submit(() -> watched.watchTextMatching("never-printed"::equals, Duration.ofSeconds(60)));
             awaitPrinted(pane, reads);
             long killed = System.nanoTime();
             pane.kill();
@@ -149,6 +152,24 @@ final class DeadPaneWaitIntegrationTest {
             assertTrue(System.nanoTime() - killed < TimeUnit.SECONDS.toNanos(10), "a timer decided this");
         } finally {
             waiter.shutdownNow();
+        }
+    }
+
+    @Test
+    void aReplacementServerCannotAnswerForTheOldPane(Server server) throws InterruptedException {
+        Pane old = server.panes().getFirst();
+        ServerConfig config = server.config();
+        server.killServer();
+        try (Server replacement = Server.open(config)) {
+            Pane current = replacement.newSession("replacement").activePane().orElseThrow();
+            assertEquals(old.id(), current.id());
+
+            TextWait wait = old.watchTextMatching(_ -> true, Duration.ZERO);
+
+            assertEquals(TextOutcome.SERVER_GONE, wait.outcome());
+            assertTrue(wait.output().isEmpty(), wait.output().toString());
+        } finally {
+            server.killServer();
         }
     }
 

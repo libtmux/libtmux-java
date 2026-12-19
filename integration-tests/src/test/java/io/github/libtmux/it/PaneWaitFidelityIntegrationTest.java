@@ -8,6 +8,7 @@ import io.github.libtmux.Dimensions;
 import io.github.libtmux.Pane;
 import io.github.libtmux.Server;
 import io.github.libtmux.TextOutcome;
+import io.github.libtmux.TextWait;
 import io.github.libtmux.Window;
 import io.github.libtmux.junit5.TmuxExtension;
 import java.time.Duration;
@@ -75,6 +76,33 @@ final class PaneWaitFidelityIntegrationTest {
                 TextOutcome.APPEARED,
                 pane.awaitText("build-finished", Duration.ofSeconds(10)),
                 "suppressing the echo must not suppress the output, which here is the same text");
+    }
+
+    @Test
+    void aLinePredicateMatchesOnlyTheCompleteResult(Server server) throws InterruptedException {
+        Pane pane = shell(server, "predicate", 120);
+        pane.sendLine("printf '%s\\n' 142; sleep 1; printf '%s\\n' 42");
+
+        TextWait wait = pane.watchTextMatching("42"::equals, Duration.ofSeconds(5));
+
+        assertEquals(TextOutcome.APPEARED, wait.outcome());
+        assertTrue(wait.output().contains("42"), wait.output().toString());
+        assertTrue(wait.output().contains("142"), wait.output().toString());
+        assertEquals(
+                TextOutcome.PRESENT_AT_ENTRY,
+                pane.watchTextMatching("42"::equals, Duration.ZERO).outcome());
+    }
+
+    @Test
+    void aLinePredicateTimeoutReturnsTheLastScreen(Server server) throws InterruptedException {
+        Pane pane = shell(server, "predicate-timeout", 120);
+        pane.sendLine("printf '\\06142\\n'");
+        pane.watchText("142", Duration.ofSeconds(5));
+
+        TextWait wait = pane.watchTextMatching("42"::equals, Duration.ofMillis(150));
+
+        assertEquals(TextOutcome.TIMED_OUT, wait.outcome());
+        assertTrue(wait.output().contains("142"), wait.output().toString());
     }
 
     @Test
