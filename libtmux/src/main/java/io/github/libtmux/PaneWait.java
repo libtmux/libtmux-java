@@ -118,7 +118,7 @@ final class PaneWait {
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("timeout is negative: " + timeout);
         }
-        long deadline = System.nanoTime() + timeout.toNanos();
+        long deadline = System.nanoTime() + nanos(timeout);
         boolean first = true;
         while (true) {
             if (Thread.interrupted()) {
@@ -141,10 +141,18 @@ final class PaneWait {
             if (remaining <= 0) {
                 return Ended.TIMED_OUT;
             }
-            TimeUnit.NANOSECONDS.sleep(Math.min(every.toNanos(), remaining));
-            if (System.nanoTime() >= deadline) {
+            TimeUnit.NANOSECONDS.sleep(Math.min(nanos(every), remaining));
+            if (deadline - System.nanoTime() <= 0) {
                 return Ended.TIMED_OUT;
             }
+        }
+    }
+
+    private static long nanos(Duration duration) {
+        try {
+            return duration.toNanos();
+        } catch (ArithmeticException overflow) {
+            return Long.MAX_VALUE;
         }
     }
 

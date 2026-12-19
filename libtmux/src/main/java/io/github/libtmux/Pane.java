@@ -546,15 +546,19 @@ public final class Pane {
      *
      * @param command a line of shell, run as {@code eval} would run it
      * @param timeout how long to wait for it to end
+     * @throws IllegalArgumentException if {@code timeout} is zero or negative
      * @throws IllegalStateException if the pane is not running a POSIX shell
      * @throws InterruptedException if the waiting thread is interrupted
      */
     @Operation(Kind.WAIT)
     public PaneRun run(String command, Duration timeout) throws InterruptedException {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout is not positive: " + timeout);
+        }
         try (PaneInput.Lease input = PaneInput.hold(this)) {
             Objects.requireNonNull(input, "input");
-            Objects.requireNonNull(command, "command");
-            Objects.requireNonNull(timeout, "timeout");
             // What the pane is running and where its server listens, read together: one command, and the
             // same moment, so the shell checked is the shell the line is typed into.
             List<String> read = List.of("pane_current_command", "socket_path");

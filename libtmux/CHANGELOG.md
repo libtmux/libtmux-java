@@ -56,6 +56,18 @@ changelog](../CHANGELOG.md).
   another name. A pane still named `tmux` after that is refused as before.
   (#156)
 
+- **`Pane.run` now rejects non-positive timeouts before touching tmux.**
+  `command` and positive `timeout` validation run before acquiring
+  `PaneInput.hold` or issuing any tmux command. (#302)
+
+- **`PaneWait` saturates overflowing durations at `Long.MAX_VALUE` nanos.**
+  Large finite wait timeouts no longer throw `ArithmeticException`. (#302)
+
+- **`PaneCommand.ahead` preserves literal caret suffixes outside `SIGINT` and
+  `SIGQUIT`.** `^C` and `^\` are stripped only when the exit status is 130 or
+  131, so output such as `2^3`, `CAPTURE^7`, and `foo^C` on other exits stays
+  intact. (#230)
+
 - **`Versions.execute` no longer replays failed batches or treats non-absent
   socket errors as a missing daemon.** A cached-version failure whose stderr
   mentions absence forgets the cache only for `absent(result)` (`no server
