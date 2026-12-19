@@ -93,6 +93,15 @@ must compile and run.
 under `## Unreleased` grouped by `Added`, `Changed`, `Fixed`, `Removed`,
 `Documented`, or `Security` (newest release first, dated `YYYY-MM-DD`).
 
+When cutting a final release, write the entry as the complete net user-facing
+delta since the previous final release, excluding prereleases (`alpha`, `beta`,
+`rc`). Fold net changes from intervening prereleases into the final release
+heading across root and module changelogs, remove superseded prerelease
+headings, drop prerelease-only churn (bugs introduced and fixed between
+prereleases, or temporary prerelease install notes), and never write a promotion
+stub. See
+[`libtmux/.github` `WRITING.md`](https://github.com/libtmux/.github/blob/main/WRITING.md#changelog-and-release-notes).
+
 Each published module keeps its own `CHANGELOG.md` beside its `README.md` (and
 ships it inside its JAR): `libtmux/CHANGELOG.md` for core changes,
 `libtmux-mcp/CHANGELOG.md` for MCP changes, and likewise across the remaining
@@ -116,7 +125,9 @@ tests, build and release tooling, and `libtmux-bom`. Put each entry in one file:
 
 ## Release notes
 
-Order release notes capability, then consequence, then compatibility:
+Order release notes capability, then consequence, then compatibility, covering
+the delta since the previous final release (excluding `alpha`, `beta`, and `rc`
+prereleases):
 
 > 0.1.2 adds streaming capture, and rejects `windowId` at pane scope rather
 > than ignoring it. Pass `scope: window` to read at window scope. JDK 25 and

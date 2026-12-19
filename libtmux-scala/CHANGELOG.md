@@ -16,15 +16,10 @@ changelog](../CHANGELOG.md).
 
 ## 0.1.3 — 2026-12-19
 
-Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
-
-## 0.1.3-alpha.4 — 2026-12-19
-
-No entries for `libtmux-scala`.
-
-## 0.1.3-alpha.3 — 2026-12-19
-
 ### Added
+
+- **`Server.start` starts a private tmux server for `Using.resource`.** Closing
+  it stops tmux and removes its directory. (#142)
 
 - **`Observation.isClosed` and `Observation.termination` expose subscription
   closure state.** Reports `EventSubscription.Termination` without re-polling.
@@ -37,13 +32,6 @@ No entries for `libtmux-scala`.
   the next delivery. Also clarifies that a `pollTimeout` expiry ends `read`
   without closing the subscription, and fixes the `Delivery.Gap` Scaladoc
   reference. (#304)
-
-## 0.1.3-alpha.2 — 2026-12-19
-
-### Added
-
-- **`Server.start` starts a private tmux server for `Using.resource`.** Closing
-  it stops tmux and removes its directory. (#142)
 
 ## 0.1.2 — 2026-11-01
 
