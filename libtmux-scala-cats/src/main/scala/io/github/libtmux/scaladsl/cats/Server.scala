@@ -20,6 +20,15 @@ final class Server[F[_]] private[cats] (
   /** The Java client this wraps: the one escape hatch, as on every handle. */
   val asJava: JavaServer = underlying.asJava
 
+  /** Starts an application in a session this resource owns. Release removes the
+    * application and leaves this server and its other sessions available.
+    */
+  def program(spec: direct.Program.Spec): Resource[F, Program[F]] =
+    Program.owned(execution)(direct.Program.start(underlying, spec)).map {
+      owner =>
+        new Program(owner, this)
+    }
+
   private[cats] def session(value: direct.Session): Session[F] =
     new Session(value, this)
   private[cats] def window(value: direct.Window): Window[F] =

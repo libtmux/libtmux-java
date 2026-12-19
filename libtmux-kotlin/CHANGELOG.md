@@ -16,6 +16,10 @@ changelog](../CHANGELOG.md).
 
 ### Added
 
+- **`withProgram` scopes a terminal application to a coroutine.** Await exit
+  without stopping the application, or use `runProgram` for an owning run
+  that returns its exit and screen after cleanup. (#172)
+
 - **`Server.start` and `withPrivateServer` scope a private tmux server.** The
   block's server is stopped and its directory removed however the block ends.
   (#142)

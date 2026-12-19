@@ -16,6 +16,9 @@ changelog](../CHANGELOG.md).
 
 ### Added
 
+- **`Program.start` and `Server.program` own application resources.** Cancel
+  an exit wait independently of the application owner. (#172)
+
 - **`Server.start[F]` is a `Resource` over a private tmux server.** Releasing it
   stops tmux and removes its directory. (#142)
 

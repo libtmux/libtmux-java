@@ -21,6 +21,10 @@ private[cats] final class Execution[F[_]] private[cats] (
   def apply[A](operation: => A): F[A] =
     supervise(total.permit.use(_ => F.interruptible(operation)))
 
+  // A finalizer shares the admission bound and can run as its supervisor closes.
+  def release(operation: => Unit): F[Unit] =
+    total.permit.use(_ => F.blocking(operation))
+
   def waiting[A](operation: => A): F[A] = waiters match {
     case None =>
       F.raiseError(

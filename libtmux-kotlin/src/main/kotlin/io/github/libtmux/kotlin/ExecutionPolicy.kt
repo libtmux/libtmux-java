@@ -10,8 +10,9 @@ import kotlinx.coroutines.Dispatchers
  *
  * Two independently sized pools, not one: [commands] backs every `suspend` operation this module
  * generates or hand-writes, sized from the transport's own admission bound rather than a guess.
- * [streamReads] backs only what still genuinely blocks a thread — [Server.liveState]'s background
- * pump. [ControlClient.output] and [ControlClient.events] hold no thread from either pool; they are
+ * [streamReads] backs the [Server.liveState] pump and [Program.awaitExit] so application
+ * observations leave capacity for input. [ControlClient.output] and [ControlClient.events] hold
+ * no thread from either pool. They are
  * built on [io.github.libtmux.control.EventSubscription.poll] and `onReady`, not on a blocking read.
  */
 public class ExecutionPolicy(

@@ -87,6 +87,43 @@ event it kept, or a gap naming how many were lost.
   split one sequence, gaps included, or the second would close the subscription
   under the first.
 
+## Run a terminal application
+
+### [`Program.start`][program]: own the application in a supervised scope
+
+Ox scopes the direct Scala owner with `useCloseableInScope`. A fork can wait
+for exit while the scope sends input through the application’s pane. Starting
+on an existing server keeps that server and its other sessions available.
+
+<!-- snippet: scala-sync: ox-program -->
+```scala
+import _root_.ox.{fork, supervised, useCloseableInScope}
+import io.github.libtmux.ProgramExit.{Exited, Unavailable}
+import io.github.libtmux.ProgramExit.Unavailable.Reason.STATUS_MISSING
+import io.github.libtmux.scaladsl.*
+import scala.concurrent.duration.*
+
+val spec = Program.Spec(
+  "/bin/sh",
+  Seq("-c", """IFS= read -r n; printf 'ANSWER=%s\n' "$n"; exit 7""")
+)
+supervised {
+  val program = useCloseableInScope(Program.start(spec))
+  val exit = fork { program.awaitExit(5.seconds) }
+  program.pane.sendLine("42")
+  val observed = exit.join()
+  assert(observed.equals(new Exited(7)) ||
+    observed.equals(new Unavailable(STATUS_MISSING)))
+  assert(program.pane.capture().contains("ANSWER=42"))
+}
+```
+
+Run this example against the artifacts built from this checkout.
+
+```console
+$ ./gradlew :docs:test --tests '*DocumentationSuite.*ox-program'
+```
+
 ## What it leaves out
 
 - **A handle type.** The facade's opaque handles work unchanged here.
@@ -118,3 +155,5 @@ event it kept, or a gap naming how many were lost.
   src/main/scala/io/github/libtmux/scaladsl/ox/Flows.scala
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-ox_3
 [subscription]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
+
+[program]: ../libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Program.scala

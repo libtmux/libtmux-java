@@ -16,6 +16,11 @@ changelog](../CHANGELOG.md).
 
 ### Added
 
+- **`Program.start` starts an owned terminal application.** Pass a literal
+  executable and arguments, observe exit separately from cleanup, and read the
+  rendered screen through the owned pane. Pass an existing server to keep it
+  and its other sessions after the application closes. (#172)
+
 - **`Server.captureServer()` exposes one captured tmux graph.** Sessions,
   window links, pane occurrences and clients share the same observations and
   remain local to traverse. (#20)

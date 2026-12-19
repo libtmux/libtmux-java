@@ -215,7 +215,9 @@
   (:require [libtmux.data :as data])
   (:import [io.github.libtmux Server ServerEndpoint Session Window Pane Client
             ServerLaunch SessionSpec SessionSpec$Builder WindowSpec WindowSpec$Builder
-            SplitSpec SplitSpec$Builder CaptureSpec Dimensions Options Environment Hooks BufferInfo]
+            SplitSpec SplitSpec$Builder CaptureSpec Dimensions Options Environment Hooks BufferInfo
+            Program ProgramSpec ProgramExit$Exited ProgramExit$Signalled ProgramExit$TimedOut
+            ProgramExit$Unavailable]
            [io.github.libtmux.exception LibTmuxException TargetGoneException ServerUnavailableException
             UnsupportedFeatureException ServerClosedException]
            [io.github.libtmux.exception DispatchException$TimedOut DispatchException]
@@ -296,11 +298,11 @@
 
 (defn- execute! [operation kind f]
   (io!
-   (when (and *execution-check* (not= :close operation))
+   (when (and *execution-check* (not (#{:close :terminate-program} operation)))
      (*execution-check* {:operation operation :kind kind}))
    (try (f)
         (catch LibTmuxException failure
-          (throw (translate operation (= kind :mutation) failure)))
+          (throw (translate operation (or (= kind :mutation) (= operation :run-program)) failure)))
         (catch IllegalArgumentException failure
           (if (and (#{:link-window :move-window :join-pane :switch-client} operation)
                    (#{"handles belong to different tmux servers"
@@ -312,7 +314,7 @@
                              :tmux/effects :none} failure))
             (throw failure)))
         (catch ServerClosedException failure
-          (throw (translate operation (= kind :mutation) failure))))))
+          (throw (translate operation (or (= kind :mutation) (= operation :run-program)) failure))))))
 
 (defn error-summary
   "Returns fixed error metadata without arguments or cause messages.
@@ -435,6 +437,14 @@
     [[delete-buffer!]], [[paste-buffer!]]
   - Channels: [[await-channel!]], [[signal-channel!]]
 
+  **Terminal applications.** [[start-program!]] acquires an owner for a
+  literal executable and its arguments. [[program-pane]] exposes its pane.
+  [[wait-program!]] observes exit without stopping it, [[terminate-program!]]
+  closes the session, and [[run-program!]] starts, observes and closes it.
+
+  - Acquire: [[start-program!]], [[program-pane]]
+  - Observe and close: [[wait-program!]], [[terminate-program!]], [[run-program!]]
+
   **Running a command.** Anything tmux can do that is not above is reachable by
   running a command directly. [[raw!]] runs one tmux argv with no shell and
   returns its exit status and streams, and [[run-shell!]] runs a shell command
@@ -464,6 +474,15 @@
                (when-let [x (:timeout options)] (.defaultTimeout builder x))
                (.build builder)))))
 
+(defn- ^ServerLaunch server-launch [operation options]
+  (closed! operation options {:binary string? :config-file path? :root path? :timeout duration?})
+  (let [builder (ServerLaunch/builder)]
+    (when-let [x (:binary options)] (.binary builder x))
+    (when-let [x (:config-file options)] (.configFile builder (path x)))
+    (when-let [x (:root options)] (.root builder (path x)))
+    (when-let [x (:timeout options)] (.timeout builder x))
+    (.build builder)))
+
 (defn ^Server start!
   "Starts a private tmux server that the returned Server owns.
   The server has a directory of its own, an empty config unless `:config-file` names one,
@@ -475,14 +494,89 @@
   Unlike [[open!]], which owns only a client."
   ([] (start! {}))
   ([options]
-   (closed! :start options {:binary string? :config-file path? :root path? :timeout duration?})
-   (execute! :start :mutation
-             #(let [builder (ServerLaunch/builder)]
-                (when-let [x (:binary options)] (.binary builder x))
-                (when-let [x (:config-file options)] (.configFile builder (path x)))
-                (when-let [x (:root options)] (.root builder (path x)))
-                (when-let [x (:timeout options)] (.timeout builder x))
-                (Server/start (.build builder))))))
+   (let [launch (server-launch :start options)]
+     (execute! :start :mutation #(Server/start launch)))))
+
+(defn- ^ProgramSpec program-spec [operation options]
+  (closed! operation options
+           {:executable string? :args #(and (vector? %) (every? string? %))
+            :directory path? :environment environment? :launch map?
+            :size #(and (vector? %) (= 2 (count %)) (every? positive-int? %))})
+  (require! operation (string? (:executable options)))
+  (try
+    (let [builder (ProgramSpec/builder (:executable options))]
+      (when-let [args (:args options)] (.args builder args))
+      (when-let [directory (:directory options)] (.in builder (path directory)))
+      (when-let [environment (:environment options)] (.environment builder environment))
+      (when-let [[width height] (:size options)] (.sized builder (Dimensions. (int width) (int height))))
+      (.build builder))
+    (catch IllegalArgumentException _ (invalid! operation))))
+
+(defn- program-exit [exit]
+  (cond
+    (instance? ProgramExit$Exited exit)
+    {:program/outcome :exited :program/status (.status ^ProgramExit$Exited exit)}
+    (instance? ProgramExit$Signalled exit)
+    {:program/outcome :signalled :program/signal (.signal ^ProgramExit$Signalled exit)}
+    (instance? ProgramExit$TimedOut exit) {:program/outcome :timed-out}
+    (instance? ProgramExit$Unavailable exit)
+    {:program/outcome :unavailable
+     :program/reason (case (.name (.reason ^ProgramExit$Unavailable exit))
+                       "SERVER_GONE" :server-gone
+                       "PANE_GONE" :pane-gone
+                       "PROCESS_REPLACED" :process-replaced
+                       "STATUS_MISSING" :status-missing)}))
+
+(defn ^Program start-program!
+  "Starts an application and returns its owner for `with-open`.
+  Supply `:executable` and optional `:args` vector, `:directory`, `:environment`
+  string map and `:size` pair of columns and rows. Arguments pass literally.
+  `:launch` takes the options from [[start!]] for a private server. With a server
+  argument, the program borrows it and closes only its own session.
+  [[program-pane]] gives access to the pane inside the scope."
+  ([options]
+   (let [spec (program-spec :start-program options)
+         launch (server-launch :start-program (get options :launch {}))]
+     (execute! :start-program :mutation #(Program/start launch spec))))
+  ([server options]
+   (let [^Server server (ref! :start-program server [Server])
+         spec (program-spec :start-program options)]
+     (require! :start-program (not (contains? options :launch)))
+     (execute! :start-program :mutation #(Program/start server spec)))))
+
+(defn ^Pane program-pane
+  "Returns the original pane for input and [[capture!]] while the owner is open."
+  [program]
+  (.pane ^Program (ref! :program-pane program [Program])))
+
+(defn wait-program!
+  "Observes the original program within a positive Duration.
+  Timeout and interruption leave the program under its owner. For a bounded
+  [[libtmux.async/submit!]] task, use `:kind :wait`."
+  [program timeout]
+  (require! :wait-program (duration? timeout))
+  (let [^Program program (ref! :wait-program program [Program])]
+    (execute! :wait-program :wait #(program-exit (.awaitExit program timeout)))))
+
+(defn run-program!
+  "Starts a private program, observes exit, and closes the owner before returning.
+  Accepts the options from [[start-program!]] and a positive observation timeout.
+  Returns `:program/exit` data and `:program/screen` as visible lines.
+  In [[libtmux.async/submit!]], use `:kind :wait`. Cancelling the task waits for cleanup."
+  [options timeout]
+  (require! :run-program (duration? timeout))
+  (let [spec (program-spec :run-program options)
+        launch (server-launch :run-program (get options :launch {}))]
+    (execute! :run-program :wait
+              #(let [result (Program/run launch spec timeout)]
+                 {:program/exit (program-exit (.exit result))
+                  :program/screen (vec (.screen result))}))))
+
+(defn terminate-program!
+  "Closes the owner and its session. As with `with-open`, a borrowed server stays open."
+  [program]
+  (let [^Program program (ref! :terminate-program program [Program])]
+    (execute! :terminate-program :mutation #(.close program))))
 
 (defn snapshot! "Acquires an eager captured graph from an explicit server.
   Traverse one observation with [[libtmux.data/windows]] and [[libtmux.data/panes]]."

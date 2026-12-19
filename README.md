@@ -300,6 +300,10 @@ ran.exitStatus().getAsInt();   // → 3
 ran.output();                  // → [built]
 ```
 
+To send input while an application is running, [start an interactive
+program](libtmux/README.md#run-an-interactive-application). Its scope owns
+the pane. You can read its final screen and the exit that tmux reports.
+
 ### [`Pane.resize`][pane-resize]: change a size
 
 [`Pane.resize`][pane-resize] grows a pane by a number of cells toward a

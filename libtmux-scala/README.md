@@ -80,6 +80,45 @@ The operation closes its client and leaves tmux running.
 - A failed acquisition raises the original Java error. It does not become an
   empty vector.
 
+## Run a terminal application
+
+### [`Program.start`][program]: own a process and its pane
+
+`Using.resource` closes the application session. Starting with a
+[`Server`][server] argument borrows that server and keeps its other sessions
+alive. The exit wait observes the process within a deadline.
+
+<!-- snippet: scala-sync: direct-program -->
+```scala
+import io.github.libtmux.ProgramExit.{Exited, Unavailable}
+import io.github.libtmux.ProgramExit.Unavailable.Reason.STATUS_MISSING
+import io.github.libtmux.scaladsl.*
+import scala.concurrent.duration.*
+import scala.util.Using
+
+val spec = Program.Spec(
+  "/bin/sh",
+  Seq("-c", """IFS= read -r n; printf 'ANSWER=%s\n' "$n"; exit 7""")
+)
+Using.resource(Program.start(spec)) { program =>
+  program.pane.sendLine("42")
+  val exit = program.awaitExit(5.seconds)
+  assert(exit.equals(new Exited(7)) ||
+    exit.equals(new Unavailable(STATUS_MISSING)))
+  assert(program.pane.capture().contains("ANSWER=42"))
+}
+```
+
+Run this example against the artifacts built from this checkout.
+
+```console
+$ ./gradlew :docs:test --tests '*DocumentationSuite.*direct-program'
+```
+
+When tmux omits the exit status, `STATUS_MISSING` records that outcome.
+Change the expected row to `ANSWER=43` to check that the program rejects an
+incorrect answer and still releases the owner.
+
 ## What it leaves out
 
 - **A Scala 2.13 build.** There is none.
@@ -132,3 +171,5 @@ repository's [migration notes](../MIGRATION.md).
 [source-server]:
   src/main/scala/io/github/libtmux/scaladsl/Server.scala
 [window]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-window/
+
+[program]: src/main/scala/io/github/libtmux/scaladsl/Program.scala

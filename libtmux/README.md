@@ -118,6 +118,56 @@ window.name();                             // → build
 window.refresh().panes().size();           // → 2
 ```
 
+## Run an interactive application
+
+Start an [application][program] with an executable path and its arguments.
+It owns a terminal and a tmux session. Wait for a prompt, then send a reply.
+
+```java
+import io.github.libtmux.Program;
+import io.github.libtmux.ProgramSpec;
+import io.github.libtmux.WakeReason;
+import java.time.Duration;
+import java.util.List;
+
+var spec = ProgramSpec.builder("/bin/sh")
+        .args(List.of("-c", """
+                printf 'Name?\\n'
+                IFS= read -r name
+                printf 'Hello, %s\\n' "$name"
+                """))
+        .build();
+var wait = Duration.ofSeconds(5);
+boolean greeted;
+try (var app = Program.start(spec)) {
+    var pane = app.pane();
+    if (pane.await(p -> p.capture().contains("Name?"), wait)
+            != WakeReason.SIGNALLED) {
+        throw new IllegalStateException("the application did not ask for a name");
+    }
+    pane.sendLine("tmux");
+    app.awaitExit(wait);
+    greeted = pane.capture().contains("Hello, tmux");
+}
+greeted;                                      // → true
+```
+
+An exit wait leaves the application available after a deadline or
+interruption. Closing the owner releases its private session and server.
+Pass a running [server][server] to keep that server and its other sessions.
+
+For a single bounded run, the [owning call][program] returns the exit
+observation and visible screen after it closes the application.
+
+tmux reports signal termination as a name or decimal number, such as
+`TERM` or `15`. A launch shell can report its own exit status when it
+cannot start the executable. The screen is still available when tmux reports
+that the pane died without an exit status or signal.
+
+Standard output and standard error written to the terminal share the visible
+rows. Wrapping, cursor updates, and scrolling affect the captured rows.
+Detached helpers need their own shutdown request.
+
 ## Read what tmux has
 
 ### [`server.sessions()`][server]: one read, then handles
@@ -565,6 +615,7 @@ rename.getAnnotation(io.github.libtmux.catalog.Operation.class).value();   // �
 [pane]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane/
 [pane-run]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-run/
 [pane_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane_-pane_/
+[program]: src/main/java/io/github/libtmux/Program.java
 [reference]: https://libtmux.org/en/java/latest/reference/
 [rowformat]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-format-rowformat-rowformat/
 [selections]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-selections-selections/

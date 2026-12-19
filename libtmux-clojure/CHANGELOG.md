@@ -25,3 +25,6 @@ CI, and release tooling, are in the [main changelog](../CHANGELOG.md).
   possible partial effects. (#20)
 - **`libtmux.core/start!` starts a private tmux server for `with-open`.** Closing
   it stops tmux and removes its directory. (#142)
+- **`start-program!` owns an application for `with-open`.** Observe its exit
+  as data with `wait-program!`, or use `run-program!` to return the exit and
+  screen after cleanup. (#172)
