@@ -71,14 +71,31 @@ final class Control[F[_]] private[cats] (
     new Control.Ack(underlying.unwatch(name))
   }
 
-  /** Registers decoded text output before the returned resource body runs.
-    * Terminal bytes and character boundaries are not preserved by Java.
+  /** Registers output before the returned resource body runs.
+    *
+    * `PaneOutput.data()` is decoded per pane, while `PaneOutput.bytes()` keeps
+    * the raw wire bytes for incremental decoding with `PaneOutputDecoder`. The
+    * default queued payload limit is 16 MiB.
     */
   def output(capacity: Int): Resource[F, Observation[F, PaneOutput]] =
     Observation.resource(
       {
         requireOpen()
         underlying.subscribeOutput(capacity)
+      },
+      closed
+    )
+
+  /** As `output`, also bounding queued unescaped payload at `maxBytes` bytes.
+    */
+  def output(
+      capacity: Int,
+      maxBytes: Long
+  ): Resource[F, Observation[F, PaneOutput]] =
+    Observation.resource(
+      {
+        requireOpen()
+        underlying.subscribeOutput(capacity, maxBytes)
       },
       closed
     )

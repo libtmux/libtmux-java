@@ -14,6 +14,17 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`Control.output(capacity, maxBytes)` adds the byte limit overload.**
+  Forwards to Java `ControlClient.subscribeOutput(int, long)`. (#323)
+
+### Fixed
+
+- **`Control.output` Scaladoc describes `PaneOutput.bytes()` and
+  `PaneOutputDecoder`.** Replaces the stale note claiming Java does not
+  preserve terminal bytes or character boundaries. (#323)
+
 ## 0.1.3-alpha.3 — 2026-12-19
 
 ### Added
