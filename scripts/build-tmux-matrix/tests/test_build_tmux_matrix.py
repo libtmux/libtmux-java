@@ -56,9 +56,15 @@ def publish(base: Path, release: str, *, configure: str = CONFIGURE) -> str:
 
 
 def pin(tmp_path: Path, digests: dict[str, str]) -> list[str]:
-    """Write the digests a shared action would pin and return the option that names them."""
-    path = tmp_path / "tmux-releases.json"
-    path.write_text(json.dumps(digests))
+    """Write the digests setup-tmux would pin and return the option that names them."""
+    path = tmp_path / "releases.json"
+    payload = {
+        "schema_version": 1,
+        "releases": [
+            {"version": release, "tarball_sha256": digest} for release, digest in digests.items()
+        ],
+    }
+    path.write_text(json.dumps(payload))
     return ["--digests-url", path.as_uri()]
 
 
