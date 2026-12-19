@@ -877,7 +877,8 @@ $ tmux-workspace load \
 
 [Guides](docs/README.md) · [API reference][java-reference] ·
 [Javadoc][javadoc-libtmux] · [Examples](examples/) · [Changelog](CHANGELOG.md) ·
-[Migration][migration] · [Contributing][contributing] · [AI policy][ai-policy]
+[Migration][migration] · [Contributing][contributing] · [llms.txt](llms.txt) ·
+[AI policy][ai-policy]
 
 MIT [`LICENSE`](LICENSE) · Part of the [libtmux.org](https://libtmux.org/)
 family of tmux libraries, alongside Python [libtmux][python-libtmux].
