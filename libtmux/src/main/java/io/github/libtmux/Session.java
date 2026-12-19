@@ -334,16 +334,22 @@ public final class Session {
                 .orElseThrow(() -> new TargetGoneException("session " + state.id() + " no longer exists"));
     }
 
+    /** Returns the captured server identity for this session, including its process ID. */
+    @Operation(Kind.CAPTURED)
+    public ServerIdentity serverIdentity() {
+        return server.identity(snapshot);
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof Session that
-                && server.identity(snapshot).equals(that.server.identity(that.snapshot))
+                && serverIdentity().equals(that.serverIdentity())
                 && state.id().equals(that.state.id());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(server.identity(snapshot), state.id());
+        return Objects.hash(serverIdentity(), state.id());
     }
 
     @Override
