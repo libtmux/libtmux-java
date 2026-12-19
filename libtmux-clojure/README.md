@@ -20,10 +20,16 @@ leaves ordinary Clojure collection processing local and unconstrained.
 
 ## Install
 
-The Clojure façade has not shipped. Its Maven coordinate is
-`io.github.libtmux:libtmux-clojure`; there is no public release to install yet.
-From the root of a libtmux-java clone, install the modules in your local
-Maven repository:
+Add `io.github.libtmux/libtmux-clojure` (Maven coordinate
+`io.github.libtmux:libtmux-clojure`) to `deps.edn` (see
+[Maven Central](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure)):
+
+```edn
+{:deps {io.github.libtmux/libtmux-clojure {:mvn/version "0.1.3-alpha.2"}}}
+```
+
+To build from a `libtmux-java` checkout instead, install the modules into your
+local Maven repository:
 
 ```console
 $ ./gradlew \
@@ -115,10 +121,11 @@ Releases are numbered `0.1.N`, and each release increments `N`. The API is
 not settled: any release may change or remove exported identifiers, and the
 changelog marks each break. Pin an exact version to avoid one.
 
-Only the newest release is supported, with no backports. The Clojure façade
-is currently pre-release; CI tests Clojure 1.12.7 on JDK 25 and 27 against
-the supported tmux endpoints, 3.3a and 3.8. [Report a defect][contributing]
-with the tmux version, endpoint choice, and the smallest reproducer.
+Only the newest release is supported, with no backports. Releases are
+published to Maven Central as pre-1.0 versions; CI tests Clojure 1.12.7 on
+JDK 25 and 27 against the supported tmux endpoints, 3.3a and 3.8.
+[Report a defect][contributing] with the tmux version, endpoint choice, and
+the smallest reproducer.
 
 ## Documentation
 
@@ -134,7 +141,7 @@ with the tmux version, endpoint choice, and the smallest reproducer.
   from this JVM façade.
 - [Benchmarking guide][benchmarks] — how the Java operation measurements are
   run. It does not yet claim a façade-specific benchmark.
-- [Changelog](CHANGELOG.md) — module-visible changes once this façade ships.
+- [Changelog](CHANGELOG.md) — module-visible changes.
 
 Every Clojure snippet on this page and in the [guide][guide] runs against an
 isolated tmux server in `:integration-tests:clojureIntegrationTest`; no snippet

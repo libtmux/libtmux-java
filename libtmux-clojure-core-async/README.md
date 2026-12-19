@@ -19,10 +19,18 @@ core.async dependency.
 
 ## Install
 
-This adapter has not shipped. Its Maven coordinate is
-`io.github.libtmux:libtmux-clojure-core-async`; there is no public release to
-install yet. From the root of a libtmux-java clone, install the modules in
-your local Maven repository:
+Add `io.github.libtmux/libtmux-clojure-core-async` (Maven coordinate
+`io.github.libtmux:libtmux-clojure-core-async`) alongside `libtmux-clojure` in
+`deps.edn` (see
+[Maven Central](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure-core-async)):
+
+```edn
+{:deps {io.github.libtmux/libtmux-clojure {:mvn/version "0.1.3-alpha.2"}
+        io.github.libtmux/libtmux-clojure-core-async {:mvn/version "0.1.3-alpha.2"}}}
+```
+
+To build from a `libtmux-java` checkout instead, install the modules into your
+local Maven repository:
 
 ```console
 $ ./gradlew \

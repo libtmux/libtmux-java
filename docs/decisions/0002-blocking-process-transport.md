@@ -6,7 +6,9 @@ Status: Accepted (reconfirmed on JDK 25 LTS)
 > threads remain daemon platform threads (`worker.setDaemon(true)`) because the
 > library does not own the caller's virtual-thread scheduler; a CPU-bound task
 > that holds a carrier could still starve a virtual-thread pipe drain and fill
-> the pipe. In-flight replies are awaited by the caller's own thread.
+> the pipe. The pool now reserves three workers per admission permit (`3n`:
+> stdout, stderr, and stdin). In-flight replies are awaited by the caller's own
+> thread.
 
 ## Context
 
@@ -39,15 +41,15 @@ carrier — not the pinning recording.
 
 ## Decision
 
-Drain a child's stdout and stderr on a fixed pool of prestarted platform
-threads, two workers reserved per admission permit. A caller acquires one
-permit before the child launches; starting the child, registering it, and
-publishing it for destruction happen inside a section `close()` cannot
+Drain a child's stdout, stderr, and stdin on a fixed pool of prestarted
+platform threads, three workers reserved per admission permit (`3n`). A caller
+acquires one permit before the child launches; starting the child, registering
+it, and publishing it for destruction happen inside a section `close()` cannot
 interleave with. The caller itself may block in `Process.waitFor()` from a
 virtual thread, since that call does not pin. Destruction retries across
 interruption instead of returning on the first one, and a permit is withheld
-until both of its pump workers have actually left the pipe, not as soon as the
-request finished.
+until its pump workers have actually left the pipe, not as soon as the request
+finished.
 
 ## Consequences
 

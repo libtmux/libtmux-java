@@ -21,7 +21,7 @@ to static methods on `@Advanced` `PaneInput`: `PaneInput.sendKeys`,
 
 ### Create Clojure resources through ownership APIs
 
-The unreleased Clojure façade keeps raw task, runtime, adapter, and events-port
+The Clojure façade keeps raw task, runtime, adapter, and events-port
 constructor vars private. Use `libtmux.async/runtime!`, `submit!`, and
 `libtmux.core-async/observe!`; these establish bounded workers and cleanup.
 Returned resource classes remain usable in type hints and `with-open`.

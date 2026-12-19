@@ -506,12 +506,12 @@ carry `_3`; Clojure modules are pre-release:
 [![libtmux-kotlin](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-kotlin?label=libtmux-kotlin)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-kotlin)
 
 - **[`libtmux-clojure`](libtmux-clojure/)** — captured persistent maps and
-  vectors, explicit effects, bounded work, and control streams. Pre-release;
-  see its README before choosing a coordinate.
+  vectors, explicit effects, bounded work, and control streams.
+[![libtmux-clojure](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-clojure?label=libtmux-clojure)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure)
 
 - **[`libtmux-clojure-core-async`](libtmux-clojure-core-async/)** — optional
   core.async ownership and backpressure over the Clojure control stream.
-  Pre-release with the facade.
+[![libtmux-clojure-core-async](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-clojure-core-async?label=libtmux-clojure-core-async)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure-core-async)
 
 - **[`libtmux-scala`](libtmux-scala/)** — Scala 3 collections, opaque handles
   over the Java ones, and the typed query DSL.

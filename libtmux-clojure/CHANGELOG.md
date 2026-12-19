@@ -7,8 +7,8 @@ settled: any release may change or remove exported identifiers, and the
 changelog marks each break. Pin an exact version to avoid one. Only the newest
 release is supported, and there are no backports.
 
-This module has not shipped. Changes that span modules, such as documentation,
-CI, and release tooling, are in the [main changelog](../CHANGELOG.md).
+Changes that span modules, such as documentation, CI, and release tooling, are
+in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 

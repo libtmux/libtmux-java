@@ -111,9 +111,8 @@ marker read. RunACommand calls Java `Pane.run` directly and checks completion
 before reading an exit status. Keep that blocking Java call outside STM and
 `go` blocks.
 
-The Clojure package has not shipped. Rehearse a consumer from this checkout
-with JDK 25+, [Clojure CLI][cli], and tmux on PATH. Prepare a separate
-consumer folder:
+Rehearse the Clojure consumer from this checkout with JDK 25+,
+[Clojure CLI][cli], and tmux on PATH. Prepare a separate consumer folder:
 
 ```console
 $ mkdir -p build/clojure-api-consumer/src/main && \
