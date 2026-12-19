@@ -325,6 +325,7 @@ final class DocumentationFactsTest {
         try (Stream<Path> found = Files.list(programs)) {
             found.filter(file -> file.getFileName().toString().endsWith(".java"))
                     .map(file -> file.getFileName().toString().replace(".java", ""))
+                    .filter(name -> !name.equals("ArenaSupport"))
                     .filter(name -> !index.contains("`" + name + "`"))
                     .forEach(missing::add);
         }

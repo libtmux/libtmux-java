@@ -13,6 +13,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -28,11 +30,24 @@ import java.util.stream.Stream;
  */
 public final class WatchPaneOutput {
 
+    private static final String ARENA_ARTIFACT = "java-watch-pane-output";
+    private static final Duration DEFAULT_WATCH = Duration.ofSeconds(10);
+
     private WatchPaneOutput() {}
 
     public static void main(String[] args) {
+        Optional<ServerConfig> arena = arenaConfig(System.getenv());
+        if (arena.isPresent()) {
+            System.out.println("LIBTMUX_ARENA_EVIDENCE="
+                    + ArenaSupport.run(ARENA_ARTIFACT, arena.orElseThrow(), WatchPaneOutput::run));
+            return;
+        }
         Path socket = Path.of(args.length > 0 ? args[0] : "/tmp/libtmux-java-dev/demo/s");
-        run(socket, Duration.ofSeconds(10), output -> System.out.print(output.data()));
+        run(socket, DEFAULT_WATCH, output -> System.out.print(output.data()));
+    }
+
+    static Optional<ServerConfig> arenaConfig(Map<String, String> environment) {
+        return ArenaSupport.config(environment, ARENA_ARTIFACT);
     }
 
     /**
@@ -47,26 +62,36 @@ public final class WatchPaneOutput {
                 .endpoint(ServerEndpoint.socketPath(socket))
                 .build();
 
-        List<PaneOutput> seen = new ArrayList<>();
         try (Server server = Server.open(config)) {
-            Session session = server.sessions().get(0);
+            return run(server, watchFor, onOutput);
+        }
+    }
 
-            // Attaching is what makes tmux push %output at all. A client that never attaches hears
-            // about command replies and nothing else.
-            try (ControlClient client = server.control(session);
-                    EventSubscription<PaneOutput> output = client.subscribeOutput(32)) {
-                client.send("send-keys", "-t", session.id().value(), "echo watched", "Enter");
+    /** The lent-server entry point the arena runner drives; nothing here writes to stdout. */
+    static List<PaneOutput> run(Server server) {
+        return run(server, DEFAULT_WATCH, output -> {});
+    }
 
-                // Closing the subscription at the deadline ends the stream if the echo never comes.
-                CompletableFuture.delayedExecutor(watchFor.toNanos(), TimeUnit.NANOSECONDS)
-                        .execute(output::close);
-                try (Stream<Delivery<PaneOutput>> steps = output.stream()) {
-                    Iterator<PaneOutput> outputs = steps.map(Delivery::kept).iterator();
-                    while (!sawTheEcho(seen) && outputs.hasNext()) {
-                        PaneOutput arrived = outputs.next();
-                        seen.add(arrived);
-                        onOutput.accept(arrived);
-                    }
+    static List<PaneOutput> run(Server server, Duration watchFor, Consumer<PaneOutput> onOutput) {
+        List<PaneOutput> seen = new ArrayList<>();
+
+        Session session = ArenaSupport.ownSession(server, "watch-pane-output");
+
+        // Attaching is what makes tmux push %output at all. A client that never attaches hears
+        // about command replies and nothing else.
+        try (ControlClient client = server.control(session);
+                EventSubscription<PaneOutput> output = client.subscribeOutput(32)) {
+            client.send("send-keys", "-t", session.id().value(), "echo watched", "Enter");
+
+            // Closing the subscription at the deadline ends the stream if the echo never comes.
+            CompletableFuture.delayedExecutor(watchFor.toNanos(), TimeUnit.NANOSECONDS)
+                    .execute(output::close);
+            try (Stream<Delivery<PaneOutput>> steps = output.stream()) {
+                Iterator<PaneOutput> outputs = steps.map(Delivery::kept).iterator();
+                while (!sawTheEcho(seen) && outputs.hasNext()) {
+                    PaneOutput arrived = outputs.next();
+                    seen.add(arrived);
+                    onOutput.accept(arrived);
                 }
             }
         }

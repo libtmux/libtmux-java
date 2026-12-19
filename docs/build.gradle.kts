@@ -86,3 +86,17 @@ tasks.withType<Test>().configureEach {
     systemProperty("libtmux.docs.root", root.asFile.path)
     systemProperty("libtmux.scala.docs.root", root.asFile.path)
 }
+
+tasks.test {
+    if (providers.environmentVariable("LIBTMUX_ARENA_DESCRIPTOR").orNull?.isNotEmpty() == true) {
+        // The quarantine strips ambient socket selectors before the worker starts.
+        systemProperty("libtmux.docs.arena.socket", providers.environmentVariable("LIBTMUX_SOCKET_PATH").getOrElse(""))
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("the evidence identifies a live tmux server") { true }
+        addTestOutputListener { _, event ->
+            event.message.lineSequence()
+                .filter { it.startsWith("LIBTMUX_ARENA_EVIDENCE=") || it.startsWith("NEEDS_A_FRESH_SERVER=") }
+                .forEach { logger.lifecycle(it) }
+        }
+    }
+}
