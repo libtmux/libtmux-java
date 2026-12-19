@@ -92,7 +92,7 @@ public final class Options {
         List<OperationResult> read = withVersion(List.of(
                 argv("show-options", List.of("-A", "-v", "--", name)),
                 argv("show-options", List.of("-A", "--", name))));
-        TmuxVersion version = version(read.get(0));
+        TmuxVersion version = version(read.getFirst());
         OperationResult printed = read.get(1);
         if (printed.outcome() != OperationOutcome.COMPLETE) {
             // The documented meaning of empty, in tmux's own words on every supported release. Any
@@ -151,7 +151,7 @@ public final class Options {
      */
     private Map<String, String> read(List<String> flags) {
         List<OperationResult> listing = withVersion(List.of(argv("show-options", flags)));
-        TmuxVersion version = version(listing.get(0));
+        TmuxVersion version = version(listing.getFirst());
         List<String> listed = completed(listing.get(1)).stdout();
         if (escapedListing(version)) {
             Map<String, String> values = new LinkedHashMap<>();
@@ -285,9 +285,9 @@ public final class Options {
     /** The first operation in the batch reports the version, which decodes the values after it. */
     private static void record(List<String> names, Batch batch, Map<String, String> into) {
         List<OperationResult> read = batch.run().operations();
-        TmuxVersion version = read.get(0).outcome() == OperationOutcome.COMPLETE
-                        && read.get(0).stdout().size() == 1
-                ? TmuxVersion.parse(read.get(0).stdout().get(0))
+        TmuxVersion version = read.getFirst().outcome() == OperationOutcome.COMPLETE
+                        && read.getFirst().stdout().size() == 1
+                ? TmuxVersion.parse(read.getFirst().stdout().getFirst())
                 : new TmuxVersion(0, 0, "");
         for (int index = 0; index < names.size(); index++) {
             OperationResult value = read.get(index + 1);

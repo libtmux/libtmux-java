@@ -66,6 +66,30 @@ public final class CommandChain {
     }
 
     /**
+     * Arranges the current window using a built-in layout.
+     *
+     * @throws UnsupportedFeatureException if the layout arrived after the running release
+     */
+    @Operation(Kind.READ)
+    public CommandChain arrange(Layout layout) {
+        Objects.requireNonNull(layout, "layout");
+        layout.requireSupported(running.get());
+        return then("select-layout", layout.tmuxName());
+    }
+
+    /**
+     * Arranges the current window using a previously captured layout.
+     *
+     * @throws IllegalArgumentException if the layout string is malformed
+     * @throws UnsupportedFeatureException if the layout format arrived after the running release
+     */
+    @Operation(Kind.READ)
+    public CommandChain arrange(WindowLayout layout) {
+        Objects.requireNonNull(layout, "layout");
+        return then("select-layout", Layouts.requireSerialized(layout.value(), running.get()));
+    }
+
+    /**
      * Arranges the current window.
      *
      * @throws IllegalArgumentException if tmux would not recognise the layout, which on some
@@ -73,7 +97,7 @@ public final class CommandChain {
      * @throws UnsupportedFeatureException if the layout name arrived after this release, which
      *     tmux cannot tell from any other name it does not know
      */
-    @Operation(Kind.MUTATION)
+    @Operation(Kind.READ)
     public CommandChain arrange(String layout) {
         return then("select-layout", Layouts.require(layout, running.get()));
     }

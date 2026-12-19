@@ -62,7 +62,7 @@ public enum Idempotence {
         if (argv.isEmpty()) {
             return false;
         }
-        String verb = argv.get(0);
+        String verb = argv.getFirst();
         return switch (verb) {
             case "display-message", "display", "capture-pane", "capturep" -> printsOnly(argv);
             case "if-shell", "if" -> guardedRead(argv);
@@ -77,7 +77,7 @@ public enum Idempotence {
             if (!word.startsWith("-") || word.equals("--")) {
                 break;
             }
-            if (word.indexOf('b') > 0 && argv.get(0).startsWith("capture")) {
+            if (word.indexOf('b') > 0 && argv.getFirst().startsWith("capture")) {
                 return false;
             }
             printing |= word.indexOf('p') > 0;

@@ -53,6 +53,32 @@ public final class ServerLaunch {
         return timeout;
     }
 
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof ServerLaunch that
+                && binary.equals(that.binary)
+                && Objects.equals(configFile, that.configFile)
+                && root.equals(that.root)
+                && timeout.equals(that.timeout);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(binary, configFile, root, timeout);
+    }
+
+    @Override
+    public String toString() {
+        return "ServerLaunch[binary="
+                + binary
+                + (configFile == null ? "" : ", configFile=" + configFile)
+                + ", root="
+                + root
+                + ", timeout="
+                + timeout
+                + "]";
+    }
+
     /** Collects the choices; {@link #build()} checks them. */
     public static final class Builder {
 

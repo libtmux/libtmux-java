@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.Pane;
+import io.github.libtmux.PaneInput;
 import io.github.libtmux.Server;
 import io.github.libtmux.TmuxVersion;
 import io.github.libtmux.Window;
@@ -212,13 +213,14 @@ final class OptionalFeatureIntegrationTest {
         if (!server.version().atLeast(BUFFER)) {
             assertThrows(UnsupportedFeatureException.class, () -> pane.paste("managed-forbidden"));
             assertThrows(
-                    UnsupportedFeatureException.class, () -> pane.paste("managed-forbidden", () -> callback.set(true)));
+                    UnsupportedFeatureException.class,
+                    () -> PaneInput.paste(pane, "managed-forbidden", () -> callback.set(true)));
             assertFalse(callback.get());
             assertEquals("keep", server.buffers().show("user"));
             assertEquals(1, server.buffers().list().size());
             assertFalse(String.join("\n", pane.capture()).contains("managed-forbidden"));
         } else {
-            pane.paste("managed-retained", () -> callback.set(true));
+            PaneInput.paste(pane, "managed-retained", () -> callback.set(true));
             assertTrue(callback.get());
             assertTrue(Await.until(() -> String.join("\n", pane.capture()).contains("managed-retained")));
             assertEquals(1, server.buffers().list().size());

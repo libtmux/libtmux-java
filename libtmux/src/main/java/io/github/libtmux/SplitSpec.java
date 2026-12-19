@@ -272,6 +272,42 @@ public final class SplitSpec {
     }
 
     @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof SplitSpec that
+                && direction == that.direction
+                && Objects.equals(size, that.size)
+                && start.equals(that.start)
+                && Objects.equals(directory, that.directory)
+                && environment.equals(that.environment)
+                && detached == that.detached
+                && fullWindow == that.fullWindow
+                && zoomed == that.zoomed
+                && keepOnExit == that.keepOnExit
+                && Objects.equals(exitMessage, that.exitMessage)
+                && Objects.equals(style, that.style)
+                && Objects.equals(activeBorderStyle, that.activeBorderStyle)
+                && Objects.equals(inactiveBorderStyle, that.inactiveBorderStyle);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                direction,
+                size,
+                start,
+                directory,
+                environment,
+                detached,
+                fullWindow,
+                zoomed,
+                keepOnExit,
+                exitMessage,
+                style,
+                activeBorderStyle,
+                inactiveBorderStyle);
+    }
+
+    @Override
     public String toString() {
         return "SplitSpec[" + direction + (size == null ? "" : " " + size.flagValue())
                 + (start instanceof PaneStart.Shell ? "" : " " + start) + "]";

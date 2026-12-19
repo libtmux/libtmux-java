@@ -95,7 +95,7 @@ public final class EventSubscription<T> implements AutoCloseable {
     private @Nullable Runnable ownerWake;
 
     EventSubscription(int capacity, Consumer<EventSubscription<T>> onClose) {
-        this(capacity, Long.MAX_VALUE, ignored -> 0, onClose);
+        this(capacity, Long.MAX_VALUE, _ -> 0, onClose);
     }
 
     EventSubscription(

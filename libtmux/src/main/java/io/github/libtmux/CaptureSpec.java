@@ -4,6 +4,7 @@ import io.github.libtmux.exception.UnsupportedFeatureException;
 import io.github.libtmux.internal.support.Capabilities;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -119,6 +120,69 @@ public final class CaptureSpec {
         if (wanted && !running.atLeast(since)) {
             throw new UnsupportedFeatureException(feature, since, running);
         }
+    }
+
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof CaptureSpec that
+                && Objects.equals(start, that.start)
+                && Objects.equals(end, that.end)
+                && escapeSequences == that.escapeSequences
+                && escapeNonPrintable == that.escapeNonPrintable
+                && joinWrapped == that.joinWrapped
+                && preserveTrailing == that.preserveTrailing
+                && trimTrailing == that.trimTrailing
+                && alternateScreen == that.alternateScreen
+                && pendingOnly == that.pendingOnly
+                && modeScreen == that.modeScreen
+                && hyperlinks == that.hyperlinks
+                && lineNumbers == that.lineNumbers;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                start,
+                end,
+                escapeSequences,
+                escapeNonPrintable,
+                joinWrapped,
+                preserveTrailing,
+                trimTrailing,
+                alternateScreen,
+                pendingOnly,
+                modeScreen,
+                hyperlinks,
+                lineNumbers);
+    }
+
+    @Override
+    public String toString() {
+        return "CaptureSpec[start="
+                + start
+                + ", end="
+                + end
+                + ", escapeSequences="
+                + escapeSequences
+                + ", escapeNonPrintable="
+                + escapeNonPrintable
+                + ", joinWrapped="
+                + joinWrapped
+                + ", preserveTrailing="
+                + preserveTrailing
+                + ", trimTrailing="
+                + trimTrailing
+                + ", alternateScreen="
+                + alternateScreen
+                + ", pendingOnly="
+                + pendingOnly
+                + ", modeScreen="
+                + modeScreen
+                + ", hyperlinks="
+                + hyperlinks
+                + ", lineNumbers="
+                + lineNumbers
+                + "]";
     }
 
     /** Collects the choices, each named for what it does rather than for the flag it sets. */

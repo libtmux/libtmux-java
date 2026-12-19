@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import kotlin.annotations.jvm.ReadOnly;
 
@@ -66,6 +67,35 @@ public final class PaneInput {
 
     static Lease enterInterrupt(ServerIdentity identity, PaneId pane) {
         return acquire(identity, pane, false, true);
+    }
+
+    /**
+     * Sends key names after {@code beforeSend} validates prepared input ownership.
+     *
+     * <p>The callback runs after synchronized recipient discovery and immediately before recording
+     * and dispatch. If it throws, no keys are sent and no echo is recorded.
+     */
+    public static void sendKeys(Pane pane, List<String> keys, Runnable beforeSend) {
+        Objects.requireNonNull(pane, "pane").sendKeys(keys, beforeSend);
+    }
+
+    /**
+     * Sends literal text after {@code beforeSend} validates prepared input ownership.
+     *
+     * <p>The callback runs after synchronized recipient discovery and immediately before recording
+     * and dispatch. If it throws, no keys are sent and no echo is recorded.
+     */
+    public static void sendLiteral(Pane pane, List<String> keys, Runnable beforeSend) {
+        Objects.requireNonNull(pane, "pane").sendLiteral(keys, beforeSend);
+    }
+
+    /**
+     * Pastes text through a private buffer after {@code beforePaste} rechecks ownership.
+     *
+     * <p>If the check throws, the text is not pasted and the private buffer is removed.
+     */
+    public static void paste(Pane pane, String text, Runnable beforePaste) {
+        Objects.requireNonNull(pane, "pane").paste(text, beforePaste);
     }
 
     /**

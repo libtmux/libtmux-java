@@ -110,7 +110,7 @@ final class IncarnationFence {
             throw new TargetGoneException("window " + expected.window() + " no longer exists here");
         }
         if (!result.succeeded()) {
-            throw server.failed(argv.get(0), result);
+            throw server.failed(argv.getFirst(), result);
         }
         return result;
     }

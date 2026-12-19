@@ -162,6 +162,41 @@ public final class ServerConfig {
         return builder;
     }
 
+    @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof ServerConfig that
+                && binary.equals(that.binary)
+                && endpoint.equals(that.endpoint)
+                && Objects.equals(configFile, that.configFile)
+                && defaultTimeout.equals(that.defaultTimeout)
+                && force256Colors == that.force256Colors
+                && observer.equals(that.observer)
+                && maxConcurrentCommands == that.maxConcurrentCommands;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                binary, endpoint, configFile, defaultTimeout, force256Colors, observer, maxConcurrentCommands);
+    }
+
+    @Override
+    public String toString() {
+        return "ServerConfig[binary="
+                + binary
+                + ", endpoint="
+                + endpoint
+                + (configFile == null ? "" : ", configFile=" + configFile)
+                + ", defaultTimeout="
+                + defaultTimeout
+                + ", force256Colors="
+                + force256Colors
+                + (observer.equals(OperationObserver.NONE) ? "" : ", observer=" + observer)
+                + ", maxConcurrentCommands="
+                + maxConcurrentCommands
+                + "]";
+    }
+
     /** Collects the choices; {@link #build()} checks them. */
     public static final class Builder {
 

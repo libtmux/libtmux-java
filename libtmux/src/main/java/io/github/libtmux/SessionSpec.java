@@ -165,6 +165,26 @@ public final class SessionSpec {
     }
 
     @Override
+    public boolean equals(@Nullable Object other) {
+        return other instanceof SessionSpec that
+                && Objects.equals(name, that.name)
+                && Objects.equals(directory, that.directory)
+                && environment.equals(that.environment)
+                && Objects.equals(windowName, that.windowName)
+                && Objects.equals(size, that.size)
+                && withoutSize == that.withoutSize
+                && detachOthers == that.detachOthers
+                && clientFlags.equals(that.clientFlags)
+                && command.equals(that.command);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                name, directory, environment, windowName, size, withoutSize, detachOthers, clientFlags, command);
+    }
+
+    @Override
     public String toString() {
         return "SessionSpec[" + (name == null ? "unnamed" : name) + (size == null ? "" : " " + size) + "]";
     }

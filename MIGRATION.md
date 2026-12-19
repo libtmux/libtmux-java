@@ -9,6 +9,16 @@ full change history.
 A breaking type is named on its own `api-break:` line. Mentioning the type in
 the prose is not that line.
 
+### Guarded pane input hooks moved to `PaneInput`
+
+api-break: Pane
+
+The pre-dispatch ownership-check overloads `Pane.sendKeys(List, Runnable)`,
+`Pane.sendLiteral(List, Runnable)`, and `Pane.paste(String, Runnable)` moved
+to static methods on `@Advanced` `PaneInput`: `PaneInput.sendKeys`,
+`PaneInput.sendLiteral`, and `PaneInput.paste`. They no longer appear in
+`operation-catalog.json` or the generated Kotlin and Scala facades.
+
 ### Create Clojure resources through ownership APIs
 
 The unreleased Clojure façade keeps raw task, runtime, adapter, and events-port

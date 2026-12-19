@@ -118,6 +118,57 @@ final class CreationSpecTest {
         assertDoesNotThrow(() -> WindowSpec.builder().named("plain").build().argv("$1", FORMAT));
     }
 
+    @Test
+    void equalSpecsCompareEqualAcrossAllBuilderBuiltTypes() {
+        SessionSpec s1 = SessionSpec.builder().named("dev").env("A", "1").build();
+        SessionSpec s2 = SessionSpec.builder().named("dev").env("A", "1").build();
+        assertEquals(s1, s2);
+        assertEquals(s1.hashCode(), s2.hashCode());
+        assertEquals(s1.toString(), s2.toString());
+        assertFalse(s1.equals(null));
+        assertFalse(s1.equals("dev"));
+        assertFalse(s1.equals(SessionSpec.builder().named("other").env("A", "1").build()));
+        assertFalse(s1.equals(SessionSpec.builder().named("dev").env("A", "2").build()));
+
+        WindowSpec w1 = WindowSpec.builder().named("edit").detached().build();
+        WindowSpec w2 = WindowSpec.builder().named("edit").detached().build();
+        assertEquals(w1, w2);
+        assertEquals(w1.hashCode(), w2.hashCode());
+        assertEquals(w1.toString(), w2.toString());
+        assertFalse(w1.equals(null));
+        assertFalse(w1.equals(WindowSpec.builder().named("edit").build()));
+        assertFalse(w1.equals(WindowSpec.builder().named("logs").detached().build()));
+
+        SplitSpec p1 = SplitSpec.builder().toRight().percent(30).build();
+        SplitSpec p2 = SplitSpec.builder().toRight().percent(30).build();
+        assertEquals(p1, p2);
+        assertEquals(p1.hashCode(), p2.hashCode());
+        assertEquals(p1.toString(), p2.toString());
+        assertFalse(p1.equals(null));
+        assertFalse(p1.equals(SplitSpec.builder().toRight().percent(40).build()));
+        assertFalse(p1.equals(SplitSpec.builder().below().percent(30).build()));
+
+        CaptureSpec c1 = CaptureSpec.builder()
+                .fromStartOfHistory()
+                .joiningWrappedLines()
+                .withLineNumbers()
+                .build();
+        CaptureSpec c2 = CaptureSpec.builder()
+                .fromStartOfHistory()
+                .joiningWrappedLines()
+                .withLineNumbers()
+                .build();
+        CaptureSpec c3 =
+                CaptureSpec.builder().fromStartOfHistory().joiningWrappedLines().build();
+        assertEquals(c1, c2);
+        assertEquals(c1.hashCode(), c2.hashCode());
+        assertEquals(c1.toString(), c2.toString());
+        assertFalse(c1.equals(null));
+        assertFalse(c1.equals(c3));
+        assertFalse(c1.toString().equals(c3.toString()));
+        assertTrue(c1.toString().contains("lineNumbers=true"));
+    }
+
     // ----------------------------------------------------------------------------- new-session
 
     @Test
