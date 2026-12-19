@@ -570,14 +570,17 @@
                       {:tmux/error :tmux/validation :tmux/operation operation
                        :tmux/phase :validation :tmux/dispatch :not-dispatched} cause)))))
 
-(defn- capture-after-mutation! [operation reference & [context]]
-  (try (refresh-reference! reference context)
+(defn- after-mutation! [operation f]
+  (try (f)
        (catch LibTmuxException failure (throw (translate operation true failure true)))
        (catch ServerClosedException failure (throw (translate operation true failure true)))
        (catch clojure.lang.ExceptionInfo failure
          (if (:tmux/error (ex-data failure))
            (throw (translate operation true failure true))
            (throw failure)))))
+
+(defn- capture-after-mutation! [operation reference & [context]]
+  (after-mutation! operation #(refresh-reference! reference context)))
 
 (defn new-session!
   "Creates a detached session and returns a fresh captured session map.
@@ -589,7 +592,9 @@
   (let [^Server server (ref! :new-session server [Server])
         ^SessionSpec spec (build-spec :new-session options (SessionSpec/builder)
                                       (assoc creation-schema :window-name string?))]
-    (execute! :new-session :mutation #(capture-after-mutation! :new-session (.newSession server spec)))))
+    (execute! :new-session :mutation
+              #(let [created (.newSession server spec)]
+                 (after-mutation! :new-session (fn [] (data/from-session created)))))))
 
 (defn new-window!
   "Creates a window and returns a fresh captured window occurrence.
@@ -600,7 +605,9 @@
   (let [^Session session (ref! :new-window session [Session])
         ^WindowSpec spec (build-spec :new-window options (WindowSpec/builder)
                                      (assoc creation-schema :index nonnegative-int? :detached? boolean?))]
-    (execute! :new-window :mutation #(capture-after-mutation! :new-window (.newWindow session spec)))))
+    (execute! :new-window :mutation
+              #(let [created (.newWindow session spec)]
+                 (after-mutation! :new-window (fn [] (data/from-window created)))))))
 
 (defn split-pane!
   "Splits a Pane ref and returns a fresh captured pane occurrence.
@@ -617,12 +624,23 @@
                                            :cells positive-int? :percent #(and (integer? %) (<= 1 % 100))
                                            :detached? boolean? :empty? boolean?
                                            :full-window? boolean? :zoomed? boolean?}))]
-    (execute! :split-pane :mutation #(capture-after-mutation! :split-pane (.split pane spec) (.context (.window pane))))))
+    (execute! :split-pane :mutation
+              #(let [expected (.context (.window pane))
+                     ^Pane created (.split pane spec)]
+                 (if (= expected (.context (.window created)))
+                   (after-mutation! :split-pane (fn [] (data/from-pane created)))
+                   (capture-after-mutation! :split-pane created expected))))))
 
 (defn rename! "Renames a session or window and captures its current data." [value name]
   (require! :rename (string? name))
   (let [reference (ref! :rename value [Session Window])]
-    (execute! :rename :mutation #(capture-after-mutation! :rename (call reference rename [Session Window] name)))))
+    (execute! :rename :mutation
+              #(let [renamed (call reference rename [Session Window] name)]
+                 (after-mutation! :rename
+                                  (fn []
+                                    (if (instance? Session renamed)
+                                      (data/from-session renamed)
+                                      (data/from-window renamed))))))))
 
 (defn select! "Selects the preserved window or pane occurrence.
   [[refresh!]] acquires the resulting selection state." [value]
@@ -722,16 +740,20 @@
   (let [^Server server (ref! :run-shell server [Server])]
     (execute! :run-shell :mutation #(.run (.shell server) command))))
 
+(defn- text-outcome-keyword [^io.github.libtmux.TextOutcome outcome]
+  (case (.name outcome)
+    "APPEARED" :appeared
+    "PRESENT_AT_ENTRY" :present-at-entry
+    "TIMED_OUT" :timed-out
+    "SERVER_GONE" :server-gone
+    "PANE_GONE" :pane-gone))
+
 (defn await-text! "Waits within a positive Duration; returns a keyword describing the outcome.
   Use [[capture!]] to read lines after the wait; [[send-keys!]] alone proves no completion." [pane text timeout]
   (require! :await-text (and (string? text) (duration? timeout)))
   (let [^Pane pane (ref! :await-text pane [Pane])]
     (execute! :await-text :wait
-              #(case (.name (.awaitText pane text timeout))
-                 "APPEARED" :appeared
-                 "PRESENT_AT_ENTRY" :present-at-entry
-                 "TIMED_OUT" :timed-out
-                 "SERVER_GONE" :server-gone))))
+              #(text-outcome-keyword (.awaitText pane text timeout)))))
 
 (defn detach-client! "Detaches the explicit client.
   [[clients!]] acquires available clients; [[switch-client!]] changes their session." [client]
