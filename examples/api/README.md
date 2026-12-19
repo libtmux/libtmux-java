@@ -14,6 +14,12 @@ Run the executable contract tests from the repository root:
 $ ./gradlew :examples:test --tests '*ApiProgramsTest'
 ```
 
+[WaitAndCancel](../src/main/java/io/github/libtmux/examples/api/java/WaitAndCancel.java)
+shows a Java command that continues after its wait deadline and a worker that
+reaps a detached helper. It requires Python 3 on PATH. See
+[the concurrency guide](../../docs/guide/concurrency.md#a-wait-deadline-and-a-worker-shutdown)
+for the standalone command and what each receipt proves.
+
 ## Server ownership
 
 Each program starts its own private tmux server with `Server.start`, in a

@@ -112,6 +112,20 @@
       "path": "src/main/java/Capture.java"
     },
     {
+      "id": "java-WaitAndCancel",
+      "variant": "java",
+      "language": "java",
+      "description": "Observe a command timeout and verify a worker reaped its detached helper.",
+      "sourceFile": "examples/src/main/java/io/github/libtmux/examples/api/java/WaitAndCancel.java",
+      "mainClass": "io.github.libtmux.examples.api.java.WaitAndCancel",
+      "targets": [
+        "io.github.libtmux.Pane.run",
+        "io.github.libtmux.Server.start"
+      ],
+      "expectedOutput": "timed out with no exit status while the worker waited\nthe same worker completed after release\nthe worker reaped its detached helper\n",
+      "path": "src/main/java/WaitAndCancel.java"
+    },
+    {
       "id": "kotlin-Connect",
       "variant": "kotlin",
       "language": "kotlin",

@@ -55,6 +55,7 @@ final class ApiProgramsTest {
                 expected.add(variant + "-" + program);
             }
         }
+        expected.add("java-WaitAndCancel");
         Set<String> actual = new HashSet<>();
         Set<String> paths = new HashSet<>();
         for (JsonNode program : programs().toList()) {

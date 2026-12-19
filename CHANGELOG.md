@@ -67,6 +67,11 @@ release that first shipped the module.
 
 ### Documented
 
+- **`WaitAndCancel` shows what survives a `Pane.run` timeout.** The example
+  verifies a late completion receipt and a separate cooperative shutdown
+  receipt from a worker that reaps its detached helper. (#129, #265)
+
+
 - **The Kotlin and Scala quick starts now run as standalone programs.** Each
   includes its build file and starts a private tmux session using the
   published libraries. (#203)
