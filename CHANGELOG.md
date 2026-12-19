@@ -26,6 +26,10 @@ release that first shipped the module.
 
 ## Unreleased
 
+## 0.1.3-alpha.3 — 2026-12-19
+
+No root-level entries for this release.
+
 ## 0.1.3-alpha.2 — 2026-12-19
 
 ### Changed

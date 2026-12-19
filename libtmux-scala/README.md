@@ -39,7 +39,7 @@ API reference: [libtmux.org][reference] for the current trunk,
 
 <!-- snippet: scala-build: readme-install -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.3-alpha.2"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.3-alpha.3"
 ```
 
 From Gradle or Maven the coordinate is `io.github.libtmux:libtmux-scala_3`. The

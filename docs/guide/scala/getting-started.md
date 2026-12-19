@@ -20,23 +20,23 @@ For a new sbt project, save this as `build.sbt`:
 ```sbt
 scalaVersion := "3.9.0"
 scalacOptions += "-release:25"
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.3-alpha.2"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.3-alpha.3"
 ```
 
 For Cats Effect and FS2, or for Ox, add the matching module:
 
 <!-- snippet: scala-build: install-cats -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.3-alpha.2"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.3-alpha.3"
 ```
 
 <!-- snippet: scala-build: install-ox -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.3-alpha.2"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.3-alpha.3"
 ```
 
 From Gradle or Maven, name the suffixed artifact directly:
-`io.github.libtmux:libtmux-scala_3:0.1.3-alpha.2`. The core facade depends on
+`io.github.libtmux:libtmux-scala_3:0.1.3-alpha.3`. The core facade depends on
 `libtmux` and the Scala 3 library, and on nothing else.
 
 ## A first client

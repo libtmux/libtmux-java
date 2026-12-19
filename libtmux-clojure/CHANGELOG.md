@@ -12,6 +12,8 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3-alpha.3 — 2026-12-19
+
 ### Fixed
 
 - **`await-text!` maps `PANE_GONE` to `:pane-gone`.** Prevents an

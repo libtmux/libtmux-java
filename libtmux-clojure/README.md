@@ -25,7 +25,7 @@ Add `io.github.libtmux/libtmux-clojure` (Maven coordinate
 [Maven Central](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure)):
 
 ```edn
-{:deps {io.github.libtmux/libtmux-clojure {:mvn/version "0.1.3-alpha.2"}}}
+{:deps {io.github.libtmux/libtmux-clojure {:mvn/version "0.1.3-alpha.3"}}}
 ```
 
 To build from a `libtmux-java` checkout instead, install the modules into your
