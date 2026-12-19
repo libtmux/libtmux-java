@@ -492,16 +492,22 @@ public final class Window {
         return state.context().session().value() + ":" + state.context().index().value();
     }
 
+    /** Returns the captured server identity for this window, including its process ID. */
+    @Operation(Kind.CAPTURED)
+    public ServerIdentity serverIdentity() {
+        return server.identity(snapshot);
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof Window that
-                && server.identity(snapshot).equals(that.server.identity(that.snapshot))
+                && serverIdentity().equals(that.serverIdentity())
                 && state.context().equals(that.state.context());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(server.identity(snapshot), state.context());
+        return Objects.hash(serverIdentity(), state.context());
     }
 
     @Override

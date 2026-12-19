@@ -109,6 +109,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `sendKeys(java.util.List<java.lang.String>)` | MUTATION | Sends an ordered group of key names to this pane, as tmux resolves them. |
 | `io.github.libtmux.Pane` | `sendLiteral(java.util.List<java.lang.String>)` | MUTATION | Sends an ordered group of strings to this pane as the characters they spell. |
 | `io.github.libtmux.Pane` | `sendLine(java.lang.String)` | MUTATION | Sends a line to this pane and presses Enter, which is how a command gets run. |
+| `io.github.libtmux.Pane` | `serverIdentity()` | CAPTURED | Returns the captured server identity for this pane, including its process ID. |
 | `io.github.libtmux.Pane` | `breakOut()` | MUTATION | Moves this pane into a window of its own, leaving tmux to name it. |
 | `io.github.libtmux.Pane` | `expand(java.lang.String)` | READ | Expands a tmux format in this pane's context, and answers with what it came to. |
 | `io.github.libtmux.Pane` | `variables(java.util.List<java.lang.String>)` | READ | Reads validated tmux variables in this pane's format context. |
@@ -221,6 +222,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Session` | `rename(java.lang.String)` | MUTATION | Renames this session and returns its replacement capture. |
 | `io.github.libtmux.Session` | `kill()` | MUTATION | Ends this session. |
 | `io.github.libtmux.Session` | `refresh()` | READ | Takes a new capture and returns this session as it is now. |
+| `io.github.libtmux.Session` | `serverIdentity()` | CAPTURED | Returns the captured server identity for this session, including its process ID. |
 | `io.github.libtmux.Shell` | `run(java.lang.String)` | MUTATION | Runs a shell command for its effect. |
 | `io.github.libtmux.Shell` | `capturing(java.lang.String)` | MUTATION | Runs a shell command and answers with what it printed. |
 | `io.github.libtmux.Shell` | `choose(java.lang.String, java.lang.String)` | MUTATION | Runs one tmux command when a shell command succeeds. |
@@ -263,6 +265,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Window` | `displayPopup(java.lang.String)` | MUTATION | Shows a popup over this window, running a command in it. |
 | `io.github.libtmux.Window` | `kill()` | MUTATION | Closes this window. |
 | `io.github.libtmux.Window` | `refresh()` | READ | Takes a new capture and returns this winlink as it is now. |
+| `io.github.libtmux.Window` | `serverIdentity()` | CAPTURED | Returns the captured server identity for this window, including its process ID. |
 | `io.github.libtmux.batch.Batch` | `add(java.lang.String[])` | CAPTURED | Adds one tmux command, its arguments already separate elements. |
 | `io.github.libtmux.batch.Batch` | `add(java.util.List<java.lang.String>)` | CAPTURED | Adds one tmux command. |
 | `io.github.libtmux.batch.Batch` | `size()` | CAPTURED | How many operations have been collected. |
@@ -301,6 +304,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.control.EventSubscription` | `close()` | LIFECYCLE | Discards buffered events, removes this subscriber, and wakes every waiting reader. |
 | `io.github.libtmux.snapshot.ServerMirror` | `open(io.github.libtmux.Session)` | LIFECYCLE | Mirrors the server {@code anchor} belongs to, listening through a control client attached to {@code anchor}. |
 | `io.github.libtmux.snapshot.ServerMirror` | `open(io.github.libtmux.Session, java.time.Duration)` | LIFECYCLE | As {@link #open(Session)}, also rebuilding when nothing has been announced for {@code  refreshEvery}, so a change tmux does not announce to this client is seen within that long. |
+| `io.github.libtmux.snapshot.ServerMirror` | `open(io.github.libtmux.Session, java.time.Duration, java.time.Duration)` | LIFECYCLE | As {@link #open(Session, Duration)}, bounding each control-client attach attempt by {@code  attachTimeout}. |
 | `io.github.libtmux.snapshot.ServerMirror` | `current()` | CAPTURED | The latest published view. |
 | `io.github.libtmux.snapshot.ServerMirror` | `awaitNewer(long, java.time.Duration)` | WAIT | Waits for a view newer than {@code epoch}. |
 | `io.github.libtmux.snapshot.ServerMirror` | `onNewer(long, java.lang.Runnable)` | CAPTURED | Arms a one-shot wakeup for when a view newer than {@code epoch} is published or the mirror ends. |

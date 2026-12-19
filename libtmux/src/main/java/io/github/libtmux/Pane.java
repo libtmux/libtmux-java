@@ -800,9 +800,15 @@ public final class Pane {
         }
     }
 
+    /** Returns the captured server identity for this pane, including its process ID. */
+    @Operation(Kind.CAPTURED)
+    public ServerIdentity serverIdentity() {
+        return server.identity(snapshot);
+    }
+
     /** Which server incarnation this pane belongs to: its echo record and its input hold. */
     ServerIdentity identity() {
-        return server.identity(snapshot);
+        return serverIdentity();
     }
 
     /**

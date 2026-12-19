@@ -56,6 +56,7 @@ public final class ServerMirror implements AutoCloseable {
 
     private final Server server;
     private final SessionId anchor;
+    private final @Nullable Duration attachTimeout;
     private final Duration refreshEvery;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition published = lock.newCondition();
@@ -73,9 +74,10 @@ public final class ServerMirror implements AutoCloseable {
     private @Nullable EventSubscription<ControlEvent> events;
     private volatile boolean closing;
 
-    private ServerMirror(Session anchor, Duration refreshEvery) {
+    private ServerMirror(Session anchor, @Nullable Duration attachTimeout, Duration refreshEvery) {
         this.server = anchor.server();
         this.anchor = anchor.id();
+        this.attachTimeout = attachTimeout;
         this.refreshEvery = refreshEvery;
         attach(anchor);
         try {
@@ -107,12 +109,35 @@ public final class ServerMirror implements AutoCloseable {
      */
     @Operation(Kind.LIFECYCLE)
     public static ServerMirror open(Session anchor, Duration refreshEvery) {
+        return openMirror(anchor, null, refreshEvery);
+    }
+
+    /**
+     * As {@link #open(Session, Duration)}, bounding each control-client attach attempt by {@code
+     * attachTimeout}.
+     *
+     * @param attachTimeout how long to wait for control-client attachment
+     * @param refreshEvery how long a quiet mirror waits before rebuilding anyway; zero never does
+     * @throws IllegalArgumentException if {@code attachTimeout} is zero or negative, or {@code
+     *     refreshEvery} is negative
+     * @throws TargetGoneException if the anchor session or its server has gone
+     */
+    @Operation(Kind.LIFECYCLE)
+    public static ServerMirror open(Session anchor, Duration attachTimeout, Duration refreshEvery) {
+        Objects.requireNonNull(attachTimeout, "attachTimeout");
+        if (attachTimeout.isZero() || attachTimeout.isNegative()) {
+            throw new IllegalArgumentException("attachTimeout is not positive: " + attachTimeout);
+        }
+        return openMirror(anchor, attachTimeout, refreshEvery);
+    }
+
+    private static ServerMirror openMirror(Session anchor, @Nullable Duration attachTimeout, Duration refreshEvery) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(refreshEvery, "refreshEvery");
         if (refreshEvery.isNegative()) {
             throw new IllegalArgumentException("refreshEvery is negative: " + refreshEvery);
         }
-        ServerMirror mirror = new ServerMirror(anchor, refreshEvery);
+        ServerMirror mirror = new ServerMirror(anchor, attachTimeout, refreshEvery);
         mirror.listener.start();
         return mirror;
     }
@@ -264,7 +289,8 @@ public final class ServerMirror implements AutoCloseable {
     }
 
     private void attach(Session session) {
-        ControlClient attached = server.control(session);
+        ControlClient attached =
+                attachTimeout == null ? server.control(session) : server.control(session, attachTimeout);
         try {
             events = attached.subscribeEvents(EVENTS);
         } catch (RuntimeException failure) {

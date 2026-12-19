@@ -57,14 +57,22 @@ final class CapturedServerTest {
             assertEquals(1, captured.clients().size());
             captured.sessions().forEach(session -> {
                 assertSame(snapshot, session.snapshot());
+                assertEquals(captured.identity(), session.serverIdentity());
                 assertSame(snapshot, session.activeWindow().orElseThrow().snapshot());
-                session.windows().forEach(window -> assertSame(snapshot, window.snapshot()));
+                session.windows().forEach(window -> {
+                    assertSame(snapshot, window.snapshot());
+                    assertEquals(captured.identity(), window.serverIdentity());
+                });
             });
             captured.windows().forEach(window -> {
                 assertSame(snapshot, window.snapshot());
                 assertSame(snapshot, window.session().snapshot());
+                assertEquals(captured.identity(), window.serverIdentity());
                 assertSame(snapshot, window.activePane().orElseThrow().snapshot());
-                window.panes().forEach(pane -> assertSame(snapshot, pane.snapshot()));
+                window.panes().forEach(pane -> {
+                    assertSame(snapshot, pane.snapshot());
+                    assertEquals(captured.identity(), pane.serverIdentity());
+                });
             });
             captured.panes().forEach(pane -> {
                 assertSame(snapshot, pane.snapshot());

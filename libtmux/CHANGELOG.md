@@ -43,6 +43,12 @@ changelog](../CHANGELOG.md).
   `ServerConfig`, `ServerLaunch`, and `CaptureSpec` also include their fields
   in `toString()`. Equal builder-built specs and configs now compare equal
   instead of falling back to identity equality. (#303)
+- **`ServerMirror.open(Session, Duration, Duration)` bounds control-client
+  attachment.** Callers can set `attachTimeout` independently from
+  `refreshEvery`. (#305)
+- **`Session.serverIdentity()`, `Window.serverIdentity()`, and
+  `Pane.serverIdentity()` expose the captured server identity.** Includes the
+  process ID without triggering a tmux command. (#306)
 
 ### Changed
 
