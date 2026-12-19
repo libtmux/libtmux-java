@@ -9,7 +9,12 @@ import io.github.libtmux.SessionId
 import io.github.libtmux.transport.ControlCarrier
 import java.time.Duration
 import java.util.OptionalLong
-import io.github.libtmux.control.{ControlClient, Delivery, PaneOutput}
+import io.github.libtmux.control.{
+  ControlClient,
+  Delivery,
+  EventSubscription,
+  PaneOutput
+}
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,6 +28,55 @@ final class ObservationSuite extends FunSuite {
       Observation.kept(new Delivery.Gap[String](2L))
     }
     assert(failure.getMessage.contains("2"))
+  }
+
+  test("UnknownCause exposes EndReason without stale wording") {
+    val failure = new Observation.UnknownCause(
+      EventSubscription.EndReason.CONTROL_EXIT
+    )
+    assertEquals(failure.reason, EventSubscription.EndReason.CONTROL_EXIT)
+    assert(failure.getMessage.contains("CONTROL_EXIT"))
+    assert(!failure.getMessage.contains("Java exposes no cause"))
+  }
+
+  test("termination is empty while open and records close reason") {
+    val directory = Files.createTempDirectory("libtmux-observation-term")
+    val fake = directory.resolve("tmux")
+    Files.writeString(
+      fake,
+      "#!/bin/sh\n" + ObservationSuite.prelude + """printf '%%begin 100 1 0\n%%end 100 1 0\n'
+        |read_request
+        |answer
+        |sleep 1
+        |""".stripMargin
+    )
+    Files.setPosixFilePermissions(
+      fake,
+      PosixFilePermissions.fromString("rwx------")
+    )
+    val config = ServerConfig.builder().binary(fake.toString).build()
+    val program = ObservationSuite
+      .attached(config)
+      .use { control =>
+        control.output(4).allocated.flatMap { case (obs, release) =>
+          for {
+            openTerm <- obs.termination
+            _ <- release
+            closedTerm <- obs.termination
+          } yield (openTerm, closedTerm)
+        }
+      }
+    val (openTerm, closedTerm) =
+      try program.timeout(3.seconds).unsafeRunSync()
+      finally {
+        Files.deleteIfExists(fake)
+        Files.deleteIfExists(directory)
+      }
+    assertEquals(openTerm, None)
+    assertEquals(
+      closedTerm.map(_.reason()),
+      Some(EventSubscription.EndReason.CLOSED)
+    )
   }
 
   test("a stream fails when the client ended the subscription") {

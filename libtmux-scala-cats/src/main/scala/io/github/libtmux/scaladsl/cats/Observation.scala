@@ -46,10 +46,25 @@ final class Observation[F[_], A] private[cats] (
       if (next.isPresent) F.pure(Some(next.get))
       else if (!underlying.isClosed) ready >> pull
       else
-        underlying.cause().toScala match {
-          case Some(cause)                               => F.raiseError(cause)
-          case None if closed.get() || ownerClosed.get() => F.pure(None)
-          case None => F.raiseError(new Observation.UnknownCause())
+        underlying.termination().toScala match {
+          case Some(term) if term.cause().isPresent =>
+            F.raiseError(term.cause().get())
+          case Some(_) if closed.get() || ownerClosed.get() =>
+            F.pure(None)
+          case Some(term) =>
+            val reason = term.reason()
+            if (
+              (reason eq EventSubscription.EndReason.CLOSED) ||
+              (reason eq EventSubscription.EndReason.COMPLETED)
+            ) F.pure(None)
+            else F.raiseError(new Observation.UnknownCause(reason))
+          case None if closed.get() || ownerClosed.get() =>
+            F.pure(None)
+          case None =>
+            underlying.cause().toScala match {
+              case Some(cause) => F.raiseError(cause)
+              case None        => F.raiseError(new Observation.UnknownCause())
+            }
         }
     }
 
@@ -76,6 +91,10 @@ final class Observation[F[_], A] private[cats] (
   /** Reports subscription closure, including after resource finalization. */
   def isClosed: F[Boolean] = F.delay(underlying.isClosed())
 
+  /** The first recorded terminal classification, or `None` while still open. */
+  def termination: F[Option[EventSubscription.Termination]] =
+    F.delay(underlying.termination().toScala)
+
   private[cats] def close: F[Unit] =
     F.delay(closed.set(true)) *> F.interruptible(underlying.close())
 }
@@ -95,10 +114,13 @@ object Observation {
       throw new IllegalStateException("lost " + gap.missed())
   }
 
-  /** Java ended the subscription without exposing the reason. */
-  final class UnknownCause private[cats] ()
-      extends IllegalStateException(
-        "control observation ended without a deliberate Scala close; Java exposes no cause"
+  /** Java ended the subscription without a deliberate Scala close or cause. */
+  final class UnknownCause private[cats] (
+      val reason: EventSubscription.EndReason =
+        EventSubscription.EndReason.UNKNOWN
+  ) extends IllegalStateException(
+        "control observation ended without a deliberate Scala close (reason: " +
+          reason + ")"
       )
 
   private[cats] def resource[F[_]: Async, A](

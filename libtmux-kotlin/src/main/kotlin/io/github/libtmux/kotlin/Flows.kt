@@ -33,6 +33,17 @@ internal fun <T : Any> coldFlowFrom(
             when {
                 next.isPresent -> emit(next.get())
                 subscription.isClosed -> {
+                    val termination = subscription.termination().orElse(null)
+                    if (termination != null) {
+                        termination.cause().ifPresent { throw it }
+                        when (termination.reason()) {
+                            EventSubscription.EndReason.CLOSED,
+                            EventSubscription.EndReason.COMPLETED -> return@flow
+                            else -> throw IllegalStateException(
+                                "control subscription ended without a cause: ${termination.reason()}",
+                            )
+                        }
+                    }
                     subscription.cause().ifPresent { throw it }
                     return@flow
                 }

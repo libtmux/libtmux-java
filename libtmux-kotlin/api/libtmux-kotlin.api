@@ -98,7 +98,9 @@ public final class io/github/libtmux/kotlin/ControlClient : java/lang/AutoClosea
 	public final fun getStandardError ()Ljava/lang/String;
 	public final fun getStandardErrorTruncated ()Z
 	public final fun isAlive ()Z
+	public final fun output (IJLkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/flow/Flow;
 	public final fun output (ILkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun output$default (Lio/github/libtmux/kotlin/ControlClient;IJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun output$default (Lio/github/libtmux/kotlin/ControlClient;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
 
