@@ -2,10 +2,13 @@ package io.github.libtmux.kotlin
 
 import io.github.libtmux.ServerConfig
 import io.github.libtmux.control.Delivery
+import io.github.libtmux.control.EventSubscription
 import io.github.libtmux.control.PaneOutput
+import io.github.libtmux.control.TestSubscriptions
 import io.github.libtmux.exception.ControlEndedException
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.take
@@ -65,5 +68,21 @@ class FlowSubscribedTest {
                 control.close()
                 server.close()
             }
+        }
+
+    @Test
+    fun `coldFlowFrom fails on cause-less non-closed EndReason and completes on finished or closed`() =
+        runBlocking {
+            for (reason in listOf(EventSubscription.EndReason.UNKNOWN, EventSubscription.EndReason.CONTROL_EXIT)) {
+                val failure = assertFailsWith<IllegalStateException> {
+                    coldFlowFrom({ TestSubscriptions.endedWithoutCause(reason) }).toList()
+                }
+                assertTrue(
+                    failure.message?.contains(reason.name) == true,
+                    "expected message containing ${reason.name}, got: ${failure.message}",
+                )
+            }
+            assertEquals(emptyList(), coldFlowFrom({ TestSubscriptions.finished() }).toList())
+            assertEquals(emptyList(), coldFlowFrom({ TestSubscriptions.closed() }).toList())
         }
 }

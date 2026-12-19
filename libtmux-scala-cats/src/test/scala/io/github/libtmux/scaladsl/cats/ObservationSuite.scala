@@ -13,7 +13,8 @@ import io.github.libtmux.control.{
   ControlClient,
   Delivery,
   EventSubscription,
-  PaneOutput
+  PaneOutput,
+  TestSubscriptions
 }
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -77,6 +78,80 @@ final class ObservationSuite extends FunSuite {
       closedTerm.map(_.reason()),
       Some(EventSubscription.EndReason.CLOSED)
     )
+  }
+
+  test("output maxBytes overload forwards byte limit to Java subscription") {
+    val directory = Files.createTempDirectory("libtmux-observation-maxbytes")
+    val fake = directory.resolve("tmux")
+    Files.writeString(
+      fake,
+      "#!/bin/sh\n" + ObservationSuite.prelude + """printf '%%begin 100 1 0\n%%end 100 1 0\n'
+        |read_request
+        |answer
+        |read_request
+        |printf '%%output %%1 hello\n'
+        |printf '%%output %%1 world\n'
+        |answer
+        |sleep 1
+        |""".stripMargin
+    )
+    Files.setPosixFilePermissions(
+      fake,
+      PosixFilePermissions.fromString("rwx------")
+    )
+    val config = ServerConfig.builder().binary(fake.toString).build()
+    val program = ObservationSuite
+      .attached(config)
+      .use { control =>
+        control.output(8, 1L).use { obs =>
+          for {
+            _ <- control.acknowledge(Seq("ping")).timeout(1.second)
+            steps <- obs.stream.take(1).compile.toList.timeout(1.second)
+          } yield steps
+        }
+      }
+    val steps =
+      try program.timeout(3.seconds).unsafeRunSync()
+      finally {
+        Files.deleteIfExists(fake)
+        Files.deleteIfExists(directory)
+      }
+    assert(
+      steps.exists(_.isInstanceOf[Delivery.Gap[?]]),
+      s"expected Delivery.Gap when maxBytes=1L: $steps"
+    )
+    assertEquals(steps.count(_.isInstanceOf[Delivery.Event[?]]), 0)
+  }
+
+  test("pull fails with UnknownCause on cause-less non-closed EndReason") {
+    for (
+      reason <- List(
+        EventSubscription.EndReason.UNKNOWN,
+        EventSubscription.EndReason.CONTROL_EXIT
+      )
+    ) {
+      val subscription = TestSubscriptions.endedWithoutCause(reason)
+      val ran = Observation
+        .resource[IO, String](subscription, new AtomicBoolean(false))
+        .use(_.stream.compile.drain)
+        .attempt
+        .unsafeRunSync()
+      ran match {
+        case Left(failure: Observation.UnknownCause) =>
+          assertEquals(failure.reason, reason)
+        case other =>
+          fail(s"expected UnknownCause($reason), got $other")
+      }
+    }
+    val completed = Observation
+      .resource[IO, String](
+        TestSubscriptions.finished(),
+        new AtomicBoolean(false)
+      )
+      .use(_.stream.compile.drain)
+      .attempt
+      .unsafeRunSync()
+    assertEquals(completed, Right(()))
   }
 
   test("a stream fails when the client ended the subscription") {
