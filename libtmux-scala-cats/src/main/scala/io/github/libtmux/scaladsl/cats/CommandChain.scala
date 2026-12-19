@@ -1,7 +1,11 @@
 package io.github.libtmux.scaladsl.cats
 
 import io.github.libtmux.batch.BatchResult
-import io.github.libtmux.{CommandChain => JavaCommandChain}
+import io.github.libtmux.{
+  CommandChain => JavaCommandChain,
+  Layout,
+  WindowLayout
+}
 import scala.jdk.CollectionConverters._
 
 /** An immutable plan using tmux's evolving current target. Construction does no
@@ -23,6 +27,13 @@ final class CommandChain[F[_]] private[cats] (
   def splitLeftRight(): CommandChain[F] = append(_.splitLeftRight())
   def splitTopBottom(): CommandChain[F] = append(_.splitTopBottom())
   def sendLine(command: String): CommandChain[F] = append(_.sendLine(command))
+
+  /** Layout validation and its possible version query occur during run. */
+  def arrange(layout: Layout): CommandChain[F] = append(_.arrange(layout))
+
+  /** Layout validation and its possible version query occur during run. */
+  def arrange(layout: WindowLayout): CommandChain[F] =
+    append(_.arrange(layout))
 
   /** Layout validation and its possible version query occur during run. */
   def arrange(layout: String): CommandChain[F] = append(_.arrange(layout))

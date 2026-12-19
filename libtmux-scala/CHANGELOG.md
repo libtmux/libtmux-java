@@ -14,6 +14,13 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Fixed
+
+- **`Observation.read` scopes iterators to the call and preserves prefetched
+  deliveries.** An iterator used after `read` returns throws
+  `IllegalStateException`, and calling `hasNext` without `next` no longer drops
+  the next delivery. Also fixes the `Delivery.Gap` Scaladoc reference. (#304)
+
 ## 0.1.3-alpha.2 — 2026-12-19
 
 ### Added
