@@ -31,8 +31,8 @@ release that first shipped the module.
 ### Documented
 
 - **Add root `llms.txt` index for AI-consumer discoverability.** Links guides,
-  all 12 published modules and coordinates, MCP/AI docs, `AGENTS.md`, and
-  release policy without hard-coding version numbers. (#328)
+  published modules and coordinates, MCP/AI docs, `AGENTS.md`, and release
+  policy without hard-coding version numbers. (#328)
 
 ## 0.1.3-alpha.3 — 2026-12-19
 

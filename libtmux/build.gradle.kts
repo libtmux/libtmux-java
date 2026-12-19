@@ -32,10 +32,10 @@ dependencies {
 // No Automatic-Module-Name: module-info.java names this module, and the manifest attribute is
 // ignored once a descriptor is present — two spellings of one name, one of which cannot be checked.
 
-// The module descriptor is the only thing that actually hides io.github.libtmux.internal: its three
-// classes are public because several packages here share them, and on a classpath that makes them
-// everyone's. Read back off the built jar rather than asserted in a test, because tests run on the
-// classpath — in the unnamed module, where the descriptor is not there to check.
+// The module descriptor is the only thing that actually hides io.github.libtmux.internal: its
+// internal classes are public because several packages here share them, and on a classpath that
+// makes them everyone's. Read back off the built jar rather than asserted in a test, because tests
+// run on the classpath — in the unnamed module, where the descriptor is not there to check.
 tasks.jar {
     val built = archiveFile
     doLast {

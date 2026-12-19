@@ -137,6 +137,49 @@
         (is (= 1 @subscription-closes))))))
 
 (deftest validation-precedes-subscription
-  (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:event-capacity -1})))
-  (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:unknown true})))
-  (is (thrown? IllegalArgumentException (adapter/stop! nil))))
+  (let [subscribed (atom 0)]
+    (with-redefs [control/subscribe! (fn [_ _] (swap! subscribed inc) ::subscription)]
+      (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:event-capacity -1})))
+      (is (thrown? IllegalArgumentException (adapter/observe! ::connection {:unknown true})))
+      (doseq [bad [0 -1 "10" nil]]
+        (is (thrown? IllegalArgumentException
+                     (adapter/observe! ::connection {:max-bytes bad})))
+        (is (thrown? IllegalArgumentException
+                     (adapter/observe! ::connection {:decoder-capacity bad}))))
+      (is (thrown? IllegalArgumentException (adapter/stop! nil)))
+      (is (zero? @subscribed)))))
+
+(deftest forwards-max-bytes-and-decoder-capacity-when-supplied
+  (let [seen (atom [])]
+    (with-redefs [control/subscribe! (fn [_ opts] (swap! seen conj opts) ::subscription)
+                  control/next! (fn [_] {:stream/status :terminal
+                                         :stream/terminal {:reason :closed
+                                                           :loss {:upstream/events 0
+                                                                  :upstream/bytes 0}}})
+                  control/close! (fn [_] nil)]
+      (let [default-owner (adapter/observe! ::connection)]
+        (is (= :closed (:reason (take-within (adapter/terminal default-owner))))))
+      (let [tuned-owner (adapter/observe! ::connection {:max-bytes 4096
+                                                        :decoder-capacity 16})]
+        (is (= :closed (:reason (take-within (adapter/terminal tuned-owner))))))
+      (is (= [{:capacity 256 :encoding :bytes}
+              {:capacity 256 :encoding :bytes
+               :max-bytes 4096 :decoder-capacity 16}]
+             @seen)))))
+
+(deftest cleanup-failure-outcome-includes-adapter-loss
+  (let [offered (CountDownLatch. 1)
+        cleanup (ex-info "close failed" {:source :cleanup-test})]
+    (with-redefs [control/subscribe! (fn [_ _] ::subscription)
+                  control/next! (fn [_]
+                                  (.countDown offered)
+                                  {:stream/status :event
+                                   :output/bytes (byte-array [1])})
+                  control/close! (fn [_] (throw cleanup))]
+      (let [owner (adapter/observe! ::connection)]
+        (is (.await offered 500 TimeUnit/MILLISECONDS))
+        (is (thrown? clojure.lang.ExceptionInfo (adapter/stop! owner)))
+        (let [terminal (take-within (adapter/terminal owner))]
+          (is (= :cleanup-failure (:reason terminal)))
+          (is (identical? cleanup (:cause terminal)))
+          (is (= {:adapter/events 0} (:loss terminal))))))))
