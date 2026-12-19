@@ -176,8 +176,15 @@ public class Pane internal constructor(internal val java: JavaPane, public val s
         timeout: Duration,
         every: Duration = 50.milliseconds,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): TextOutcome =
-        runInterruptible(dispatcher) { java.awaitText(text, timeout.toJavaDuration(), every.toJavaDuration()) }
+    ): TextOutcome {
+        require(timeout.isFinite() && !timeout.isNegative()) {
+            "timeout must be finite and non-negative: $timeout"
+        }
+        require(every.isFinite() && every.isPositive()) {
+            "every must be finite and positive: $every"
+        }
+        return runInterruptible(dispatcher) { java.awaitText(text, timeout.toJavaDuration(), every.toJavaDuration()) }
+    }
 
     /**
      * Waits until [settled] accepts this pane, read fresh from tmux before each test.
@@ -195,10 +202,17 @@ public class Pane internal constructor(internal val java: JavaPane, public val s
         every: Duration = 50.milliseconds,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
         settled: (Pane) -> Boolean,
-    ): WakeReason =
-        runInterruptible(dispatcher) {
+    ): WakeReason {
+        require(timeout.isFinite() && !timeout.isNegative()) {
+            "timeout must be finite and non-negative: $timeout"
+        }
+        require(every.isFinite() && every.isPositive()) {
+            "every must be finite and positive: $every"
+        }
+        return runInterruptible(dispatcher) {
             java.await({ fresh -> settled(Pane(fresh, server)) }, timeout.toJavaDuration(), every.toJavaDuration())
         }
+    }
 
     /**
      * Runs a shell command in this pane to its end, and answers with its exit status and output.
@@ -215,7 +229,12 @@ public class Pane internal constructor(internal val java: JavaPane, public val s
         command: String,
         timeout: Duration,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): PaneRun = runInterruptible(dispatcher) { java.run(command, timeout.toJavaDuration()) }
+    ): PaneRun {
+        require(timeout.isFinite() && timeout.isPositive()) {
+            "timeout must be finite and positive: $timeout"
+        }
+        return runInterruptible(dispatcher) { java.run(command, timeout.toJavaDuration()) }
+    }
 
     override fun equals(other: Any?): Boolean = other is Pane && java == other.java
 

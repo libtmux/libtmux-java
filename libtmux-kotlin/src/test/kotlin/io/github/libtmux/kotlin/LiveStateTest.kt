@@ -33,7 +33,7 @@ class LiveStateTest {
         val server = Server.open(javaServer.config())
         val session = server.newSession("live-initial")
 
-        server.withLiveState(session) { live ->
+        server.withLiveState(session, attachTimeout = 5.seconds, refreshEvery = 10.seconds) { live ->
             val view = live.value
 
             assertEquals(0L, view.epoch())
@@ -80,4 +80,27 @@ class LiveStateTest {
 
     private fun windowCountOf(view: ServerMirror.View, session: SessionId): Int =
         view.snapshot().windowsOf(session).size
+
+    @Test
+    fun `cancelling the scope closes the mirror and detaches its control client`(javaServer: JavaServer) =
+        runBlocking {
+            val server = Server.open(javaServer.config())
+            val session = server.newSession("live-cancel")
+            val before = javaServer.clients().size
+            val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+
+            server.liveState(session, scope, attachTimeout = 5.seconds, refreshEvery = 10.seconds)
+            val afterOpen = javaServer.clients().size
+            assertTrue(afterOpen > before, "expected a control client while liveState is active")
+
+            val job = scope.coroutineContext[kotlinx.coroutines.Job]!!
+            job.cancel()
+            job.join()
+
+            val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
+            while (javaServer.clients().size > before && System.nanoTime() < deadline) {
+                kotlinx.coroutines.delay(kotlin.time.Duration.parse("50ms"))
+            }
+            assertEquals(before, javaServer.clients().size, "expected control client detached after scope cancel")
+        }
 }

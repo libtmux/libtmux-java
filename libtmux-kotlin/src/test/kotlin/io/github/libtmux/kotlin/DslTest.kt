@@ -130,6 +130,23 @@ class DslTest {
     }
 
     @Test
+    fun `env on the first window block is rejected instead of silently lost`(javaServer: JavaServer) = runBlocking {
+        val server = Server.open(javaServer.config())
+
+        val refused = kotlin.runCatching {
+            server.newSession {
+                name = "dsl-first-window-env"
+                window {
+                    name = "first"
+                    env("FIRST_ONLY", "one")
+                }
+            }
+        }
+
+        assertTrue(refused.exceptionOrNull() is IllegalArgumentException, "expected explicit rejection, got $refused")
+    }
+
+    @Test
     fun `a directory set on both the session and its first window is refused`(javaServer: JavaServer) =
         runBlocking {
             val server = Server.open(javaServer.config())

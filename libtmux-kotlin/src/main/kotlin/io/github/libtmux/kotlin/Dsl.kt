@@ -24,7 +24,8 @@ public annotation class LibTmuxDsl
  * genuine [Session.newWindow], and `window { }` twice means exactly two windows, not three.
  *
  * @throws IllegalArgumentException if the session and its first window block both set a
- *     directory, or both set a command: tmux has one of each for that window
+ *     directory, both set a command, or the first window block sets environment variables:
+ *     tmux has one of each for that window and applies `-e` to the whole session
  */
 public suspend fun Server.newSession(configure: SessionBuilder.() -> Unit): Session {
     val builder = SessionBuilder().apply(configure)
@@ -93,6 +94,9 @@ public class SessionBuilder internal constructor() {
         require(command == null || first?.command == null) {
             "the session and its first window block both set a command; that window runs one"
         }
+        require(first == null || first.environment.isEmpty()) {
+            "the first window block cannot set environment variables separately because tmux new-session applies -e to the whole session; set them on the session block instead"
+        }
         (first?.command ?: command)?.let { spec.running(*it.toTypedArray()) }
         environment.forEach { (envName, value) -> spec.env(envName, value) }
         return spec.build()
@@ -105,7 +109,7 @@ public class WindowBuilder internal constructor() {
     internal val splits: MutableList<SplitBuilder.() -> Unit> = mutableListOf()
     internal var command: List<String>? = null
         private set
-    private val environment: MutableMap<String, String> = mutableMapOf()
+    internal val environment: MutableMap<String, String> = mutableMapOf()
 
     public var name: String? = null
 

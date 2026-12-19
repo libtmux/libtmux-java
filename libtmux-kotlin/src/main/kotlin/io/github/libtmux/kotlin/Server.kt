@@ -220,8 +220,11 @@ public class Server private constructor(
     public suspend fun control(
         session: Session,
         timeout: Duration = config.defaultTimeout().toKotlinDuration(),
-    ): ControlClient =
-        runInterruptible(policy.commands) {
+    ): ControlClient {
+        require(timeout.isFinite() && timeout.isPositive()) {
+            "timeout must be finite and positive: $timeout"
+        }
+        return runInterruptible(policy.commands) {
             try {
                 ControlClient(java.control(session.java, timeout.toJavaDuration()), this)
             } catch (failed: DispatchException.Failed) {
@@ -234,6 +237,7 @@ public class Server private constructor(
                 throw failed.cause as? InterruptedException ?: failed
             }
         }
+    }
 
     /**
      * Releases an owned transport. Idempotent, and never kills tmux, except on a server from [start],
