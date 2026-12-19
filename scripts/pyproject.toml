@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dev = [
   "pytest>=9.2",
   "pytest-asyncio>=1.4",
-  "ruff>=0.17",
+  "ruff>=0.17.8",
   # The workspace CLI test extensions subclass the installed bridge builder.
   "tmuxp==1.74.0",
   "ty==0.0.113",
@@ -26,6 +26,8 @@ exclude-newer = "3 days"
 
 [tool.uv.exclude-newer-package]
 ty = false
+# Adopt ruff releases immediately, bypassing the global cooldown.
+ruff = false
 
 [tool.pytest.ini_options]
 # Each script is a plain module in its own directory, so tests import it by
