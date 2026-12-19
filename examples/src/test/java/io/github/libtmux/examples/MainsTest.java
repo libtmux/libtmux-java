@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Every example's own {@code main}, in its own JVM, as a reader would run it.
@@ -44,6 +46,7 @@ final class MainsTest {
         assertEquals(
                 List.of(
                         "BuildAWorkspace",
+                        "DebugPython",
                         "FindPanesRunning",
                         "RunACommand",
                         "ServeTmuxOverMcp",
@@ -60,6 +63,30 @@ final class MainsTest {
 
         assertTrue(out.startsWith("session work has "), out);
         assertTrue(server.hasSession("work"));
+    }
+
+    @Test
+    void debugPythonRunsAndChecksTheDebuggee() throws Exception {
+        Path root = Path.of(System.getProperty("java.io.tmpdir"), "pdb-ok");
+        String out = launch("DebugPython", "42", root.toString());
+
+        assertEquals("Debugger printed 42\nProgram wrote 42\n", out);
+        try (var children = Files.list(root)) {
+            assertTrue(children.findAny().isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {43, 4})
+    void debugPythonRejectsAnIncorrectAnswerAndCleansUp(int expected) throws Exception {
+        Path root = Path.of(System.getProperty("java.io.tmpdir"), "pdb-" + expected);
+        String out = launchExpecting(1, "DebugPython", Integer.toString(expected), root.toString());
+
+        assertTrue(out.contains("Expected result: " + expected), out);
+        assertTrue(out.contains("result: 42"), out);
+        try (var children = Files.list(root)) {
+            assertTrue(children.findAny().isEmpty());
+        }
     }
 
     @Test
@@ -140,16 +167,20 @@ final class MainsTest {
     }
 
     static String launchApiProgram(String program) throws Exception {
-        return launch(Duration.ofSeconds(60), false, List.of(), program);
+        return launch(Duration.ofSeconds(60), false, List.of(), 0, program);
     }
 
     /** Runs the example's {@code main} in a fresh JVM and returns what it printed. */
     private static String launch(Duration deadline, String program, String... args) throws Exception {
-        return launch(deadline, true, List.of(), program, args);
+        return launch(deadline, true, List.of(), 0, program, args);
+    }
+
+    private static String launchExpecting(int exit, String program, String... args) throws Exception {
+        return launch(Duration.ofSeconds(60), true, List.of(), exit, program, args);
     }
 
     private static String launch(
-            Duration deadline, boolean combineError, List<String> prefix, String program, String... args)
+            Duration deadline, boolean combineError, List<String> prefix, int exit, String program, String... args)
             throws Exception {
         List<String> command = new ArrayList<>(prefix);
         command.addAll(List.of(
@@ -184,7 +215,7 @@ final class MainsTest {
             fail(program + " did not exit within " + deadline + ", and printed:\n" + text(printed));
         }
         String out = text(printed);
-        assertEquals(0, process.exitValue(), program + " printed:\n" + out);
+        assertEquals(exit, process.exitValue(), program + " printed:\n" + out);
         return out;
     }
 
