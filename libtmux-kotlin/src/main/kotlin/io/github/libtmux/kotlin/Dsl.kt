@@ -74,7 +74,7 @@ public class SessionBuilder internal constructor() {
         command = argv.toList()
     }
 
-    /** Adds a variable to the new session's environment, keeping any already set. */
+    /** Adds a variable to the new session's environment, overwriting an existing entry with the same name. */
     public fun env(name: String, value: String) {
         environment[name] = value
     }
@@ -120,7 +120,13 @@ public class WindowBuilder internal constructor() {
         command = argv.toList()
     }
 
-    /** Adds a variable to the new window's environment, keeping any already set. */
+    /**
+     * Adds a variable to the new window's environment, overwriting an existing entry with the same
+     * name.
+     *
+     * Calling this inside the first `window { }` block of [Server.newSession] throws
+     * [IllegalArgumentException] because `tmux new-session` applies `-e` to the whole session.
+     */
     public fun env(name: String, value: String) {
         environment[name] = value
     }
@@ -180,7 +186,7 @@ public class SplitBuilder internal constructor() {
         java.percent(share)
     }
 
-    /** Adds a variable to the new pane's environment, keeping any already set. */
+    /** Adds a variable to the new pane's environment, overwriting an existing entry with the same name. */
     public fun env(name: String, value: String) {
         java.env(name, value)
     }

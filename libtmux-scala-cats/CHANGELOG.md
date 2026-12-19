@@ -18,6 +18,13 @@ changelog](../CHANGELOG.md).
 
 - **`CommandChain.arrange` accepts `Layout` and `WindowLayout` values.** Matches
   the typed Java overloads alongside `arrange(String)`. (#304)
+- **`Observation.termination` exposes `EventSubscription.Termination`.**
+  Reports the first end classification recorded by Java.
+
+### Changed
+
+- **`Observation.UnknownCause` carries `EventSubscription.EndReason`.** Reads
+  `underlying.termination()` instead of claiming Java exposes no cause.
 
 ## 0.1.3-alpha.2 — 2026-12-19
 

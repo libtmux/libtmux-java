@@ -82,8 +82,9 @@ wakeup.
 Deliberate Scala observation or attachment closure ends the stream. If the
 control client ends the subscription, the stream fails with that cause.
 `Observation.UnknownCause` is only the remaining case: the subscription
-ended, this side did not close it, and Java recorded no cause. Do not label
-every unexpected end as a timeout or a server crash.
+ended without a deliberate Scala close or recorded cause; its `reason` carries
+the `EventSubscription.EndReason` reported by Java (for example `UNKNOWN` on
+bare EOF). Do not label every unexpected end as a timeout or a server crash.
 
 The direct-style module reads the same subscription through its own
 `Observation`, blocking in Java's `next()` per read and guarding against a

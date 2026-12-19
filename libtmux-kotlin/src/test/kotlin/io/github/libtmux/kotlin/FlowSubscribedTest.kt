@@ -1,9 +1,12 @@
 package io.github.libtmux.kotlin
 
+import io.github.libtmux.ServerConfig
 import io.github.libtmux.control.Delivery
 import io.github.libtmux.control.PaneOutput
+import io.github.libtmux.exception.ControlEndedException
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -38,4 +41,29 @@ class FlowSubscribedTest {
             client.close()
         }
     }
+
+    @Test
+    fun `output maxBytes overload forwards byte limit to Java subscription`(@TempDir directory: Path) =
+        runBlocking {
+            val javaClient = FakeControlClients.bursty(directory, 5)
+            val server = Server.open(ServerConfig.builder().binary(directory.resolve("unused").toString()).build())
+            val control = ControlClient(javaClient, server)
+            try {
+                val steps = mutableListOf<Delivery<PaneOutput>>()
+                withTimeout(10.seconds) {
+                    try {
+                        control.output(capacity = 8, maxBytes = 1L) {
+                            runInterruptible { javaClient.send("display-message") }
+                        }.collect { steps += it }
+                    } catch (_: ControlEndedException) {
+                        // Fixture exits after writing the burst.
+                    }
+                }
+                assertTrue(steps.any { it is Delivery.Gap }, "expected Delivery.Gap when maxBytes=1L: $steps")
+                assertEquals(0, steps.count { it is Delivery.Event }, "no event exceeds maxBytes=1L: $steps")
+            } finally {
+                control.close()
+                server.close()
+            }
+        }
 }

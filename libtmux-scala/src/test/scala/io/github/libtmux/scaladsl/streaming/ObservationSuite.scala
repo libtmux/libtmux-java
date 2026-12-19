@@ -2,7 +2,12 @@ package io.github.libtmux.scaladsl.streaming
 
 import io.github.libtmux.ServerConfig
 import io.github.libtmux.SessionId
-import io.github.libtmux.control.{ControlClient, Delivery, PaneOutput}
+import io.github.libtmux.control.{
+  ControlClient,
+  Delivery,
+  EventSubscription,
+  PaneOutput
+}
 import io.github.libtmux.transport.ControlCarrier
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -132,6 +137,26 @@ final class ObservationSuite extends FunSuite {
         assertEquals(
           observation.read(Duration.ofSeconds(2))(_.take(1).toList),
           Nil
+        )
+      } finally observation.close()
+    }
+  }
+
+  test("poll timeout ends read without closing the subscription") {
+    withFakeEvents { client =>
+      val observation = Observation(client.subscribeOutput(8))
+      try {
+        assertEquals(
+          observation.read(Duration.ofMillis(50))(_.toList),
+          Nil
+        )
+        assert(!observation.isClosed)
+        assertEquals(observation.termination, None)
+        observation.close()
+        assert(observation.isClosed)
+        assertEquals(
+          observation.termination.map(_.reason()),
+          Some(EventSubscription.EndReason.CLOSED)
         )
       } finally observation.close()
     }

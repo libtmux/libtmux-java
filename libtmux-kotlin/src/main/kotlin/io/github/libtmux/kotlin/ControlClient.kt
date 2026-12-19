@@ -45,6 +45,14 @@ public class ControlClient internal constructor(
     public fun output(capacity: Int, onSubscribed: suspend () -> Unit = {}): Flow<Delivery<PaneOutput>> =
         coldFlowFrom({ java.subscribeOutput(capacity) }, onSubscribed)
 
+    /** As [output], also bounding queued unescaped payload at [maxBytes] bytes. */
+    public fun output(
+        capacity: Int,
+        maxBytes: Long,
+        onSubscribed: suspend () -> Unit = {},
+    ): Flow<Delivery<PaneOutput>> =
+        coldFlowFrom({ java.subscribeOutput(capacity, maxBytes) }, onSubscribed)
+
     /** State changes tmux volunteers, as a cold [Flow]. Reads, and takes [onSubscribed], as [output] does. */
     public fun events(capacity: Int, onSubscribed: suspend () -> Unit = {}): Flow<Delivery<ControlEvent>> =
         coldFlowFrom({ java.subscribeEvents(capacity) }, onSubscribed)

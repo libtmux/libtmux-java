@@ -14,11 +14,21 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`ControlClient.output(capacity, maxBytes, onSubscribed)` adds the byte
+  limit overload.** Forwards to Java `ControlClient.subscribeOutput(int, long)`.
+
 ### Fixed
 
+- **`coldFlowFrom` reads `EventSubscription.termination()` on closure.**
+  Completes cleanly on `CLOSED`/`COMPLETED` and fails on unexpected cause-less
+  end reasons instead of completing silently.
 - **DSL rejects environment variables on the first window block.** `tmux
   new-session` applies `-e` to the whole session, so first-window `env(...)`
-  previously dropped entries silently. (#305)
+  previously dropped entries silently. (#305) Also clarifies `env(...)` KDoc on
+  overwriting duplicate keys and documents the first-window error on
+  `WindowBuilder.env`.
 - **`liveState` and `withLiveState` decouple `attachTimeout` from
   `refreshEvery` and close mirrors cleanly on cancellation.** Wires
   `attachTimeout` directly into Java `ServerMirror.open(Session, Duration,

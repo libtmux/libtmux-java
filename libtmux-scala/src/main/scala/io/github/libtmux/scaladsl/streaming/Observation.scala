@@ -24,9 +24,9 @@ final class Observation[T] private (private val sub: EventSubscription[T])
   @volatile private var prefetched: Option[Delivery[T]] = None
 
   /** Runs `use` over every step waiting or arriving within `pollTimeout` per
-    * poll, until the subscription closes. Rejects a second, overlapping `read`
-    * on this observation, and invalidates the supplied iterator once `use`
-    * returns.
+    * poll, until the subscription closes or a poll times out without a new
+    * delivery. Rejects a second, overlapping `read` on this observation, and
+    * invalidates the supplied iterator once `use` returns.
     *
     * @throws java.lang.IllegalStateException
     *   if another `read` on this observation is already in progress, or if the
@@ -96,6 +96,13 @@ final class Observation[T] private (private val sub: EventSubscription[T])
     * where it sits.
     */
   def droppedCount: Long = sub.droppedCount()
+
+  /** Reports whether the underlying subscription has closed. */
+  def isClosed: Boolean = sub.isClosed()
+
+  /** The first recorded terminal classification, or `None` while still open. */
+  def termination: Option[EventSubscription.Termination] =
+    sub.termination().toScala
 
   def close(): Unit = {
     closed.set(true)

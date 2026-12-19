@@ -14,12 +14,19 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`Observation.isClosed` and `Observation.termination` expose subscription
+  closure state.** Reports `EventSubscription.Termination` without re-polling.
+
 ### Fixed
 
 - **`Observation.read` scopes iterators to the call and preserves prefetched
   deliveries.** An iterator used after `read` returns throws
   `IllegalStateException`, and calling `hasNext` without `next` no longer drops
-  the next delivery. Also fixes the `Delivery.Gap` Scaladoc reference. (#304)
+  the next delivery. Also clarifies that a `pollTimeout` expiry ends `read`
+  without closing the subscription, and fixes the `Delivery.Gap` Scaladoc
+  reference. (#304)
 
 ## 0.1.3-alpha.2 — 2026-12-19
 
