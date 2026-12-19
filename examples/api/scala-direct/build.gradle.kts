@@ -6,7 +6,7 @@ plugins {
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.libtmux:libtmux-scala_3:0.1.3-alpha.4-SNAPSHOT")
+    implementation("io.github.libtmux:libtmux-scala_3:0.1.3-SNAPSHOT")
     implementation("org.scala-lang:scala3-library_3:3.9.0")
 }
 

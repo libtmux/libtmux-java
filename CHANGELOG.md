@@ -26,6 +26,14 @@ release that first shipped the module.
 
 ## Unreleased
 
+## 0.1.3 — 2026-12-19
+
+Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4, delivering Java correctness
+and API containment fixes, Scala, Kotlin, and Clojure binding fixes, the
+`libtmux-clojure` and `libtmux-clojure-core-async` modules, tmux 3.8
+support, root `llms.txt`, and pre-release `libtmux-clojure-core-async`
+option validation and close-error outcome fixes (#331, #332).
+
 ## 0.1.3-alpha.4 — 2026-12-19
 
 ### Documented

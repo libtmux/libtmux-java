@@ -12,6 +12,8 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3 — 2026-12-19
+
 ### Added
 
 - **`observe!` forwards `:max-bytes` and `:decoder-capacity`.** Validates both

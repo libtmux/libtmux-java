@@ -42,7 +42,7 @@ out](#what-it-leaves-out) · [Support](#support-and-status) ·
 
 <!-- snippet: scala-build: ox-readme-install -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.3-alpha.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.3"
 ```
 
 From Gradle or Maven the coordinate is `io.github.libtmux:libtmux-scala-ox_3`.

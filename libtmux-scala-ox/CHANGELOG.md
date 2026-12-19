@@ -14,6 +14,10 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.3 — 2026-12-19
+
+Promotes 0.1.3-alpha.1 through 0.1.3-alpha.4 with no additional changes.
+
 ## 0.1.3-alpha.4 — 2026-12-19
 
 No entries for `libtmux-scala-ox`.
