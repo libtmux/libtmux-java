@@ -2,7 +2,7 @@
  * Typed, blocking access to tmux from the JVM.
  *
  * <p>Every package a caller needs is exported and {@code io.github.libtmux.internal} is not: the
- * three classes in it are public only because several packages here share them, which is not a
+ * internal classes in it are public only because several packages here share them, which is not a
  * reason for anyone outside to reach them.
  */
 module io.github.libtmux {

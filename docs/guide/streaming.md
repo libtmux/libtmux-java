@@ -129,7 +129,8 @@ blocks has some of its characters cut in two. `data()` is decoded per pane, so a
 cut character arrives whole with the later push. `bytes()` is exactly what one
 push carried: a pane's pushes concatenate to the bytes it wrote, which is what a
 recording of the terminal needs. A byte that is not UTF-8 appears in `data()` as
-`\xHH`.
+`\xHH`. `subscribeOutput(int)` caps queued unescaped payload at 16 MiB by
+default; pass an explicit byte bound with `subscribeOutput(int, long)`.
 
 `stream()` reads the same steps as a `java.util.stream.Stream`, pulled one at a
 time on the consuming thread. It ends when the subscription closes, so a timer

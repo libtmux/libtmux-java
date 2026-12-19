@@ -14,4 +14,10 @@ private[libtmux] object TestSubscriptions {
     subscription.finish()
     subscription
   }
+
+  def closed(): EventSubscription[String] = {
+    val subscription = new EventSubscription[String](4, _ => ())
+    subscription.close()
+    subscription
+  }
 }

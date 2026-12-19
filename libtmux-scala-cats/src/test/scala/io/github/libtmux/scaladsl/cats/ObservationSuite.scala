@@ -152,6 +152,15 @@ final class ObservationSuite extends FunSuite {
       .attempt
       .unsafeRunSync()
     assertEquals(completed, Right(()))
+    val closed = Observation
+      .resource[IO, String](
+        TestSubscriptions.closed(),
+        new AtomicBoolean(false)
+      )
+      .use(_.stream.compile.drain)
+      .attempt
+      .unsafeRunSync()
+    assertEquals(closed, Right(()))
   }
 
   test("a stream fails when the client ended the subscription") {
