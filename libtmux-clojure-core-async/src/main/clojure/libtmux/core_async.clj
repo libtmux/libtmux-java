@@ -85,27 +85,39 @@
   `:event-capacity` defaults to zero. The worker can retain one pending event;
   a fixed buffer retains that many more. `:upstream-capacity` bounds the Java
   subscription, which reports overflow as a `:gap` value ahead of the events that
-  remain; `:encoding` is `:bytes` or `:utf-8.` Closing the events channel or
+  remain; `:encoding` is `:bytes` or `:utf-8`. `:max-bytes` (default 16 MiB)
+  and `:decoder-capacity` (default 1024) forward to
+  [[libtmux.control/subscribe!]] when supplied. Closing the events channel or
   adapter stops blocked reads and puts. A stopped outcome retains the final
   `:upstream/terminal`, including loss, cause and trailing text. Adapter loss
-  stays separate under `:adapter/events.` The borrowed connection remains open.
+  stays separate under `:adapter/events`. The borrowed connection remains open.
   Borrow a connection from [[libtmux.control/attach!]]; read [[events]] and [[terminal]]."
   ([connection] (observe! connection {}))
   ([connection options]
    (when-not (map? options)
      (throw (IllegalArgumentException. "adapter options must be a map")))
-   (let [allowed #{:event-capacity :upstream-capacity :encoding}
+   (let [allowed #{:event-capacity :upstream-capacity :encoding
+                   :max-bytes :decoder-capacity}
          unknown (seq (remove allowed (keys options)))
-         {:keys [event-capacity upstream-capacity encoding]
+         {:keys [event-capacity upstream-capacity encoding
+                 max-bytes decoder-capacity]
           :or {event-capacity 0 upstream-capacity 256 encoding :bytes}} options]
      (when (or unknown
                (not (and (integer? event-capacity) (<= 0 event-capacity Integer/MAX_VALUE)))
-               (not (and (integer? upstream-capacity) (<= 1 upstream-capacity Integer/MAX_VALUE))))
+               (not (and (integer? upstream-capacity) (<= 1 upstream-capacity Integer/MAX_VALUE)))
+               (and (contains? options :max-bytes)
+                    (not (and (integer? max-bytes) (<= 1 max-bytes Long/MAX_VALUE))))
+               (and (contains? options :decoder-capacity)
+                    (not (and (integer? decoder-capacity) (<= 1 decoder-capacity Integer/MAX_VALUE)))))
        (throw (IllegalArgumentException. "invalid core.async adapter options")))
      (io!
       (let [subscription (control/subscribe! connection
-                                             {:capacity upstream-capacity
-                                              :encoding encoding})
+                                             (cond-> {:capacity upstream-capacity
+                                                      :encoding encoding}
+                                               (contains? options :max-bytes)
+                                               (assoc :max-bytes max-bytes)
+                                               (contains? options :decoder-capacity)
+                                               (assoc :decoder-capacity decoder-capacity)))
             raw-events (async/chan (when (pos? event-capacity)
                                      (async/buffer event-capacity)))
             terminal-channel (async/chan 1)
@@ -143,7 +155,8 @@
                             (catch Throwable cleanup
                               (if-let [^Throwable failure (:cause @outcome)]
                                 (.addSuppressed failure cleanup)
-                                (reset! outcome {:reason :cleanup-failure :cause cleanup}))))
+                                (reset! outcome {:reason :cleanup-failure :cause cleanup
+                                                 :loss {:adapter/events 0}}))))
                           (async/close! raw-events)
                           (async/>!! terminal-channel @outcome)
                           (async/close! terminal-channel)))))]

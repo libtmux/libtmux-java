@@ -49,10 +49,13 @@ Starts an owned virtual worker over a borrowed control connection.
 `:event-capacity` defaults to zero. The worker can retain one pending event;
 a fixed buffer retains that many more. `:upstream-capacity` bounds the Java
 subscription, which reports overflow as a `:gap` value ahead of the events that
-remain; `:encoding` is `:bytes` or `:utf-8.` Closing the events channel or
+remain; `:encoding` is `:bytes` or `:utf-8`. `:max-bytes` (default 16 MiB)
+and `:decoder-capacity` (default 1024) forward to
+[`libtmux.control/subscribe!`][api:libtmux.control/subscribe!] when supplied.
+Closing the events channel or
 adapter stops blocked reads and puts. A stopped outcome retains the final
 `:upstream/terminal`, including loss, cause and trailing text. Adapter loss
-stays separate under `:adapter/events.` The borrowed connection remains open.
+stays separate under `:adapter/events`. The borrowed connection remains open.
 Borrow a connection from
 [`libtmux.control/attach!`][api:libtmux.control/attach!]; read
 [`events`][api:libtmux.core-async/events] and
@@ -78,6 +81,8 @@ Returns a buffered channel that delivers one outcome after cleanup.
   ../../libtmux-clojure-core-async/src/main/clojure/libtmux/core_async.clj
 [api:libtmux.control/attach!]:
   clojure-api.md#libtmuxcontrolattach
+[api:libtmux.control/subscribe!]:
+  clojure-api.md#libtmuxcontrolsubscribe
 [api:libtmux.core-async/events]:
   #libtmuxcore-asyncevents
 [api:libtmux.core-async/observe!]:

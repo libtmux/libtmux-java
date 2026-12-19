@@ -7,8 +7,8 @@ reach for these in order — the first is exact, the last is a guess.
 
 **You wrote the command: signal a channel.** Append `; tmux wait-for -S name` to
 it and block on that channel. tmux blocks server-side and returns on the signal
-itself, so the answer is a fact rather than an inference from the screen, and one
-tmux process covers the whole wait however long it takes. The `;` fires the
+itself, so the answer is a fact rather than an inference from the screen, and
+one tmux process covers the whole wait however long it takes. The `;` fires the
 signal whether the command succeeded or failed, so the wait cannot deadlock on
 failure.
 
@@ -23,12 +23,15 @@ done.drain();
 
 // Keys sent to a shell that is not reading yet are swallowed, and tmux hands
 // back a pane id the moment it forks the pane — before the prompt is drawn.
-pane.await(ready -> !ready.expand("#{cursor_x},#{cursor_y}").equals("0,0"), Duration.ofSeconds(10));
+pane.await(
+        ready -> !ready.expand("#{cursor_x},#{cursor_y}").equals("0,0"),
+        Duration.ofSeconds(10));
 
 // Name the server's own tmux and socket rather than trusting the pane's PATH: a
 // client from a different release than the server is dropped, not served.
 String tmux = server.config().binaryPath();
-pane.sendLine("sleep 1; " + tmux + " -S " + socket + " wait-for -S build-finished");
+pane.sendLine("sleep 1; " + tmux + " -S " + socket
+        + " wait-for -S build-finished");
 
 done.await(Duration.ofSeconds(20));   // SIGNALLED, once the command reaches it
 ```
@@ -54,10 +57,11 @@ ready;   // → true
 ```
 
 The echo of that command is not an answer to it, so a wait for text the command
-line itself contains is not satisfied by the line being typed. `PRESENT_AT_ENTRY`
-says the first look already showed the text: it may be output that beat the wait
-there, or it may have been on the pane for an hour. A screen cannot tell those
-apart, which is the reason to prefer a channel whenever the command is yours.
+line itself contains is not satisfied by the line being typed.
+`PRESENT_AT_ENTRY` says the first look already showed the text: it may be
+output that beat the wait there, or it may have been on the pane for an hour. A
+screen cannot tell those apart, which is the reason to prefer a channel whenever
+the command is yours.
 
 Waiting longer here is less reliable rather than more: tmux frees the oldest
 scrollback once `history-limit` is reached, so a long wait on a productive pane
@@ -78,13 +82,13 @@ which also tells text that appeared from text already there; `Pane.run` with a
 Every wait above assumes the pane is already reading. tmux returns a pane id the
 moment it *forks* the pane, well before the shell inside has drawn a prompt, and
 keys sent before that are swallowed with no error anywhere — so the command that
-was supposed to signal the channel never runs, and the wait reports a timeout for
-a reason that has nothing to do with waiting.
+was supposed to signal the channel never runs, and the wait reports a timeout
+for a reason that has nothing to do with waiting.
 
 `pane.await(ready -> !ready.expand("#{cursor_x},#{cursor_y}").equals("0,0"), …)`
 is the check, and the first snippet above uses it. It is a heuristic: a pane
-running a full-screen program, or a bare `cat`, may never move the cursor off the
-origin. Treat exhaustion as "carry on" rather than as an error.
+running a full-screen program, or a bare `cat`, may never move the cursor off
+the origin. Treat exhaustion as "carry on" rather than as an error.
 
 ## Pushed output
 
@@ -109,7 +113,9 @@ try (ControlClient client = server.control(session);
 
     StringBuilder seen = new StringBuilder();
     while (seen.indexOf("streamed") < 0) {
-        seen.append(Delivery.kept(output.next(Duration.ofSeconds(5)).orElseThrow()).data());
+        PaneOutput chunk = Delivery.kept(
+                output.next(Duration.ofSeconds(5)).orElseThrow());
+        seen.append(chunk.data());
     }
     seen.indexOf("streamed") >= 0;  // → true
 }
@@ -144,7 +150,8 @@ try (ControlClient client = server.control(session);
         EventSubscription<PaneOutput> output = client.subscribeOutput(32)) {
 
     client.send("send-keys", "-t", session.name(), "echo streamed", "Enter");
-    CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS).execute(output::close);
+    CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS)
+            .execute(output::close);
 
     StringBuilder seen = new StringBuilder();
     try (Stream<Delivery<PaneOutput>> steps = output.stream()) {
@@ -162,12 +169,12 @@ value. The next read is a `Delivery.Gap` naming how many were lost since the
 previous read, and only then the events that remain. `droppedCount()` is the
 total. `cause()` is empty when the caller closed the subscription and set when
 the control client ended it. Closing discards what is still buffered; a client
-that ends leaves it to be read first. A subscription does not reconnect: attach again
-with `server.control(session)` and read a snapshot. Nothing already missed is
-replayed. Values are read on the consumer's thread. An `onReady` callback can
-run on the control reader, so it must only wake the consumer and return.
-`standardError()` is the bounded text the tmux process wrote to its error
-stream.
+that ends leaves it to be read first. A subscription does not reconnect:
+attach again with `server.control(session)` and read a snapshot. Nothing
+already missed is replayed. Values are read on the consumer's thread. An
+`onReady` callback can run on the control reader, so it must only wake the
+consumer and return. `standardError()` is the bounded text the tmux process
+wrote to its error stream.
 
 `publisher()` reads the same steps as a `java.util.concurrent.Flow.Publisher`,
 for a reactive caller — Reactor, RxJava, Mutiny, Spring — through
@@ -248,9 +255,11 @@ try (ControlClient client = server.control(session);
 
     String renamed = null;
     while (renamed == null) {
-        Notification seen = Delivery.kept(events.next(Duration.ofSeconds(5)).orElseThrow()).notification();
+        Notification seen = Delivery.kept(
+                events.next(Duration.ofSeconds(5)).orElseThrow())
+                .notification();
         renamed = switch (seen) {
-            case Notification.WindowRenamed(var window, var name, var attached) -> name;
+            case Notification.WindowRenamed(var w, var name, var att) -> name;
             default -> null;
         };
     }
@@ -279,8 +288,10 @@ try (ServerMirror mirror = ServerMirror.open(session)) {
     session.newWindow("mirrored");
 
     ServerMirror.View view = mirror.current();
-    while (view.snapshot().windows().stream().noneMatch(w -> w.name().equals("mirrored"))) {
-        view = mirror.awaitNewer(view.epoch(), Duration.ofSeconds(5)).orElseThrow();
+    while (view.snapshot().windows().stream()
+            .noneMatch(w -> w.name().equals("mirrored"))) {
+        view = mirror.awaitNewer(view.epoch(), Duration.ofSeconds(5))
+                .orElseThrow();
     }
     view.epoch() > 0;                             // → true
 }

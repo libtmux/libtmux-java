@@ -12,6 +12,17 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`observe!` forwards `:max-bytes` and `:decoder-capacity`.** Validates both
+  bounds before subscribing and passes them to `libtmux.control/subscribe!`
+  when supplied.
+
+### Fixed
+
+- **`:cleanup-failure` terminal outcomes include `:loss`.** Matches the
+  `:adapter-failure` outcome map shape by setting `:loss {:adapter/events 0}`.
+
 ## 0.1.3-alpha.4 — 2026-12-19
 
 No entries for `libtmux-clojure-core-async`.

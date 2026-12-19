@@ -1318,7 +1318,7 @@ Creates a closeable output subscription borrowing its connection.
 `:encoding` is `:bytes` (caller-owned byte arrays) or `:utf-8` (incremental text
 per pane, reset after this subscription's gaps; malformed bytes use \xHH).
 `:decoder-capacity` bounds partial-pane state (default 1024); an eviction is
-reported with `:decoder/reset` `:capacity` and a cumulative `:decoder/resets.`
+reported with `:decoder/reset` `:capacity` and a cumulative `:decoder/resets`.
 `:capacity` bounds queued events; `:max-bytes` bounds their unescaped payload
 (default 16 MiB).
 Oldest events are dropped until both bounds fit; an oversized event drops
@@ -1334,7 +1334,7 @@ Readers compete; create separate subscriptions for independent fan-out.
 
 Returns the single recorded stream outcome, or `nil` until a reader drains it.
 `:reason` is `:closed`, `:completed`, `:control-exit`, `:transport-failure`,
-`:protocol-failure`, or `:unknown.` A control exit does not prove daemon death;
+`:protocol-failure`, or `:unknown`. A control exit does not prove daemon death;
 `:cause` preserves the original exception and may contain sensitive content.
 Text streams include `:trailing-text` keyed by pane ID for
 incomplete final bytes rendered as \xHH.
