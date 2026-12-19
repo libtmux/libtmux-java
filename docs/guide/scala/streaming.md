@@ -87,9 +87,9 @@ the `EventSubscription.EndReason` reported by Java (for example `UNKNOWN` on
 bare EOF). Do not label every unexpected end as a timeout or a server crash.
 
 The direct-style module reads the same subscription through its own
-`Observation`, blocking in Java's `next()` per read and guarding against a
-second, overlapping `read` on the same instance with a scoped CAS — the
-direct-style analogue of the Cats module's stream ownership.
+`Observation`, blocking in Java's `sub.next(pollTimeout)` per read and guarding
+against a second, overlapping `read` on the same instance with a scoped CAS —
+the direct-style analogue of the Cats module's stream ownership.
 
 Raw `Control.acknowledge` calls use bounded, supervised admission. Their
 timeout begins after Scala admission. Canceling one call interrupts only that

@@ -483,7 +483,7 @@ directly or add an idiomatic facade:
 ## Modules
 
 Group `io.github.libtmux` [on Maven Central][central-namespace]. Scala facades
-carry `_3`; Clojure modules are pre-release:
+carry `_3`:
 
 - **[`libtmux`](libtmux/)** — the library itself. Transport, snapshots,
   entities, options, hooks, batching, control mode, query model.
@@ -672,8 +672,8 @@ withServer(config) { server ->
 
 ### [`libtmux-clojure`](https://github.com/libtmux/libtmux-java/tree/master/libtmux-clojure): captured Clojure data and explicit effects
 
-Pre-release Clojure facade returning persistent maps and vectors while keeping
-Java refs for explicit tmux effects. See its
+Clojure facade returning persistent maps and vectors while keeping Java refs for
+explicit tmux effects. See its
 [README](libtmux-clojure/README.md) and [Clojure guide](docs/guide/clojure.md).
 
 ### [`libtmux-clojure-core-async`](https://github.com/libtmux/libtmux-java/tree/master/libtmux-clojure-core-async): bounded core.async observation

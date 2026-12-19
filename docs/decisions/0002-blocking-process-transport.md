@@ -41,9 +41,9 @@ carrier — not the pinning recording.
 
 ## Decision
 
-Drain a child's stdout, stderr, and stdin on a fixed pool of prestarted
-platform threads, three workers reserved per admission permit (`3n`). A caller
-acquires one permit before the child launches; starting the child, registering
+Drain a child's stdout, stderr, and stdin on a fixed-size pool of
+idle-expiring platform threads (`allowCoreThreadTimeOut(true)`), three workers
+reserved per admission permit (`3n`). A caller acquires one permit before the child launches; starting the child, registering
 it, and publishing it for destruction happen inside a section `close()` cannot
 interleave with. The caller itself may block in `Process.waitFor()` from a
 virtual thread, since that call does not pin. Destruction retries across
