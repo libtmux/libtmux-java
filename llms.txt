@@ -1,0 +1,56 @@
+# libtmux-java
+
+> Type-safe JVM bindings and an MCP server for tmux 3.3a through 3.8 on JDK 25+.
+> The core Java module (`io.github.libtmux:libtmux`) has zero runtime
+> dependencies and keeps `io.github.libtmux.internal` unexported.
+
+Releases are numbered `0.1.N` and published together from `gradle.properties`.
+Check `gradle.properties`, `CHANGELOG.md`, and `MIGRATION.md` for the current
+version and breaking changes.
+
+## Quick start & guides
+
+- [README.md](README.md): overview, install coordinates, examples, module index
+- [docs/README.md](docs/README.md): documentation index
+- [docs/guide/getting-started.md](docs/guide/getting-started.md): Java setup
+- [docs/guide/snapshots-and-handles.md](docs/guide/snapshots-and-handles.md): capture model and handle refresh semantics
+- [docs/guide/filtering.md](docs/guide/filtering.md): typed query predicates and cardinality checks
+- [docs/guide/batching-and-chaining.md](docs/guide/batching-and-chaining.md): `Batch`, `CommandChain`, and dispatch certainty
+- [docs/guide/concurrency.md](docs/guide/concurrency.md): admission bounds, daemon platform pumps, and virtual threads
+- [docs/guide/streaming.md](docs/guide/streaming.md): control mode, `EventSubscription`, `Delivery.Gap`, and `EndReason` (tmux 3.7+)
+- [docs/guide/options-and-hooks.md](docs/guide/options-and-hooks.md): tmux options, hooks, and environment variables
+- [docs/guide/operating-a-service.md](docs/guide/operating-a-service.md): socket selection, timeouts, and shutdown
+- [docs/guide/testing.md](docs/guide/testing.md): JUnit 5 isolation and private servers
+- [docs/guide/kotlin.md](docs/guide/kotlin.md): Kotlin coroutine wrappers, DSL, and `Flow`/`StateFlow`
+- [docs/guide/scala.md](docs/guide/scala.md): Scala 3 bindings index (see `docs/guide/scala/`)
+- [docs/guide/clojure.md](docs/guide/clojure.md): Clojure captured-data facade and `core.async` adapter
+
+## Bindings & modules
+
+- [libtmux/README.md](libtmux/README.md): `io.github.libtmux:libtmux` — core Java API, zero runtime dependencies
+- [libtmux-bom/README.md](libtmux-bom/README.md): `io.github.libtmux:libtmux-bom` — aligned version BOM
+- [libtmux-kotlin/README.md](libtmux-kotlin/README.md): `io.github.libtmux:libtmux-kotlin` — Kotlin wrappers, DSL, `Flow`/`StateFlow`
+- [libtmux-scala/README.md](libtmux-scala/README.md): `io.github.libtmux:libtmux-scala_3` — Scala 3 direct-style facade
+- [libtmux-scala-cats/README.md](libtmux-scala-cats/README.md): `io.github.libtmux:libtmux-scala-cats_3` — Cats Effect `Resource` and FS2 streams
+- [libtmux-scala-ox/README.md](libtmux-scala-ox/README.md): `io.github.libtmux:libtmux-scala-ox_3` — Ox `Flow` streams and live views
+- [libtmux-clojure/README.md](libtmux-clojure/README.md): `io.github.libtmux:libtmux-clojure` — persistent maps/vectors and explicit effects
+- [libtmux-clojure-core-async/README.md](libtmux-clojure-core-async/README.md): `io.github.libtmux:libtmux-clojure-core-async` — bounded `core.async` control adapter
+- [libtmux-jackson/README.md](libtmux-jackson/README.md): `io.github.libtmux:libtmux-jackson` — `FilterJson` serialization
+- [libtmux-junit5/README.md](libtmux-junit5/README.md): `io.github.libtmux:libtmux-junit5` — isolated tmux servers for JUnit 5
+- [libtmux-workspace/README.md](libtmux-workspace/README.md): `io.github.libtmux:libtmux-workspace` — declarative workspace layouts
+- [libtmux-workspace-cli/README.md](libtmux-workspace-cli/README.md): `io.github.libtmux:libtmux-workspace-cli` — `tmux-workspace` CLI
+
+## AI & MCP
+
+- [libtmux-mcp/README.md](libtmux-mcp/README.md): `io.github.libtmux:libtmux-mcp` — stdio MCP server with structured errors and wait-first tools
+- [docs/guide/mcp.md](docs/guide/mcp.md): MCP toolsets, instruction design, and safety boundaries
+- [docs/reference/operations.md](docs/reference/operations.md): generated operation catalog (read vs mutation vs wait)
+- [AGENTS.md](AGENTS.md): repository conventions, typing contracts, and test-server isolation (`/tmp/libtmux-java-test/`, `/tmp/libtmux-java-dev/`)
+
+## Releases & policy
+
+- [MIGRATION.md](MIGRATION.md): breaking API changes keyed by `api-break:` lines
+- [CHANGELOG.md](CHANGELOG.md): root and release history (per-module changelogs sit beside each module)
+- [RELEASING.md](RELEASING.md): tagging, Central Portal publishing, and baseline bump procedure
+- [REVIEW.md](REVIEW.md): design and pull-request review criteria
+- [gradle.properties](gradle.properties): `libtmuxVersion` and `libtmuxApiBaseline`
