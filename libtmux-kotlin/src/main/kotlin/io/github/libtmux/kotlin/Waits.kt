@@ -27,7 +27,12 @@ import kotlinx.coroutines.runInterruptible
 public suspend fun Channel.await(
     timeout: Duration,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-): WakeReason = runInterruptible(dispatcher) { await(timeout.toJavaDuration()) }
+): WakeReason {
+    require(timeout.isFinite() && timeout.isPositive()) {
+        "timeout must be finite and positive: $timeout"
+    }
+    return runInterruptible(dispatcher) { await(timeout.toJavaDuration()) }
+}
 
 /**
  * As [await], while preserving process capacity for a call that signals it.
@@ -38,4 +43,9 @@ public suspend fun Channel.await(
 public suspend fun Channel.awaitReservingCapacity(
     timeout: Duration,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-): WakeReason = runInterruptible(dispatcher) { awaitReservingCapacity(timeout.toJavaDuration()) }
+): WakeReason {
+    require(timeout.isFinite() && timeout.isPositive()) {
+        "timeout must be finite and positive: $timeout"
+    }
+    return runInterruptible(dispatcher) { awaitReservingCapacity(timeout.toJavaDuration()) }
+}

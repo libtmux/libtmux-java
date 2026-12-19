@@ -14,6 +14,19 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Fixed
+
+- **DSL rejects environment variables on the first window block.** `tmux
+  new-session` applies `-e` to the whole session, so first-window `env(...)`
+  previously dropped entries silently. (#305)
+- **`liveState` and `withLiveState` decouple `attachTimeout` from
+  `refreshEvery` and close mirrors cleanly on cancellation.** Wires
+  `attachTimeout` directly into Java `ServerMirror.open(Session, Duration,
+  Duration)` and defaults `refreshEvery` to Kotlin `Duration.ZERO`. (#305)
+- **Suspend wait and control calls validate `Duration` parameters.** Rejects
+  infinite, negative, and (where required) zero durations before converting to
+  `java.time.Duration`. (#305)
+
 ## 0.1.3-alpha.2 — 2026-12-19
 
 ### Added

@@ -95,6 +95,52 @@ class WaitsTest {
     }
 
     @Test
+    fun `infinite and non-positive durations are rejected before dispatch`(javaServer: JavaServer) = runBlocking {
+        val server = Server.open(javaServer.config())
+        val session = server.sessions().first()
+        val pane = session.activePane!!
+        val channel = server.channel("kotlin-infinite")
+
+        assertFailsWith<IllegalArgumentException> { channel.await(Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { channel.await(-Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { channel.await(Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { channel.awaitReservingCapacity(Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { channel.awaitReservingCapacity(Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { pane.run("echo no", Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { pane.run("echo no", Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { pane.awaitText("x", Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { pane.awaitText("x", (-1).milliseconds) }
+        assertFailsWith<IllegalArgumentException> { pane.awaitText("x", 1.seconds, every = Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { pane.await(Duration.INFINITE) { true } }
+        assertFailsWith<IllegalArgumentException> { pane.await(1.seconds, every = Duration.INFINITE) { true } }
+        assertFailsWith<IllegalArgumentException> { server.control(session, Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { server.control(session, Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { server.control(session, (-1).seconds) }
+        assertFailsWith<IllegalArgumentException> { server.liveState(session, this, Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { server.liveState(session, this, Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { server.liveState(session, this, (-1).seconds) }
+        assertFailsWith<IllegalArgumentException> {
+            server.liveState(session, this, 5.seconds, refreshEvery = Duration.INFINITE)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            server.liveState(session, this, 5.seconds, refreshEvery = (-1).seconds)
+        }
+    }
+
+    @Test
+    fun `liveState rejects an already cancelled scope without opening a mirror`(javaServer: JavaServer) = runBlocking {
+        val server = Server.open(javaServer.config())
+        val session = server.sessions().first()
+        val cancelled = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() })
+
+        val beforeClients = javaServer.clients().size
+        assertFailsWith<CancellationException> {
+            server.liveState(session, cancelled)
+        }
+        assertEquals(beforeClients, javaServer.clients().size, "cancelled scope must not attach a control client")
+    }
+
+    @Test
     fun `a negative channel wait is rejected`(javaServer: JavaServer) {
         val channel = javaServer.channel("kotlin-negative")
 

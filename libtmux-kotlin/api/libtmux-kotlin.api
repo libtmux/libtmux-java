@@ -194,10 +194,12 @@ public abstract interface annotation class io/github/libtmux/kotlin/LibTmuxDsl :
 }
 
 public final class io/github/libtmux/kotlin/LiveStateKt {
+	public static final fun liveState-MHpS38I (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/kotlin/Session;Lkotlinx/coroutines/CoroutineScope;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun liveState-zkXUZaI (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/kotlin/Session;Lkotlinx/coroutines/CoroutineScope;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun liveState-zkXUZaI$default (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/kotlin/Session;Lkotlinx/coroutines/CoroutineScope;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun withLiveState-1Y68eR8 (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/kotlin/Session;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun withLiveState-1Y68eR8$default (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/kotlin/Session;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withLiveState-A1NDRPo (Lio/github/libtmux/kotlin/Server;Lio/github/libtmux/kotlin/Session;JJLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/libtmux/kotlin/MessageLog {
