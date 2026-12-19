@@ -95,7 +95,7 @@
   [^Task task] (.-kind task))
 (defn task-state
   "Reads task progress: `:queued`, `:running`, `:cancelling`, `:cleanup-pending`,
-  or `:terminal.` A cancellation request is not proof cleanup has finished.
+  or `:terminal`. A cancellation request is not proof cleanup has finished.
   [[cancel!]] requests interruption; [[completion-stage]] settles after cleanup."
   [^Task task] @(.-state task))
 (defn completion-stage
@@ -193,7 +193,7 @@
   `:timeout-ms` deadline including queue time. Returns a dereferenceable Task
   or `{:status :busy :kind kind}` when admission is full. Timed deref does not
   cancel a task; [[cancel!]] or its deadline interrupts owned work. Effects that
-  wait require `:wait.` Exceptions retain dispatch certainty and partial results."
+  wait require `:wait`. Exceptions retain dispatch certainty and partial results."
   ([runtime thunk] (submit! runtime {} thunk))
   ([^AsyncRuntime runtime options thunk]
    (when-not (and (instance? AsyncRuntime runtime) (map? options) (ifn? thunk))
@@ -285,7 +285,7 @@
 (defn then!
   "Returns a read-only CompletionStage applying `f` after successful task cleanup.
   Runs on the runtime's bounded callback lane with the caller's dynamic
-  bindings. Full callback admission throws `ex-info` with `:tmux/error` `:busy.`
+  bindings. Full callback admission throws `ex-info` with `:tmux/error` `:busy`.
   Closing the runtime cancels queued callbacks and interrupts active ones.
   After [[close-runtime!]], callbacks cannot issue later tmux calls.
   [[completion-stage]] exposes ordinary Java stage scheduling instead."
@@ -331,9 +331,9 @@
 
 (defn close-runtime!
   "Cancels owned tasks and callbacks and shuts down the runtime's executors.
-  Waits within `:close-timeout-ms.` Interruption-resistant work can outlive that
+  Waits within `:close-timeout-ms`. Interruption-resistant work can outlive that
   budget; it cannot be forcibly stopped. Pending cleanup throws `ex-info` with
-  `:tmux/error` `:cleanup-pending.` Safe to call again; returns `nil` after cleanup.
+  `:tmux/error` `:cleanup-pending`. Safe to call again; returns `nil` after cleanup.
   [[task-state]] keeps incomplete cleanup observable; [[cancel!]] targets one task."
   [^AsyncRuntime runtime]
   (when-not (instance? AsyncRuntime runtime)

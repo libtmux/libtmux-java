@@ -15,13 +15,15 @@ in the [main changelog](../CHANGELOG.md).
 ### Added
 
 - **`observe!` forwards `:max-bytes` and `:decoder-capacity`.** Validates both
-  bounds before subscribing and passes them to `libtmux.control/subscribe!`
-  when supplied.
+  bounds and `:encoding` before subscribing, then passes `:max-bytes` and
+  `:decoder-capacity` to `libtmux.control/subscribe!` when supplied.
 
 ### Fixed
 
 - **`:cleanup-failure` terminal outcomes include `:loss`.** Matches the
   `:adapter-failure` outcome map shape by setting `:loss {:adapter/events 0}`.
+  When close fails after a clean terminal outcome is already recorded, keeps
+  that outcome and attaches `:cleanup/cause`.
 
 ## 0.1.3-alpha.4 — 2026-12-19
 
