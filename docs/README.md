@@ -118,6 +118,14 @@ guide and README, and checks the claims around it.
 $ ./gradlew :docs:test
 ```
 
+The first Java example in the root README also runs as a complete program in a
+fresh JVM with only the core JAR. To exercise a published copy, pass its path:
+
+```console
+$ ./gradlew :docs:test --tests '*firstJavaExampleRunsWithOnlyTheCoreJar' \
+    -PlibtmuxReadmeJar=/path/to/libtmux.jar
+```
+
 One case per snippet, named for the file and line it came from, so a failure says
 where to look. One tmux server per case, from
 [`libtmux-junit5`](../libtmux-junit5/), so a snippet that makes a session gets a

@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -115,6 +116,40 @@ final class DocumentationSnippetsTest {
                     taken,
                     ROOT.relativize(document) + " opens " + fences + " Java fences, and " + taken
                             + " are checked; write each as a bare ```java at the start of a line");
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void firstJavaExampleRunsWithOnlyTheCoreJar(TmuxSocketPath fixture, @TempDir Path out) throws Exception {
+        String source = Documentation.snippetsIn(ROOT, ROOT.resolve("README.md"))
+                .getFirst()
+                .code();
+        Path program = Files.writeString(out.resolve("Hello.java"), source);
+        Path transcript = out.resolve("output");
+        Path root = Files.createDirectory(fixture.path().resolveSibling("hello"));
+        ProcessBuilder command = new ProcessBuilder(
+                        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        "-cp",
+                        System.getProperty("libtmux.docs.readmeCore"),
+                        program.toString(),
+                        root.toString())
+                .redirectErrorStream(true)
+                .redirectOutput(transcript.toFile());
+        Path binary = Path.of(System.getProperty("libtmux.tmux", "tmux"));
+        Path binaries = binary.getParent();
+        if (binary.isAbsolute() && binaries != null) {
+            command.environment().merge("PATH", binaries.toString(), (path, dir) -> dir + ":" + path);
+        }
+        Process child = command.start();
+        try {
+            assertTrue(child.waitFor(45, TimeUnit.SECONDS), "README program timed out");
+            String output = Files.readString(transcript);
+            assertEquals(0, child.exitValue(), output);
+            assertEquals(List.of("hello from libtmux", "exit 0"), output.lines().toList());
+            Files.delete(root);
+        } finally {
+            child.destroyForcibly();
         }
     }
 
