@@ -93,7 +93,7 @@
          {:keys [max-running queue-limit close-timeout]
           :or {max-running 4 queue-limit 64 close-timeout (Duration/ofMillis 900)}} options]
      (io!
-      (when unknown (throw (IllegalArgumentException. (str "unknown runtime options: " unknown))))
+      (when unknown (throw (IllegalArgumentException. "unknown runtime options")))
       (when-not (and (integer? max-running) (<= 2 max-running Integer/MAX_VALUE))
         (throw (IllegalArgumentException. "max-running must be at least 2")))
       (when-not (and (integer? queue-limit) (<= 1 queue-limit Integer/MAX_VALUE))
@@ -130,7 +130,8 @@
 (defn- failure [reason certainty]
   (ex-info (if (= reason :tmux/timeout) "task deadline expired" "task cancelled")
            {:tmux/error reason :tmux/operation :async-task :tmux/phase :execution
-            :tmux/dispatch certainty}))
+            :tmux/dispatch certainty
+            :tmux/effects (if (= certainty :not-dispatched) :none :possible)}))
 
 (defn- reconcile-failure [cancellation thrown]
   (cond
@@ -228,7 +229,7 @@
          unknown (seq (remove allowed (keys options)))
          {:keys [kind timeout] :or {kind :ordinary}} options]
      (io!
-      (when unknown (throw (IllegalArgumentException. (str "unknown submit options: " unknown))))
+      (when unknown (throw (IllegalArgumentException. "unknown submit options")))
       (when @(.-closed runtime) (throw (IllegalStateException. "runtime is closed")))
       (when-not (#{:ordinary :wait} kind)
         (throw (IllegalArgumentException. "task kind must be :ordinary or :wait")))
@@ -259,7 +260,8 @@
                                         {:tmux/error :tmux/invalid-task-kind
                                          :tmux/operation :async-task
                                          :tmux/phase :validation
-                                         :tmux/dispatch :not-dispatched}))))
+                                         :tmux/dispatch :not-dispatched
+                                         :tmux/effects :none}))))
               ^Callable call (fn []
                                (let [run? (locking task
                                             (when (= :queued @state)
@@ -325,7 +327,8 @@
        (when-not (.tryAcquire ^Semaphore (.-callback-admission runtime))
          (throw (ex-info "callback capacity is full"
                          {:tmux/error :tmux/busy :tmux/operation :async/then
-                          :tmux/phase :admission :tmux/dispatch :not-dispatched})))
+                          :tmux/phase :admission :tmux/dispatch :not-dispatched
+                          :tmux/effects :none})))
        (try
          (let [bindings (get-thread-bindings)
                parent-check (get bindings #'core/*execution-check*)
@@ -403,6 +406,7 @@
                         :tmux/operation :close-runtime
                         :tmux/phase :cleanup
                         :tmux/dispatch :unknown
+                        :tmux/effects :possible
                         :tasks (count @(.-tasks runtime))
                         :callbacks (count @(.-callback-stages runtime))}))))
    nil))

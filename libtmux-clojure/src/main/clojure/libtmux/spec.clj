@@ -2,9 +2,10 @@
   "Optional zero-dependency `clojure.spec.alpha` specs for `libtmux-clojure` data,
   option maps, error summaries, diffs, and stream deliveries.
   Require explicitly in dev or test to validate shapes or instrument calls with
-  `clojure.spec.test.alpha/instrument`."
+  [[instrument]]."
   (:require [clojure.spec.alpha :as s]
             [clojure.spec.test.alpha :as st]
+            [libtmux.control :as control]
             [libtmux.core :as core]
             [libtmux.data :as data])
   (:import [java.nio.file Path]
@@ -16,19 +17,15 @@
 (s/def :tmux/path (s/or :string :tmux/no-nul :path #(instance? Path %)))
 (s/def :tmux/positive-int (s/and integer? #(<= 1 % Integer/MAX_VALUE)))
 (s/def :tmux/nonnegative-int (s/and integer? #(<= 0 % Integer/MAX_VALUE)))
+(s/def :tmux/positive-long (s/and integer? #(<= 1 % Long/MAX_VALUE)))
 (s/def :tmux/positive-duration (s/and #(instance? Duration %)
                                       #(not (.isNegative ^Duration %))
                                       #(not (.isZero ^Duration %))))
 (s/def :tmux/nonnegative-duration (s/and #(instance? Duration %)
                                          #(not (.isNegative ^Duration %))))
 (s/def :tmux/argv (s/and vector? seq (s/coll-of :tmux/no-nul :kind vector?)))
-(s/def :tmux/environment
-  (s/and map?
-         (s/every (fn [[k v]]
-                    (and (s/valid? :tmux/no-nul k)
-                         (seq k)
-                         (neg? (.indexOf ^String k (int \=)))
-                         (s/valid? :tmux/no-nul v))))))
+(s/def :tmux/env-key (s/and :tmux/no-nul seq #(neg? (.indexOf ^String % (int \=)))))
+(s/def :tmux/environment (s/map-of :tmux/env-key :tmux/no-nul))
 
 (s/def :tmux/realm string?)
 (s/def :tmux/server string?)
@@ -97,11 +94,19 @@
   (s/keys :req [:change/kind :change/key :change/before :change/after]))
 (s/def :tmux/diff (s/coll-of :tmux/diff-entry :kind vector?))
 
+(defn- closed-keys? [allowed]
+  (fn [m] (and (map? m) (every? allowed (keys m)))))
+
 (s/def :open/socket-path :tmux/path)
 (s/def :open/socket-name string?)
 (s/def :open/binary string?)
 (s/def :open/config-file :tmux/path)
 (s/def :open/timeout :tmux/positive-duration)
+(s/def :tmux/open-options
+  (s/and (closed-keys? #{:socket-path :socket-name :binary :config-file :timeout})
+         (s/keys :opt-un [:open/socket-path :open/socket-name :open/binary
+                          :open/config-file :open/timeout])
+         #(= 1 (count (filter (fn [k] (contains? % k)) [:socket-path :socket-name])))))
 
 (s/def :spec/name string?)
 (s/def :spec/window-name string?)
@@ -118,15 +123,21 @@
 (s/def :spec/zoomed? boolean?)
 
 (s/def :tmux/new-session-options
-  (s/keys :opt-un [:spec/name :spec/window-name :spec/command
-                   :spec/directory :spec/environment]))
+  (s/and (closed-keys? #{:name :window-name :command :directory :environment})
+         (s/keys :opt-un [:spec/name :spec/window-name :spec/command
+                          :spec/directory :spec/environment])))
 (s/def :tmux/new-window-options
-  (s/keys :opt-un [:spec/name :spec/command :spec/directory
-                   :spec/environment :spec/index :spec/detached?]))
+  (s/and (closed-keys? #{:name :command :directory :environment :index :detached?})
+         (s/keys :opt-un [:spec/name :spec/command :spec/directory
+                          :spec/environment :spec/index :spec/detached?])))
 (s/def :tmux/split-pane-options
-  (s/keys :opt-un [:spec/command :spec/directory :spec/environment
-                   :spec/direction :spec/cells :spec/percent
-                   :spec/detached? :spec/empty? :spec/full-window? :spec/zoomed?]))
+  (s/and (closed-keys? #{:command :directory :environment :direction :cells
+                         :percent :detached? :empty? :full-window? :zoomed?})
+         (s/keys :opt-un [:spec/command :spec/directory :spec/environment
+                          :spec/direction :spec/cells :spec/percent
+                          :spec/detached? :spec/empty? :spec/full-window? :spec/zoomed?])
+         #(not (and (:cells %) (:percent %)))
+         #(not (and (:empty? %) (:command %)))))
 
 (s/def :capture/line
   (s/or :history #{:history}
@@ -144,22 +155,47 @@
 (s/def :capture/hyperlinks? boolean?)
 (s/def :capture/line-numbers? boolean?)
 (s/def :tmux/capture-options
-  (s/keys :opt-un [:capture/from :capture/to :capture/join-wrapped?
-                   :capture/escape-sequences? :capture/escape-non-printable?
-                   :capture/preserve-trailing-space? :capture/trim-trailing-space?
-                   :capture/alternate-screen? :capture/mode-screen?
-                   :capture/pending-only? :capture/hyperlinks?
-                   :capture/line-numbers?]))
+  (s/and (closed-keys? #{:from :to :join-wrapped? :escape-sequences?
+                         :escape-non-printable? :preserve-trailing-space?
+                         :trim-trailing-space? :alternate-screen?
+                         :mode-screen? :pending-only? :hyperlinks?
+                         :line-numbers?})
+         (s/keys :opt-un [:capture/from :capture/to :capture/join-wrapped?
+                          :capture/escape-sequences? :capture/escape-non-printable?
+                          :capture/preserve-trailing-space? :capture/trim-trailing-space?
+                          :capture/alternate-screen? :capture/mode-screen?
+                          :capture/pending-only? :capture/hyperlinks?
+                          :capture/line-numbers?])))
 
 (s/def :run/timeout :tmux/positive-duration)
-(s/def :tmux/run-in-pane-options (s/keys :opt-un [:run/timeout]))
+(s/def :tmux/run-in-pane-options
+  (s/and (closed-keys? #{:timeout})
+         (s/keys :opt-un [:run/timeout])))
 
 (s/def :watch/attach-timeout :tmux/positive-duration)
-(s/def :watch/refresh-timeout :tmux/positive-duration)
+(s/def :watch/refresh-every :tmux/nonnegative-duration)
 (s/def :tmux/watch-options
-  (s/keys :opt-un [:watch/attach-timeout :watch/refresh-timeout]))
+  (s/and (closed-keys? #{:attach-timeout :refresh-every})
+         (s/keys :opt-un [:watch/attach-timeout :watch/refresh-every])))
+
+(s/def :subscribe/encoding #{:bytes :utf-8})
+(s/def :subscribe/capacity :tmux/positive-int)
+(s/def :subscribe/max-bytes :tmux/positive-long)
+(s/def :subscribe/decoder-capacity :tmux/positive-int)
+(s/def :tmux/subscribe-options
+  (s/and (closed-keys? #{:encoding :capacity :max-bytes :decoder-capacity})
+         (s/keys :opt-un [:subscribe/encoding :subscribe/capacity
+                          :subscribe/max-bytes :subscribe/decoder-capacity])))
 
 (s/def :stream/status #{:event :gap :timeout :terminal})
+(s/def :stream/terminal map?)
+(s/def :stream/delivery
+  (s/or :event (s/and (s/keys :req [:stream/status]) #(= :event (:stream/status %)))
+        :gap (s/and (s/keys :req [:stream/status]) #(= :gap (:stream/status %)))
+        :timeout (s/and (s/keys :req [:stream/status]) #(= :timeout (:stream/status %)))
+        :terminal (s/and (s/keys :req [:stream/status :stream/terminal])
+                         #(= :terminal (:stream/status %)))))
+
 (s/def :run/outcome #{:finished :timed-out :server-gone})
 (s/def :run/exit-status (s/nilable integer?))
 (s/def :run/output (s/coll-of string? :kind vector?))
@@ -167,6 +203,9 @@
 (s/def :run/succeeded? boolean?)
 (s/def :tmux/run-result
   (s/keys :req [:run/outcome :run/exit-status :run/output :run/exact? :run/succeeded?]))
+
+(s/fdef core/open!
+  :args (s/cat :options :tmux/open-options))
 
 (s/fdef core/capture!
   :args (s/cat :pane any? :options (s/? :tmux/capture-options))
@@ -176,30 +215,40 @@
   :args (s/cat :pane any? :command :tmux/no-nul :options (s/? :tmux/run-in-pane-options))
   :ret :tmux/run-result)
 
+(s/fdef control/watch!
+  :args (s/cat :session any? :options (s/? :tmux/watch-options)))
+
+(s/fdef control/subscribe!
+  :args (s/cat :connection any? :options (s/? :tmux/subscribe-options)))
+
 (s/fdef data/diff
   :args (s/cat :before map? :after map?)
   :ret :tmux/diff)
 
 (s/fdef data/one-or-none
-  :args (s/cat :values (s/nilable sequential?))
+  :args (s/cat :values (s/nilable seqable?))
   :ret any?)
 
 (s/fdef data/exactly-one
-  :args (s/cat :values (s/nilable sequential?))
+  :args (s/cat :values (s/nilable seqable?))
   :ret any?)
 
 (s/fdef data/matching
-  :args (s/cat :expression any? :items (s/nilable sequential?))
-  :ret vector?)
+  :args (s/alt :transducer (s/cat :expression any?)
+               :sequence (s/cat :expression any? :entries (s/nilable seqable?)))
+  :ret (s/or :transducer fn? :entries seq?))
 
 (s/fdef core/error-summary
   :args (s/cat :failure #(instance? Throwable %))
   :ret :tmux/error-summary)
 
 (def ^:private fns-with-specs
-  [`core/capture!
+  [`core/open!
+   `core/capture!
    `core/run-in-pane!
    `core/error-summary
+   `control/watch!
+   `control/subscribe!
    `data/diff
    `data/one-or-none
    `data/exactly-one

@@ -500,13 +500,13 @@
     :resize :apply-layout :select-layout :next-layout :previous-layout :rotate
     :synchronize-panes :next-window :previous-window :last-window :set-history-limit
     :send-literal :send-keys :send-line :paste :break-pane :swap-panes :respawn
-    :clear-history :copy-mode :exit-mode :pipe-pane :stop-piping :retitle :source-file
-    :run-shell :detach-client :switch-client :set-option :unset-option :set-environment
-    :unset-environment :remove-environment :set-hook :append-hook :unset-hook
-    :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
+    :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping :retitle
+    :source-file :run-shell :detach-client :switch-client :set-option :unset-option
+    :set-environment :unset-environment :remove-environment :set-hook :append-hook
+    :unset-hook :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
     :signal-channel :capture :expand})
 
-(defn- rejected-kind [^CommandRejectedException cause]
+(defn ^:no-doc rejected-kind [^CommandRejectedException cause]
   (let [lines (concat (.errorLines cause) [(or (.getMessage cause) "")])
         ^String text (.toLowerCase ^String (apply str (interpose "\n" lines)) java.util.Locale/ROOT)]
     (cond
@@ -569,7 +569,7 @@
         (catch LibTmuxException failure
           (throw (translate operation (= kind :mutation) failure)))
         (catch IllegalArgumentException failure
-          (if (and (#{:link-window :move-window :join-pane :switch-client} operation)
+          (if (and (#{:link-window :move-window :join-pane :swap-panes :switch-client} operation)
                    (#{"handles belong to different tmux servers"
                       "handles belong to different tmux server incarnations"}
                     (.getMessage failure)))
@@ -1413,12 +1413,12 @@
                    :run/succeeded? (.succeeded res)})))))
 
 (defn send-line! "Sends a line of text followed by Enter to a pane." [pane line]
-  (require! :send-line (string? line))
+  (require! :send-line (no-nul? line))
   (let [^Pane p (ref! :send-line pane [Pane])]
     (execute! :send-line :mutation #(.sendLine p line))))
 
 (defn paste! "Pastes literal text into a pane through a temporary buffer." [pane text]
-  (require! :paste (string? text))
+  (require! :paste (no-nul? text))
   (let [^Pane p (ref! :paste pane [Pane])]
     (execute! :paste :mutation #(.paste p text))))
 
@@ -1442,7 +1442,9 @@
     (execute! :swap-panes :mutation #(.swapWith a b))))
 
 (defn respawn!
-  "Restarts a pane's command (or a window's command). Optional `argv` replaces the command."
+  "Restarts a pane's or window's command. The two-argument arity accepts a pane
+  and replaces its command with `argv`, wrapping a single element so tmux does
+  not shell-interpolate it."
   ([value]
    (let [reference (ref! :respawn value [Pane Window])]
      (execute! :respawn :mutation
@@ -1451,8 +1453,11 @@
                   (.respawn ^Window reference)))))
   ([pane argv]
    (require! :respawn (argv? argv))
-   (let [^Pane p (ref! :respawn pane [Pane])]
-     (execute! :respawn :mutation #(.respawn p (into-array String argv))))))
+   (let [^Pane p (ref! :respawn pane [Pane])
+         wrapped (if (= 1 (count argv))
+                   (into ["/bin/sh" "-c" "exec \"$@\"" "libtmux-clojure"] argv)
+                   argv)]
+     (execute! :respawn :mutation #(.respawn p (into-array String wrapped))))))
 
 (defn clear-history! "Clears a pane's scrollback history." [pane]
   (let [^Pane p (ref! :clear-history pane [Pane])]
@@ -1486,7 +1491,7 @@
     (execute! :dead? :read #(.dead p))))
 
 (defn retitle! "Sets a pane's title and returns a fresh captured pane map." [pane title]
-  (require! :retitle (string? title))
+  (require! :retitle (no-nul? title))
   (let [^Pane p (ref! :retitle pane [Pane])]
     (execute! :retitle :mutation
               #(let [updated (.retitle p title)]

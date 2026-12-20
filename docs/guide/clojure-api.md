@@ -1039,8 +1039,9 @@ window.
 
 `(respawn! pane argv)`
 
-Restarts a pane's command (or a window's command). Optional `argv` replaces the
-command.
+Restarts a pane's or window's command. The two-argument arity accepts a pane
+and replaces its command with `argv`, wrapping a single element so tmux does
+not shell-interpolate it.
 
 ### [`libtmux.core/retitle!`][libtmux.core]
 
@@ -1668,8 +1669,11 @@ Readers compete; create separate subscriptions for independent fan-out.
 
 `(subscribe-events! connection options)`
 
-Creates a closeable raw control-event subscription borrowing its connection.
+Creates an owned raw control-event subscription returning a Java
+`EventSubscription<ControlEvent>` (`AutoCloseable`) for low-level interop.
 `:capacity` bounds queued events (default 256).
+Use [`subscribe!`][api:libtmux.control/subscribe!] for Clojure output maps and
+[`watch!`][api:libtmux.control/watch!] for mirrored snapshots.
 
 ### [`libtmux.control/terminal`][libtmux.control]
 
@@ -1702,7 +1706,7 @@ leaving zero clients. Close with `with-open` or
 Optional zero-dependency `clojure.spec.alpha` specs for `libtmux-clojure` data,
 option maps, error summaries, diffs, and stream deliveries.
 Require explicitly in dev or test to validate shapes or instrument calls with
-`clojure.spec.test.alpha/instrument`.
+[`instrument`][api:libtmux.spec/instrument].
 
 ### [`libtmux.spec/conforms?`][libtmux.spec]
 
