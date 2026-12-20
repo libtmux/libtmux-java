@@ -10,8 +10,10 @@ tmux did not report an optional value. A missing relationship means the parent
 or target was absent from an otherwise successful capture. Failed acquisition
 throws; it is never an empty graph.
 
-`data/data` removes every `:tmux/ref`. The ref is the only effect authority;
-editing `:session/id`, `:window/id` or `:pane/id` changes a map, not tmux.
+`data/data` removes every `:tmux/ref`. The ref stays the only effect authority;
+effects accept either the ref directly or a captured map whose identity and
+placement fields still match it. Editing `:session/id`, `:window/id` or
+`:pane/id` changes a map, not tmux, and causes effects to refuse dispatch.
 `data/same-entity?` compares `:tmux/identity`. `data/same-link?` also compares
 the window placement in `:tmux/link`; it does not establish a daemon generation
 or detect an unseen identical unlink-and-relink replacement.
