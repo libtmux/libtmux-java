@@ -49,11 +49,18 @@ in the [main changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **Multi-step verbs `:break-pane`, `:retitle`, and `:paste` report
+  `:tmux/dispatch :unknown` and `:tmux/effects :possible` on rejection or
+  `NOT_DISPATCHED` closes during follow-up steps.** Tightens `:tmux/window`,
+  `:tmux/session`, and `:tmux/client` in `libtmux.spec`, aligns
+  `tm/error-summary` in `docs/guide/clojure.md`, and links
+  `clojure-reference.md` and `clojure-api.md` in `llms.txt`. (#352)
+
 - **`libtmux.spec` matches real `ControlEvent` `:event/fields` vectors and
   `:event/value`, validates `:window/linked?` and `:client/*` fields, and
-  `:run-in-pane` keeps conservative rejection outcomes.** Fixes
-  `:tmux/invalid-task-kind`, adds `:tmux/failure`, and aligns
-  `:event/fields` in the Clojure guides. (#350)
+  `:run-in-pane` keeps conservative rejection outcomes.** The Clojure guides
+  also document `:tmux/invalid-task-kind`, `:tmux/failure`, and
+  `:event/fields` accurately. (#350)
 
 - **`libtmux.core/run-in-pane!` preserves `ServerClosedException` and its
   dispatch outcome instead of misreporting it as `:tmux/validation`.**
