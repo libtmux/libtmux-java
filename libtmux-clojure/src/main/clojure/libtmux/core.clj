@@ -272,7 +272,7 @@
   ([operation valid? reason] (when-not valid? (invalid! operation reason nil)))
   ([operation valid? reason option] (when-not valid? (invalid! operation reason option))))
 
-(defn- closed! [operation options schema]
+(defn ^:no-doc closed! [operation options schema]
   (require! operation (map? options) :invalid-value)
   ;; Validate the full key set before inspecting values so unknown keys never leak or mask typos.
   (when-not (every? #(contains? schema %) (keys options))
@@ -281,6 +281,16 @@
     (when-not ((get schema k) v)
       (invalid! operation :invalid-value k)))
   options)
+
+(defn ^:no-doc nonnegative-duration?
+  "Returns true when `x` is a `java.time.Duration` that is zero or positive."
+  [x]
+  (and (instance? Duration x) (not (.isNegative ^Duration x))))
+
+(defn ^:no-doc positive-duration?
+  "Returns true when `x` is a strictly positive `java.time.Duration`."
+  [x]
+  (and (nonnegative-duration? x) (not (.isZero ^Duration x))))
 
 (set! *warn-on-reflection* true)
 
@@ -608,8 +618,6 @@
 (defn- environment? [x] (and (map? x)
                              (every? #(and (no-nul? %) (seq %) (neg? (.indexOf ^String % (int \=)))) (keys x))
                              (every? no-nul? (vals x))))
-(defn- duration? [x] (and (instance? Duration x) (not (.isNegative ^Duration x))
-                                (not (.isZero ^Duration x))))
 
 (defn open!
   "Opens local resources for an explicit `:socket-path` or `:socket-name` endpoint.
@@ -734,7 +742,7 @@
   - Failures: [[error-summary]]"}
   ^Server [options]
   (closed! :open options {:socket-path path? :socket-name string? :binary string?
-                          :config-file path? :timeout duration?})
+                          :config-file path? :timeout positive-duration?})
   (require! :open (= 1 (count (filter #(contains? options %) [:socket-path :socket-name]))))
   (let [endpoint (try
                    (if (:socket-path options)
@@ -760,7 +768,7 @@
   Unlike [[open!]], which owns only a client."
   (^Server [] (start! {}))
   (^Server [options]
-   (closed! :start options {:binary string? :config-file path? :root path? :timeout duration?})
+   (closed! :start options {:binary string? :config-file path? :root path? :timeout positive-duration?})
    (execute! :start :mutation
              #(let [builder (ServerLaunch/builder)]
                 (when-let [x (:binary options)] (.binary builder x))
@@ -1077,7 +1085,7 @@
 
 (defn await-text! "Waits within a positive Duration; returns a keyword describing the outcome.
   Use [[capture!]] to read lines after the wait; [[send-keys!]] alone proves no completion." [pane text timeout]
-  (require! :await-text (and (string? text) (duration? timeout)))
+  (require! :await-text (and (string? text) (positive-duration? timeout)))
   (let [^Pane pane (ref! :await-text pane [Pane])]
     (execute! :await-text :wait
               #(text-outcome-keyword (.awaitText pane text timeout)))))
@@ -1207,7 +1215,7 @@
   Returns `:signalled`, `:timed-out`, or `:server-gone`; interruption propagates.
   [[signal-channel!]] releases this wait; declare [[libtmux.async/submit!]] work as `:wait`."
   [server name timeout]
-  (require! :await-channel (and (string? name) (duration? timeout)))
+  (require! :await-channel (and (string? name) (positive-duration? timeout)))
   (let [^Server server (ref! :await-channel server [Server])]
     (execute! :await-channel :wait
               #(case (.name (.awaitReservingCapacity (.channel server name) timeout))
@@ -1296,7 +1304,7 @@
    (let [^Server s (ref! :alive? server [Server])]
      (execute! :alive? :read #(.isAlive s))))
   ([server timeout]
-   (require! :alive? (duration? timeout))
+   (require! :alive? (positive-duration? timeout))
    (let [^Server s (ref! :alive? server [Server])]
      (execute! :alive? :read #(.isAlive s timeout)))))
 
@@ -1323,7 +1331,7 @@
 (defn within
   "Returns a derived Server sharing transport with default timeout `timeout` (positive Duration)."
   ^Server [server timeout]
-  (require! :within (duration? timeout))
+  (require! :within (positive-duration? timeout))
   (let [^Server s (ref! :within server [Server])]
     (.within s timeout)))
 
@@ -1409,7 +1417,7 @@
   (vector of lines), `:run/exact?`, and `:run/succeeded?`."
   ([pane command] (run-in-pane! pane command {}))
   ([pane command options]
-   (closed! :run-in-pane options {:timeout duration?})
+   (closed! :run-in-pane options {:timeout positive-duration?})
    (require! :run-in-pane (no-nul? command))
    (let [^Pane p (ref! :run-in-pane pane [Pane])
          timeout (get options :timeout (Duration/ofSeconds 30))]

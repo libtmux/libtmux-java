@@ -40,9 +40,6 @@
 (defn- positive? [value limit]
   (and (integer? value) (<= 1 value limit)))
 
-(defn- duration? [value]
-  (and (instance? Duration value) (not (.isNegative ^Duration value))))
-
 (defn- perform! [operation f]
   (io!
    (let [read? (#{:control/next :control/await-newer} operation)
@@ -98,7 +95,7 @@
   (^java.lang.AutoCloseable [session] (attach! session (Duration/ofSeconds 10)))
   (^java.lang.AutoCloseable [session timeout]
    (let [^Session session (tmux/ref! :control/attach session [Session])]
-     (when-not (and (duration? timeout) (not (.isZero ^Duration timeout)))
+     (when-not (tmux/positive-duration? timeout)
        (invalid! :control/attach))
      (perform! :control/attach
                #(let [captured (tmux/refresh! session)
@@ -128,7 +125,7 @@
   ([connection argv timeout]
    (when-not (and (instance? Connection connection)
                   (vector? argv) (seq argv) (every? string? argv)
-                  (duration? timeout) (not (.isZero ^Duration timeout)))
+                  (tmux/positive-duration? timeout))
      (invalid! :control/send))
    (perform! :control/send
              #(reply-data (.send ^ControlClient (.-client ^Connection connection)
@@ -155,16 +152,16 @@
   [[next!]] reads deliveries; [[terminal]] reports the drained end; [[close!]] stops locally."
   (^java.lang.AutoCloseable [connection] (subscribe! connection {}))
   (^java.lang.AutoCloseable [connection options]
-   (when-not (and (instance? Connection connection) (map? options)
-                  (every? #{:encoding :capacity :max-bytes :decoder-capacity} (keys options)))
+   (when-not (instance? Connection connection)
      (invalid! :control/subscribe))
+   (tmux/closed! :control/subscribe options
+                 {:encoding #{:bytes :utf-8}
+                  :capacity #(positive? % Integer/MAX_VALUE)
+                  :max-bytes #(positive? % Long/MAX_VALUE)
+                  :decoder-capacity #(positive? % Integer/MAX_VALUE)})
    (let [options (merge {:encoding :bytes :capacity 256 :max-bytes 16777216
                          :decoder-capacity 1024} options)
          {:keys [encoding capacity max-bytes decoder-capacity]} options]
-     (when-not (and (#{:bytes :utf-8} encoding) (positive? capacity Integer/MAX_VALUE)
-                    (positive? max-bytes Long/MAX_VALUE)
-                    (positive? decoder-capacity Integer/MAX_VALUE))
-       (invalid! :control/subscribe))
      (perform! :control/subscribe
                #(OutputStream.
                  (.subscribeOutput ^ControlClient (.-client ^Connection connection) (int capacity) (long max-bytes))
@@ -251,7 +248,7 @@
   [[subscribe!]] sets bounds; [[close!]] wakes a blocked reader."
   ([stream] (next! stream nil))
   ([stream timeout]
-   (when-not (and (instance? OutputStream stream) (or (nil? timeout) (duration? timeout)))
+   (when-not (and (instance? OutputStream stream) (or (nil? timeout) (tmux/nonnegative-duration? timeout)))
      (invalid! :control/next))
    (let [^OutputStream stream stream]
      (perform! :control/next
@@ -315,19 +312,14 @@
   leaving zero clients. Close with `with-open` or [[close!]]."
   (^AutoCloseable [session] (watch! session {}))
   (^AutoCloseable [session options]
-   (when-not (map? options)
-     (invalid! :control/watch :invalid-value))
-   (when-not (every? #{:attach-timeout :refresh-every} (keys options))
-     (invalid! :control/watch :unknown-key))
+   (tmux/closed! :control/watch options
+                 {:attach-timeout tmux/positive-duration?
+                  :refresh-every tmux/nonnegative-duration?})
    (let [attach-timeout (get options :attach-timeout (Duration/ofSeconds 10))
-         refresh-every (get options :refresh-every Duration/ZERO)]
-     (when-not (and (duration? attach-timeout) (not (.isZero ^Duration attach-timeout)))
-       (invalid! :control/watch :invalid-value :attach-timeout))
-     (when-not (duration? refresh-every)
-       (invalid! :control/watch :invalid-value :refresh-every))
-     (let [^Session ref (tmux/ref! :control/watch session [Session])]
-       (perform! :control/watch
-                 #(Watch. (ServerMirror/open ref attach-timeout refresh-every)))))))
+         refresh-every (get options :refresh-every Duration/ZERO)
+         ^Session ref (tmux/ref! :control/watch session [Session])]
+     (perform! :control/watch
+               #(Watch. (ServerMirror/open ref attach-timeout refresh-every))))))
 
 (defn current
   "Returns `{:epoch n :snapshot snap}` for the latest published capture without I/O.
@@ -349,7 +341,7 @@
     (invalid! :control/await-newer :wrong-target))
   (when-not (and (integer? epoch) (<= 0 epoch))
     (invalid! :control/await-newer :invalid-value))
-  (when-not (duration? timeout)
+  (when-not (tmux/nonnegative-duration? timeout)
     (invalid! :control/await-newer :invalid-value))
   (let [^ServerMirror mirror (.-mirror ^Watch watch)]
     (perform! :control/await-newer
@@ -380,11 +372,10 @@
   Use [[subscribe!]] for Clojure output maps and [[watch!]] for mirrored snapshots."
   (^AutoCloseable [connection] (subscribe-events! connection {}))
   (^AutoCloseable [connection options]
-   (when-not (and (instance? Connection connection) (map? options)
-                  (every? #{:capacity} (keys options)))
+   (when-not (instance? Connection connection)
      (invalid! :control/subscribe-events))
+   (tmux/closed! :control/subscribe-events options
+                 {:capacity #(positive? % Integer/MAX_VALUE)})
    (let [capacity (get options :capacity 256)]
-     (when-not (positive? capacity Integer/MAX_VALUE)
-       (invalid! :control/subscribe-events :invalid-value :capacity))
      (perform! :control/subscribe-events
                #(.subscribeEvents ^ControlClient (.-client ^Connection connection) (int capacity))))))
