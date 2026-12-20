@@ -11,8 +11,8 @@
            [io.github.libtmux.snapshot ServerMirror ServerMirror$Capture]
            [io.github.libtmux.exception CommandRejectedException ControlEndedException
             DispatchException DispatchException$TimedOut LibTmuxException
-            MalformedResponseException TargetGoneException UnencodableTextException
-            UnsupportedFeatureException]
+            MalformedResponseException ServerClosedException ServerUnavailableException
+            TargetGoneException UnencodableTextException UnsupportedFeatureException]
            [java.lang AutoCloseable]
            [java.nio ByteBuffer]
            [java.time Duration]
@@ -29,6 +29,7 @@
    (throw (ex-info (case reason
                      :unknown-key "Unknown option key for control operation"
                      :missing-ref "Captured data has no :tmux/ref handle"
+                     :edited-observation "Captured map fields do not match its :tmux/ref handle"
                      :wrong-target "Unexpected target handle for control operation"
                      "Invalid control operation arguments")
                    (cond-> {:tmux/error :tmux/validation :tmux/operation operation
@@ -44,29 +45,45 @@
 
 (defn- perform! [operation f]
   (io!
-   (when (and tmux/*execution-check* (not= :control/close operation))
-     (tmux/*execution-check* {:operation operation :kind (if (= operation :control/next) :wait :mutation)}))
-   (try (f)
-        (catch LibTmuxException cause
-          (throw (ex-info "Control operation failed"
-                          {:tmux/error (cond
-                                         (instance? UnsupportedFeatureException cause) :tmux/unsupported-feature
-                                         (instance? TargetGoneException cause) :tmux/not-found
-                                         (instance? CommandRejectedException cause) :tmux/command-rejected
-                                         (instance? MalformedResponseException cause) :tmux/malformed-response
-                                         (instance? UnencodableTextException cause) :tmux/unencodable-text
-                                         (instance? ControlEndedException cause) :tmux/control-ended
-                                         (instance? DispatchException$TimedOut cause) :tmux/timeout
-                                         :else :tmux/transport)
-                           :tmux/operation operation :tmux/phase :protocol
-                           :tmux/dispatch
-                           (cond
-                             (instance? UnsupportedFeatureException cause) :not-dispatched
-                             (instance? DispatchException cause)
-                             (case (.name (.outcome ^DispatchException cause))
-                               "NOT_DISPATCHED" :not-dispatched
-                               :unknown)
-                             :else :unknown)} cause))))))
+   (let [read? (#{:control/next :control/await-newer} operation)
+         translate (fn [cause]
+                     (let [refused? (instance? UnsupportedFeatureException cause)
+                           rejected? (instance? CommandRejectedException cause)
+                           dispatch (cond
+                                      refused? :not-dispatched
+                                      (instance? DispatchException cause)
+                                      (case (.name (.outcome ^DispatchException cause))
+                                        "NOT_DISPATCHED" :not-dispatched
+                                        :unknown)
+                                      (instance? ServerClosedException cause)
+                                      (case (.name (.outcome ^ServerClosedException cause))
+                                        "NOT_DISPATCHED" :not-dispatched
+                                        "COMPLETE" :complete
+                                        :unknown)
+                                      :else :unknown)
+                           error (cond
+                                   refused? :tmux/unsupported-feature
+                                   (instance? TargetGoneException cause) :tmux/not-found
+                                   (instance? ServerUnavailableException cause) :tmux/server-unavailable
+                                   (instance? ServerClosedException cause) :tmux/closed
+                                   rejected? (tmux/rejected-kind cause)
+                                   (instance? MalformedResponseException cause) :tmux/malformed-response
+                                   (instance? UnencodableTextException cause) :tmux/unencodable-text
+                                   (instance? ControlEndedException cause) :tmux/control-ended
+                                   (instance? DispatchException$TimedOut cause) :tmux/timeout
+                                   :else :tmux/transport)]
+                       (ex-info "Control operation failed"
+                                {:tmux/error error
+                                 :tmux/operation operation
+                                 :tmux/phase (cond refused? :validation rejected? :execution :else :protocol)
+                                 :tmux/dispatch dispatch
+                                 :tmux/effects (if (or read? refused? (= :not-dispatched dispatch))
+                                                 :none :possible)} cause)))]
+     (when (and tmux/*execution-check* (not= :control/close operation))
+       (tmux/*execution-check* {:operation operation :kind (if read? :wait :mutation)}))
+     (try (f)
+          (catch LibTmuxException cause (throw (translate cause)))
+          (catch ServerClosedException cause (throw (translate cause)))))))
 
 (deftype ^:private Connection [^ControlClient client identity]
   AutoCloseable
@@ -90,7 +107,8 @@
                     (throw (ex-info "Control session no longer exists"
                                     {:tmux/error :tmux/not-found
                                      :tmux/operation :control/attach
-                                     :tmux/phase :validation :tmux/dispatch :not-dispatched})))
+                                     :tmux/phase :validation :tmux/dispatch :not-dispatched
+                                     :tmux/effects :none})))
                   (Connection. (.control ^Server (.server reference) reference timeout)
                                (dissoc (:tmux/identity captured) :tmux/kind :tmux/id)))))))
 
@@ -334,7 +352,7 @@
   (when-not (duration? timeout)
     (invalid! :control/await-newer :invalid-value))
   (let [^ServerMirror mirror (.-mirror ^Watch watch)]
-    (perform! :control/next
+    (perform! :control/await-newer
               #(let [opt (.awaitNewer mirror (long epoch) ^Duration timeout)]
                  (if (.isPresent opt)
                    (let [cap (.currentCapture mirror)
@@ -355,8 +373,10 @@
                      {:stream/status :timeout}))))))
 
 (defn subscribe-events!
-  "Creates a closeable raw control-event subscription borrowing its connection.
-  `:capacity` bounds queued events (default 256)."
+  "Creates an owned raw control-event subscription returning a Java
+  `EventSubscription<ControlEvent>` (`AutoCloseable`) for low-level interop.
+  `:capacity` bounds queued events (default 256).
+  Use [[subscribe!]] for Clojure output maps and [[watch!]] for mirrored snapshots."
   (^AutoCloseable [connection] (subscribe-events! connection {}))
   (^AutoCloseable [connection options]
    (when-not (and (instance? Connection connection) (map? options)
