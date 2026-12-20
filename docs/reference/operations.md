@@ -101,6 +101,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `watchText(java.lang.String, java.time.Duration)` | WAIT | As {@link #awaitText(String, Duration)}, and also returns what the pane showed. |
 | `io.github.libtmux.Pane` | `watchText(java.lang.String, java.time.Duration, java.time.Duration)` | WAIT | As {@link #watchText(String, Duration)}, looking every {@code every} rather than every 50 ms. |
 | `io.github.libtmux.Pane` | `run(java.lang.String, java.time.Duration)` | WAIT | Runs a shell command in this pane to its end, and answers with its exit status and output. |
+| `io.github.libtmux.Pane` | `runHere(java.lang.String, java.time.Duration)` | WAIT | Runs {@code command} in this pane's shell only while the pane remains at its captured window link and {@code synchronize-panes} is off. |
 | `io.github.libtmux.Pane` | `await(java.util.function.Predicate<io.github.libtmux.Pane>, java.time.Duration)` | WAIT | Waits until a condition holds for this pane as tmux reports it, and says why the wait ended. |
 | `io.github.libtmux.Pane` | `await(java.util.function.Predicate<io.github.libtmux.Pane>, java.time.Duration, java.time.Duration)` | WAIT | As {@link #await(Predicate, Duration)}, looking every {@code every} rather than every 50 ms. |
 | `io.github.libtmux.Pane` | `capture(java.util.function.Consumer<io.github.libtmux.CaptureSpec.Builder>)` | READ | Reads part of this pane, described by a lambda. |
@@ -122,6 +123,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `split()` | MUTATION | Splits this pane in half, putting the new one below it. |
 | `io.github.libtmux.Pane` | `split(java.util.function.Consumer<io.github.libtmux.SplitSpec.Builder>)` | MUTATION | Splits this pane as described. |
 | `io.github.libtmux.Pane` | `split(io.github.libtmux.SplitSpec)` | MUTATION | Splits this pane according to a spec, which may be reused across panes. |
+| `io.github.libtmux.Pane` | `splitAtLink(io.github.libtmux.SplitSpec)` | MUTATION | Splits this pane only while it remains at its captured window link on the same server incarnation. |
 | `io.github.libtmux.Pane` | `pasteBuffer(java.lang.String)` | MUTATION | Pastes a named buffer into this pane, as though it had been typed. |
 | `io.github.libtmux.Pane` | `paste(java.lang.String)` | MUTATION | Pastes text into this pane as one block, leaving nothing behind on the server. |
 | `io.github.libtmux.Pane` | `clearHistory()` | MUTATION | Discards this pane's scrollback. |
@@ -306,6 +308,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.snapshot.ServerMirror` | `open(io.github.libtmux.Session, java.time.Duration)` | LIFECYCLE | As {@link #open(Session)}, also rebuilding when nothing has been announced for {@code  refreshEvery}, so a change tmux does not announce to this client is seen within that long. |
 | `io.github.libtmux.snapshot.ServerMirror` | `open(io.github.libtmux.Session, java.time.Duration, java.time.Duration)` | LIFECYCLE | As {@link #open(Session, Duration)}, bounding each control-client attach attempt by {@code  attachTimeout}. |
 | `io.github.libtmux.snapshot.ServerMirror` | `current()` | CAPTURED | The latest published view. |
+| `io.github.libtmux.snapshot.ServerMirror` | `currentCapture()` | CAPTURED | The latest published epoch paired with its authenticated capture. |
 | `io.github.libtmux.snapshot.ServerMirror` | `awaitNewer(long, java.time.Duration)` | WAIT | Waits for a view newer than {@code epoch}. |
 | `io.github.libtmux.snapshot.ServerMirror` | `onNewer(long, java.lang.Runnable)` | CAPTURED | Arms a one-shot wakeup for when a view newer than {@code epoch} is published or the mirror ends. |
 | `io.github.libtmux.snapshot.ServerMirror` | `clearNewer()` | CAPTURED | Disarms the callback {@link #onNewer} armed, if one is armed. |
