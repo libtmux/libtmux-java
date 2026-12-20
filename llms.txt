@@ -24,6 +24,8 @@ version and breaking changes.
 - [docs/guide/kotlin.md](docs/guide/kotlin.md): Kotlin coroutine wrappers, DSL, and `Flow`/`StateFlow`
 - [docs/guide/scala.md](docs/guide/scala.md): Scala 3 bindings index (see `docs/guide/scala/`)
 - [docs/guide/clojure.md](docs/guide/clojure.md): Clojure captured-data facade and `core.async` adapter
+- [docs/guide/clojure-reference.md](docs/guide/clojure-reference.md): Clojure captured-value and control-event map keys
+- [docs/guide/clojure-api.md](docs/guide/clojure-api.md): generated Clojure API reference
 
 ## Bindings & modules
 
