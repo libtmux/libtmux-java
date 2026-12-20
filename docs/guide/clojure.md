@@ -336,11 +336,37 @@ that read times out, the same stream reports output from a new window.
 ;; => [true true]
 ```
 
-For structural control notifications (`:session-renamed`, `:window-add`,
-`:layout-change`, and other `Notification` subtypes), use
+For structural control notifications (`:session-renamed`, `:window-added`,
+`:layout-changed`, and other `Notification` subtypes), use
 `control/subscribe-events!` instead of `control/subscribe!`; `next!` returns
 EDN-safe maps decoded by `libtmux.data/from-control-event`. See the
 [API reference](clojure-api.md) and [captured-value reference](clojure-reference.md#control-event-maps).
+
+<!-- clojure-snippet: control -->
+```clojure
+(require '[libtmux.control :as control]
+         '[libtmux.core :as tm])
+(import '[java.time Duration])
+
+(let [socket-path (java.nio.file.Path/of
+                   (System/getProperty "libtmux.docs.socket")
+                   (make-array String 0))]
+  (with-open [server (tm/open! {:socket-path socket-path
+                                :binary (System/getProperty
+                                         "libtmux.docs.binary")})]
+    (let [session (tm/new-session! server {:name "events"})]
+      (with-open [connection (control/attach! session (Duration/ofSeconds 2))
+                  events (control/subscribe-events! connection {:capacity 16})]
+        (tm/rename! session "events-renamed")
+        (let [ev (loop [tries 0]
+                   (let [msg (control/next! events (Duration/ofMillis 500))]
+                     (cond
+                       (= :session-renamed (get-in msg [:event :event/type])) msg
+                       (< tries 8) (recur (inc tries))
+                       :else nil)))]
+          [(:stream/status ev) (get-in ev [:event :event/type])])))))
+;; => [:event :session-renamed]
+```
 
 <!-- clojure-snippet: control -->
 ```clojure
@@ -459,8 +485,15 @@ and `:tmux/effects :none`. Inspect the sanitized subset with `core/error-summary
 - `:tmux/malformed-response` — tmux reply could not be parsed safely.
 - `:tmux/unencodable-text` — text cannot be passed intact in the JVM locale.
 - `:tmux/control-ended` — control client ended before completing the operation.
+- `:tmux/closed` — the `Server` was closed before or during execution; inspect
+  `:tmux/dispatch` and `:tmux/effects`.
+- `:tmux/transport` — transport-level failure communicating with tmux.
+- `:tmux/invalid-data` / `:tmux/cardinality` — `libtmux.data` helper rejected
+  malformed captured data or found zero/multiple matches.
 - `:tmux/busy` — `libtmux.async/submit!` or `then!` admission is full
   (`:tmux/dispatch :not-dispatched`).
+- `:tmux/invalid-task-kind` — `libtmux.async/submit!` received an unsupported
+  `:kind` value.
 - `:tmux/timeout` / `:tmux/cancelled` — deadline or cancellation won; inspect
   `:tmux/dispatch` before retrying.
 - `:tmux/cleanup-pending` — `close-runtime!` budget expired before worker

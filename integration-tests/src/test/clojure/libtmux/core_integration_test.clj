@@ -323,23 +323,23 @@
    (fn [{:keys [server]}]
      (is (true? (tmux/alive? server)))
      (is (string? (tmux/version! server)))
-     (let [session (tmux/new-session! server {:name "r3-exact" :command ["/bin/sh"]})
+     (let [session (tmux/new-session! server {:name "exact-demo" :command ["/bin/sh"]})
            win (first (data/windows session))
            pane (first (data/panes win))]
-       (is (true? (tmux/has-session? server "r3-exact")))
+       (is (true? (tmux/has-session? server "exact-demo")))
        (is (false? (tmux/has-session? server "missing\u0000name")))
-       (is (= "r3-exact" (:session/name (tmux/find-session! server "r3-exact"))))
+       (is (= "exact-demo" (:session/name (tmux/find-session! server "exact-demo"))))
        (is (nil? (tmux/find-session! server "missing\u0000name")))
-       (is (nil? (tmux/find-session! server "r3_exact")))
-       (is (nil? (tmux/find-session! server "r3.punct")))
+       (is (nil? (tmux/find-session! server "exact_demo")))
+       (is (nil? (tmux/find-session! server "exact.punct")))
        ;; Native run-in-pane! returns pure EDN map with exit status 3
-       (let [res (tmux/run-in-pane! pane "printf 'r3-ok\\n'; exit 3" {:timeout (java.time.Duration/ofSeconds 3)})]
+       (let [res (tmux/run-in-pane! pane "printf 'run-ok\\n'; exit 3" {:timeout (java.time.Duration/ofSeconds 3)})]
          (is (= :finished (:run/outcome res)))
          (is (= 3 (:run/exit-status res)))
-         (is (= ["r3-ok"] (:run/output res)))
+         (is (= ["run-ok"] (:run/output res)))
          (is (true? (:run/exact? res)))
          (is (false? (:run/succeeded? res))))
-       ;; Everyday pane/window/session verbs using unedited captured maps (no :tmux/ref!)
+       ;; Everyday pane/window/session verbs using unedited captured maps (without unwrapping :tmux/ref)
        (tmux/retitle! pane "my-pane")
        (if (.atLeast (.version ^Server server) (TmuxVersion/parse "3.4"))
          (do

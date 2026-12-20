@@ -49,6 +49,13 @@ in the [main changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **`libtmux.core/run-in-pane!` preserves `ServerClosedException` and its
+  dispatch outcome instead of misreporting it as `:tmux/validation`.**
+  Tightens `:decoder/reset` and `:stream/event` in `libtmux.spec`, fixes
+  `:window-added` / `:layout-changed` and the Failure reference in
+  `docs/guide/clojure.md`, and adds an executable `subscribe-events!`
+  snippet. (#348)
+
 - **`Client` maps now validate `:tmux/identity`, `run-in-pane!` translates
   pre-dispatch `IllegalStateException` to `:tmux/validation`, and
   `async/runtime!` rejects overflowing capacities.** Aligns `libtmux.spec`,

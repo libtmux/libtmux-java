@@ -195,9 +195,15 @@
 (s/def :gap/events integer?)
 (s/def :output/text string?)
 (s/def :output/bytes bytes?)
-(s/def :decoder/reset keyword?)
+(s/def :decoder/reset #{:gap :capacity})
 (s/def :decoder/resets integer?)
-(s/def :stream/event map?)
+(s/def :event/type keyword?)
+(s/def :event/kind string?)
+(s/def :event/fields map?)
+(s/def :event/value any?)
+(s/def :stream/event
+  (s/keys :req [:event/type :event/kind :event/fields]
+          :opt [:event/value]))
 (s/def :stream/loss map?)
 (s/def :stream/epoch integer?)
 (s/def :stream/snapshot map?)

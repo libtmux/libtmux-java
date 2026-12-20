@@ -523,7 +523,7 @@
     :synchronize-panes :next-window :previous-window :last-window :set-history-limit
     :send-literal :send-keys :send-line :paste :break-pane :swap-panes :respawn
     :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping :retitle
-    :source-file :run-shell :detach-client :switch-client :set-option :unset-option
+    :source-file :run-shell :run-in-pane :detach-client :switch-client :set-option :unset-option
     :set-environment :unset-environment :remove-environment :set-hook :append-hook
     :unset-hook :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
     :signal-channel :capture :expand})
@@ -584,24 +584,25 @@
                               :possible :none)} cause)))
 
 (defn- execute! [operation kind f]
-  (io!
-   (when (and *execution-check* (not= :close operation))
-     (*execution-check* {:operation operation :kind kind}))
-   (try (f)
-        (catch LibTmuxException failure
-          (throw (translate operation (= kind :mutation) failure)))
-        (catch IllegalArgumentException failure
-          (if (and (#{:link-window :move-window :join-pane :swap-panes :switch-client} operation)
-                   (#{"handles belong to different tmux servers"
-                      "handles belong to different tmux server incarnations"}
-                    (.getMessage failure)))
-            (throw (ex-info "References belong to different tmux servers"
-                            {:tmux/error :tmux/validation :tmux/operation operation
-                             :tmux/phase :validation :tmux/dispatch :not-dispatched
-                             :tmux/effects :none} failure))
-            (throw failure)))
-        (catch ServerClosedException failure
-          (throw (translate operation (= kind :mutation) failure))))))
+  (let [mutating? (or (= kind :mutation) (= :run-in-pane operation))]
+    (io!
+     (when (and *execution-check* (not= :close operation))
+       (*execution-check* {:operation operation :kind kind}))
+     (try (f)
+          (catch LibTmuxException failure
+            (throw (translate operation mutating? failure)))
+          (catch IllegalArgumentException failure
+            (if (and (#{:link-window :move-window :join-pane :swap-panes :switch-client} operation)
+                     (#{"handles belong to different tmux servers"
+                        "handles belong to different tmux server incarnations"}
+                      (.getMessage failure)))
+              (throw (ex-info "References belong to different tmux servers"
+                              {:tmux/error :tmux/validation :tmux/operation operation
+                               :tmux/phase :validation :tmux/dispatch :not-dispatched
+                               :tmux/effects :none} failure))
+              (throw failure)))
+          (catch ServerClosedException failure
+            (throw (translate operation mutating? failure)))))))
 
 (defn error-summary
   "Returns fixed error metadata without arguments or cause messages.
@@ -1433,6 +1434,8 @@
                      :run/output (vec (.output res))
                      :run/exact? (.exact res)
                      :run/succeeded? (.succeeded res)})
+                  (catch ServerClosedException failure
+                    (throw failure))
                   (catch IllegalStateException failure
                     (throw (ex-info "pane precondition refused run-in-pane"
                                     {:tmux/error :tmux/validation
