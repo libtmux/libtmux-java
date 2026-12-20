@@ -44,7 +44,7 @@
 (defn- interrupted-fixture-cleans! [options expected-error]
   (let [started (promise)
         release (java.util.concurrent.CountDownLatch. 1)
-        ^libtmux.async.AsyncRuntime runtime (async/runtime! {:close-timeout-ms 900})
+        ^libtmux.async.AsyncRuntime runtime (async/runtime! {:close-timeout (java.time.Duration/ofMillis 900)})
         task (async/submit! runtime options
                             #(fixture/with-owned-server
                                (fn [{:keys [server socket]}]
@@ -62,7 +62,7 @@
                 (is (instance? ProcessHandle (:process owned)))
                 (is (instance? Thread (:worker owned)))
                 (is (exists? (:socket owned))))
-              (when (= expected-error :cancelled)
+              (when (= expected-error :tmux/cancelled)
                 (is (true? (async/cancel! task))))
               (let [failure (try @task (catch Throwable failure failure))]
                 (is (= expected-error (:tmux/error (ex-data failure)))))
@@ -213,7 +213,7 @@
           (Files/deleteIfExists (.getParent ^Path (:socket owned))))))))
 
 (deftest cancellation-reclaims-the-owned-fixture-resources
-  (interrupted-fixture-cleans! {} :cancelled))
+  (interrupted-fixture-cleans! {} :tmux/cancelled))
 
 (deftest deadline-reclaims-the-owned-fixture-resources
-  (interrupted-fixture-cleans! {:timeout-ms 800} :timeout))
+  (interrupted-fixture-cleans! {:timeout (java.time.Duration/ofMillis 800)} :tmux/timeout))
