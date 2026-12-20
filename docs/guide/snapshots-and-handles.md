@@ -163,15 +163,17 @@ range — lines count from the top of the visible area, and negatives climb into
 the history:
 
 ```java
+import java.time.Duration;
 import java.util.List;
 
-// Given: Pane pane
-pane.sendLine("echo captured");
+// Given: Pane pane, Duration timeout
+pane.sendLine("printf '%s%s\\n' cap tured");
+pane.awaitText("captured", timeout);
 
-List<String> everything = pane.capture(c -> c.fromStartOfHistory());
 List<String> recent = pane.capture(c -> c.from(-10));
+List<String> everything = pane.capture(c -> c.fromStartOfHistory());
 
-// The history contains at least what is on screen, whatever the shell has printed.
+// The history contains at least what is on screen once output finishes.
 recent.size() <= everything.size();                             // → true
 ```
 
