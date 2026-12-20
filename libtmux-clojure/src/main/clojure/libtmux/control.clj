@@ -73,13 +73,13 @@
   (close [_] (io! (.close client))))
 (alter-meta! #'->Connection assoc :private true)
 
-(defn ^java.lang.AutoCloseable attach!
+(defn attach!
   "Attaches an owned control client to an explicit Session handle or unedited captured map.
   Close releases this client, never its server. Use a dedicated connection
   when cancellation must not affect other requests and subscriptions.
   [[send!]] sends protocol argv; [[subscribe!]] observes output on this connection."
-  ([session] (attach! session (Duration/ofSeconds 10)))
-  ([session timeout]
+  (^java.lang.AutoCloseable [session] (attach! session (Duration/ofSeconds 10)))
+  (^java.lang.AutoCloseable [session timeout]
    (let [^Session session (tmux/ref! :control/attach session [Session])]
      (when-not (and (duration? timeout) (not (.isZero ^Duration timeout)))
        (invalid! :control/attach))
@@ -123,7 +123,7 @@
   (close [_] (io! (.close subscription))))
 (alter-meta! #'->OutputStream assoc :private true)
 
-(defn ^java.lang.AutoCloseable subscribe!
+(defn subscribe!
   "Creates a closeable output subscription borrowing its connection.
   `:encoding` is `:bytes` (caller-owned byte arrays) or `:utf-8` (incremental text
   per pane, reset after this subscription's gaps; malformed bytes use \\xHH).
@@ -135,8 +135,8 @@
   the queued prefix and itself. The next read is a `:gap` with byte/event loss.
   Readers compete; create separate subscriptions for independent fan-out.
   [[next!]] reads deliveries; [[terminal]] reports the drained end; [[close!]] stops locally."
-  ([connection] (subscribe! connection {}))
-  ([connection options]
+  (^java.lang.AutoCloseable [connection] (subscribe! connection {}))
+  (^java.lang.AutoCloseable [connection options]
    (when-not (and (instance? Connection connection) (map? options)
                   (every? #{:encoding :capacity :max-bytes :decoder-capacity} (keys options)))
      (invalid! :control/subscribe))
@@ -220,7 +220,7 @@
           decoder (assoc :decoder/resets (.resetCount decoder))
           (and decoder (> (.resetCount decoder) before)) (assoc :decoder/reset :capacity))))))
 
-(defn- ^Optional read-delivery! [^EventSubscription subscription ^Duration timeout]
+(defn- read-delivery! ^Optional [^EventSubscription subscription ^Duration timeout]
   (if timeout (.next subscription timeout) (.next subscription)))
 
 (defn next!
@@ -289,14 +289,14 @@
     (invalid! :control/alive? :wrong-target))
   (io! (.isAlive ^ControlClient (.-client ^Connection connection))))
 
-(defn ^AutoCloseable watch!
+(defn watch!
   "Opens an owned latest-state watcher backed by Java ServerMirror over an anchor
   Session handle or unedited session map. Options are `:attach-timeout` (positive
   Duration, default 10s) and `:refresh-every` (nonnegative Duration, default zero
   which disables periodic rebuilds). Needs tmux 3.7+; older daemons refuse cleanly
   leaving zero clients. Close with `with-open` or [[close!]]."
-  ([session] (watch! session {}))
-  ([session options]
+  (^AutoCloseable [session] (watch! session {}))
+  (^AutoCloseable [session options]
    (when-not (map? options)
      (invalid! :control/watch :invalid-value))
    (when-not (every? #{:attach-timeout :refresh-every} (keys options))
@@ -354,11 +354,11 @@
                                            cause (assoc :cause cause))})
                      {:stream/status :timeout}))))))
 
-(defn ^AutoCloseable subscribe-events!
+(defn subscribe-events!
   "Creates a closeable raw control-event subscription borrowing its connection.
   `:capacity` bounds queued events (default 256)."
-  ([connection] (subscribe-events! connection {}))
-  ([connection options]
+  (^AutoCloseable [connection] (subscribe-events! connection {}))
+  (^AutoCloseable [connection options]
    (when-not (and (instance? Connection connection) (map? options)
                   (every? #{:capacity} (keys options)))
      (invalid! :control/subscribe-events))

@@ -1,12 +1,12 @@
 (ns libtmux.async-test
   (:require [clojure.set :as set]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :refer [deftest is]]
             [libtmux.async :as async]
             [libtmux.core :as core]
             [libtmux.core-test :as core-test])
   (:import [io.github.libtmux.transport CommandResult]
            [java.time Duration]
-           [java.util.concurrent CompletableFuture CompletionStage CountDownLatch Future FutureTask
+           [java.util.concurrent CompletableFuture CompletionStage CountDownLatch Future
             ThreadPoolExecutor TimeUnit]))
 
 (def ^:dynamic *submitted-value* nil)

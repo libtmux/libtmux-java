@@ -602,7 +602,7 @@
 (defn- duration? [x] (and (instance? Duration x) (not (.isNegative ^Duration x))
                                 (not (.isZero ^Duration x))))
 
-(defn ^Server open!
+(defn open!
   "Opens local resources for an explicit `:socket-path` or `:socket-name` endpoint.
   Supply exactly one endpoint. Paths accept String or java.nio.file.Path.
   Optional `:binary` is a command name or path; `:config-file` is a path;
@@ -723,7 +723,7 @@
   - One command: [[raw!]], [[run-shell!]], [[run-in-pane!]]
   - Several commands: [[batch!]], [[chain!]]
   - Failures: [[error-summary]]"}
-  [options]
+  ^Server [options]
   (closed! :open options {:socket-path path? :socket-name string? :binary string?
                           :config-file path? :timeout duration?})
   (require! :open (= 1 (count (filter #(contains? options %) [:socket-path :socket-name]))))
@@ -740,7 +740,7 @@
                (when-let [x (:timeout options)] (.defaultTimeout builder x))
                (.build builder)))))
 
-(defn ^Server start!
+(defn start!
   "Starts a private tmux server that the returned Server owns.
   The server has a directory of its own, an empty config unless `:config-file` names one,
   and none of the caller's TMUX, TMUX_PANE or LIBTMUX_SOCKET*. Optional `:binary` is a
@@ -749,8 +749,8 @@
   Returns a Server for with-open; closing it stops tmux, removes the directory, and
   throws if the server still answers or a program left another one in it.
   Unlike [[open!]], which owns only a client."
-  ([] (start! {}))
-  ([options]
+  (^Server [] (start! {}))
+  (^Server [options]
    (closed! :start options {:binary string? :config-file path? :root path? :timeout duration?})
    (execute! :start :mutation
              #(let [builder (ServerLaunch/builder)]
@@ -1081,11 +1081,11 @@
   (let [^Client client (ref! :switch-client client [Client]) ^Session session (ref! :switch-client session [Session])]
     (execute! :switch-client :mutation #(.switchTo client session))))
 
-(defn- ^Options options-reference [reference]
+(defn- options-reference ^Options [reference]
   (options-of reference))
-(defn- ^Environment environment-reference [reference]
+(defn- environment-reference ^Environment [reference]
   (environment-of reference))
-(defn- ^Hooks hooks-reference [reference]
+(defn- hooks-reference ^Hooks [reference]
   (hooks-of reference))
 
 (defn options!
@@ -1310,9 +1310,9 @@
   (let [^Server s (ref! :source-file server [Server])]
     (execute! :source-file :mutation #(.sourceFile s (path file)))))
 
-(defn ^Server within
+(defn within
   "Returns a derived Server sharing transport with default timeout `timeout` (positive Duration)."
-  [server timeout]
+  ^Server [server timeout]
   (require! :within (duration? timeout))
   (let [^Server s (ref! :within server [Server])]
     (.within s timeout)))
