@@ -3,12 +3,16 @@
   [[subscribe!]], [[next!]], and [[terminal]] expose owned bounded output streams.
   Control needs tmux 3.7 or newer; an older daemon is refused before
   any client is attached, with `:tmux/error` `:tmux/unsupported-feature`."
-  (:require [libtmux.core :as tmux])
+  (:require [libtmux.core :as tmux]
+            [libtmux.data :as data])
   (:import [io.github.libtmux PaneId Session Server]
            [io.github.libtmux.control ControlClient ControlReply Delivery$Event Delivery$Gap
             EventSubscription EventSubscription$Termination PaneOutput PaneOutputDecoder]
-           [io.github.libtmux.exception DispatchException DispatchException$TimedOut
-            LibTmuxException UnsupportedFeatureException]
+           [io.github.libtmux.snapshot ServerMirror ServerMirror$Capture]
+           [io.github.libtmux.exception CommandRejectedException ControlEndedException
+            DispatchException DispatchException$TimedOut LibTmuxException
+            MalformedResponseException TargetGoneException UnencodableTextException
+            UnsupportedFeatureException]
            [java.lang AutoCloseable]
            [java.nio ByteBuffer]
            [java.time Duration]
@@ -18,10 +22,19 @@
 
 (set! *warn-on-reflection* true)
 
-(defn- invalid! [operation]
-  (throw (ex-info "Invalid control operation arguments"
-                  {:tmux/error :tmux/validation :tmux/operation operation
-                   :tmux/phase :validation :tmux/dispatch :not-dispatched})))
+(defn- invalid!
+  ([operation] (invalid! operation :invalid-value nil))
+  ([operation reason] (invalid! operation reason nil))
+  ([operation reason option]
+   (throw (ex-info (case reason
+                     :unknown-key "Unknown option key for control operation"
+                     :missing-ref "Captured data has no :tmux/ref handle"
+                     :wrong-target "Unexpected target handle for control operation"
+                     "Invalid control operation arguments")
+                   (cond-> {:tmux/error :tmux/validation :tmux/operation operation
+                            :tmux/phase :validation :tmux/dispatch :not-dispatched
+                            :tmux/effects :none :tmux/reason reason}
+                     option (assoc :tmux/option option))))))
 
 (defn- positive? [value limit]
   (and (integer? value) (<= 1 value limit)))
@@ -37,10 +50,13 @@
         (catch LibTmuxException cause
           (throw (ex-info "Control operation failed"
                           {:tmux/error (cond
-                                         (instance? UnsupportedFeatureException cause)
-                                         :tmux/unsupported-feature
-                                         (instance? DispatchException$TimedOut cause)
-                                         :tmux/timeout
+                                         (instance? UnsupportedFeatureException cause) :tmux/unsupported-feature
+                                         (instance? TargetGoneException cause) :tmux/not-found
+                                         (instance? CommandRejectedException cause) :tmux/command-rejected
+                                         (instance? MalformedResponseException cause) :tmux/malformed-response
+                                         (instance? UnencodableTextException cause) :tmux/unencodable-text
+                                         (instance? ControlEndedException cause) :tmux/control-ended
+                                         (instance? DispatchException$TimedOut cause) :tmux/timeout
                                          :else :tmux/transport)
                            :tmux/operation operation :tmux/phase :protocol
                            :tmux/dispatch
@@ -57,26 +73,26 @@
   (close [_] (io! (.close client))))
 (alter-meta! #'->Connection assoc :private true)
 
-(defn attach!
-  "Attaches an owned control client to an explicit captured Session reference.
+(defn ^java.lang.AutoCloseable attach!
+  "Attaches an owned control client to an explicit Session handle or unedited captured map.
   Close releases this client, never its server. Use a dedicated connection
   when cancellation must not affect other requests and subscriptions.
   [[send!]] sends protocol argv; [[subscribe!]] observes output on this connection."
   ([session] (attach! session (Duration/ofSeconds 10)))
   ([session timeout]
-   (when-not (and (instance? Session session) (duration? timeout)
-                  (not (.isZero ^Duration timeout)))
-     (invalid! :control/attach))
-   (perform! :control/attach
-             #(let [captured (tmux/refresh! session)
-                    ^Session reference (:tmux/ref captured)]
-                (when-not reference
-                  (throw (ex-info "Control session no longer exists"
-                                  {:tmux/error :tmux/not-found
-                                   :tmux/operation :control/attach
-                                   :tmux/phase :validation :tmux/dispatch :not-dispatched})))
-                (Connection. (.control ^Server (.server reference) reference timeout)
-                             (dissoc (:tmux/identity captured) :tmux/kind :tmux/id))))))
+   (let [^Session session (tmux/ref! :control/attach session [Session])]
+     (when-not (and (duration? timeout) (not (.isZero ^Duration timeout)))
+       (invalid! :control/attach))
+     (perform! :control/attach
+               #(let [captured (tmux/refresh! session)
+                      ^Session reference (:tmux/ref captured)]
+                  (when-not reference
+                    (throw (ex-info "Control session no longer exists"
+                                    {:tmux/error :tmux/not-found
+                                     :tmux/operation :control/attach
+                                     :tmux/phase :validation :tmux/dispatch :not-dispatched})))
+                  (Connection. (.control ^Server (.server reference) reference timeout)
+                               (dissoc (:tmux/identity captured) :tmux/kind :tmux/id)))))))
 
 (defn- reply-data [^ControlReply reply]
   {:reply/status (case (.name (.outcome reply))
@@ -107,7 +123,7 @@
   (close [_] (io! (.close subscription))))
 (alter-meta! #'->OutputStream assoc :private true)
 
-(defn subscribe!
+(defn ^java.lang.AutoCloseable subscribe!
   "Creates a closeable output subscription borrowing its connection.
   `:encoding` is `:bytes` (caller-owned byte arrays) or `:utf-8` (incremental text
   per pane, reset after this subscription's gaps; malformed bytes use \\xHH).
@@ -249,12 +265,105 @@
                             :else {:stream/status :timeout})))
                       (finally (.unlock lock)))))))))
 
+(deftype ^:private Watch [^ServerMirror mirror]
+  AutoCloseable
+  (close [_] (io! (.close mirror))))
+(alter-meta! #'->Watch assoc :private true)
+
 (defn close!
-  "Closes a connection or subscription. Closing a subscription leaves its
-  borrowed connection open; closing a connection affects all its subscribers.
+  "Closes a connection, subscription, or watch. Closing a subscription or watch
+  leaves its borrowed connection/server open; closing a connection affects all its subscribers.
   Local closure remains available after [[libtmux.async/cancel!]].
   [[terminal]] inspects a drained subscription; [[attach!]] opens another connection."
   [resource]
-  (when-not (or (instance? Connection resource) (instance? OutputStream resource))
+  (when-not (or (instance? Connection resource)
+                (instance? OutputStream resource)
+                (instance? Watch resource))
     (invalid! :control/close))
   (perform! :control/close #(.close ^AutoCloseable resource)))
+
+(defn alive?
+  "Returns true if this control connection is still open and running."
+  [connection]
+  (when-not (instance? Connection connection)
+    (invalid! :control/alive? :wrong-target))
+  (io! (.isAlive ^ControlClient (.-client ^Connection connection))))
+
+(defn ^AutoCloseable watch!
+  "Opens an owned latest-state watcher backed by Java ServerMirror over an anchor
+  Session handle or unedited session map. Options are `:attach-timeout` (positive
+  Duration, default 10s) and `:refresh-every` (nonnegative Duration, default zero
+  which disables periodic rebuilds). Needs tmux 3.7+; older daemons refuse cleanly
+  leaving zero clients. Close with `with-open` or [[close!]]."
+  ([session] (watch! session {}))
+  ([session options]
+   (when-not (map? options)
+     (invalid! :control/watch :invalid-value))
+   (when-not (every? #{:attach-timeout :refresh-every} (keys options))
+     (invalid! :control/watch :unknown-key))
+   (let [attach-timeout (get options :attach-timeout (Duration/ofSeconds 10))
+         refresh-every (get options :refresh-every Duration/ZERO)]
+     (when-not (and (duration? attach-timeout) (not (.isZero ^Duration attach-timeout)))
+       (invalid! :control/watch :invalid-value :attach-timeout))
+     (when-not (duration? refresh-every)
+       (invalid! :control/watch :invalid-value :refresh-every))
+     (let [^Session ref (tmux/ref! :control/watch session [Session])]
+       (perform! :control/watch
+                 #(Watch. (ServerMirror/open ref attach-timeout refresh-every)))))))
+
+(defn current
+  "Returns `{:epoch n :snapshot snap}` for the latest published capture without I/O.
+  Readable after [[close!]]."
+  [watch]
+  (when-not (instance? Watch watch)
+    (invalid! :control/current :wrong-target))
+  (let [^ServerMirror$Capture cap (.currentCapture ^ServerMirror (.-mirror ^Watch watch))]
+    {:epoch (.epoch cap)
+     :snapshot (data/from-capture (.capture cap))}))
+
+(defn await-newer!
+  "Waits for a publication newer than `epoch` within a nonnegative Duration (zero polls).
+  Always delivers a final unread publication before reporting terminal.
+  Returns `{:stream/status :event :epoch n :snapshot snap :skipped-epochs k}`,
+  `{:stream/status :timeout}`, or `{:stream/status :terminal :stream/terminal {...}}`."
+  [watch epoch timeout]
+  (when-not (instance? Watch watch)
+    (invalid! :control/await-newer :wrong-target))
+  (when-not (and (integer? epoch) (<= 0 epoch))
+    (invalid! :control/await-newer :invalid-value))
+  (when-not (duration? timeout)
+    (invalid! :control/await-newer :invalid-value))
+  (let [^ServerMirror mirror (.-mirror ^Watch watch)]
+    (perform! :control/next
+              #(let [opt (.awaitNewer mirror (long epoch) ^Duration timeout)]
+                 (if (.isPresent opt)
+                   (let [cap (.currentCapture mirror)
+                         new-epoch (.epoch cap)]
+                     {:stream/status :event
+                      :epoch new-epoch
+                      :snapshot (data/from-capture (.capture cap))
+                      :skipped-epochs (max 0 (dec (- new-epoch (long epoch))))})
+                   (if (.isEnded mirror)
+                     (let [cause (.orElse (.cause mirror) nil)
+                           reason (cond
+                                    (nil? cause) :closed
+                                    (instance? TargetGoneException cause) :target-gone
+                                    :else :failed)]
+                       {:stream/status :terminal
+                        :stream/terminal (cond-> {:reason reason}
+                                           cause (assoc :cause cause))})
+                     {:stream/status :timeout}))))))
+
+(defn ^AutoCloseable subscribe-events!
+  "Creates a closeable raw control-event subscription borrowing its connection.
+  `:capacity` bounds queued events (default 256)."
+  ([connection] (subscribe-events! connection {}))
+  ([connection options]
+   (when-not (and (instance? Connection connection) (map? options)
+                  (every? #{:capacity} (keys options)))
+     (invalid! :control/subscribe-events))
+   (let [capacity (get options :capacity 256)]
+     (when-not (positive? capacity Integer/MAX_VALUE)
+       (invalid! :control/subscribe-events :invalid-value :capacity))
+     (perform! :control/subscribe-events
+               #(.subscribeEvents ^ControlClient (.-client ^Connection connection) (int capacity))))))
