@@ -560,8 +560,31 @@
         (reset! calls [])
         (tmux/capture! pane {:from :history :to 0 :join-wrapped? true
                              :escape-sequences? true :escape-non-printable? true
-                             :preserve-trailing-space? true :alternate-screen? true
-                             :pending-only? true})
+                             :preserve-trailing-space? true :trim-trailing-space? true
+                             :alternate-screen? true :mode-screen? true
+                             :pending-only? true :hyperlinks? true :line-numbers? true})
         (let [cmd (set (first (filter #(= "capture-pane" (first %)) @calls)))]
-          (doseq [flag ["-p" "-S" "-" "-E" "0" "-J" "-e" "-C" "-N" "-a" "-P"]]
+          (doseq [flag ["-p" "-S" "-" "-E" "0" "-J" "-e" "-C" "-N" "-T" "-a" "-M" "-P" "-H" "-L"]]
             (is (contains? cmd flag) flag)))))))
+
+(deftest server-identity-edit-and-build-spec-error-include-effects
+  (let [calls (atom [])]
+    (with-open [server (mock-server-with-graph calls)]
+      (let [snap (tmux/snapshot! server)
+            err (try (tmux/snapshot! (assoc-in snap [:tmux/identity :tmux/server] "tampered"))
+                     nil
+                     (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :tmux/validation (:tmux/error (ex-data err))))
+        (is (= :edited-observation (:tmux/reason (ex-data err))))
+        (is (= :none (:tmux/effects (ex-data err))))
+        ;; Unedited snapshot map still works despite :tmux/pid
+        (is (map? (tmux/snapshot! snap)))
+        (let [build-spec #'tmux/build-spec
+              spec-err (try (build-spec :new-window {:index -1}
+                                        (io.github.libtmux.WindowSpec/builder)
+                                        {:index integer?})
+                            nil
+                            (catch clojure.lang.ExceptionInfo e e))]
+          (is (= :tmux/validation (:tmux/error (ex-data spec-err))))
+          (is (= :not-dispatched (:tmux/dispatch (ex-data spec-err))))
+          (is (= :none (:tmux/effects (ex-data spec-err)))))))))
