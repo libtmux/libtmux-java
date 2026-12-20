@@ -161,6 +161,8 @@ tagged by `:stream/status`:
 - `:terminal` — carries `:stream/terminal`.
 
 Every decoded `:event` map carries `:event/type` (matching each sealed Java
-`Notification` subtype) and EDN-safe fields (`:window/layout-format` is `:json`
-or `:classic` for layout notifications). `clojure.datafy/datafy` delegates
-`ControlEvent` directly to `data/from-control-event`.
+`Notification` subtype), `:event/kind` (raw tmux notification name),
+`:event/fields` (raw field map), and EDN-safe fields (`:event/value` when
+present; `:window/layout-format` is `:json` or `:classic` for layout
+notifications). `clojure.datafy/datafy` delegates `ControlEvent` directly to
+`data/from-control-event`.
