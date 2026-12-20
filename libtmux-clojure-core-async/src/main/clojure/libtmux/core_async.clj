@@ -60,16 +60,16 @@
      (control/close! (.-subscription ^Adapter adapter)))
    nil))
 
-(defn- stopped-outcome [upstream]
+(defn- stopped-outcome [upstream dropped]
   {:reason :adapter-stopped
    :cause nil
    :upstream/terminal upstream
-   :loss (assoc (:loss upstream) :adapter/events 0)})
+   :loss (assoc (:loss upstream) :adapter/events dropped)})
 
-(defn- terminal-outcome [stopped result]
+(defn- terminal-outcome [stopped result dropped]
   (if @stopped
-    (stopped-outcome (:stream/terminal result))
-    (update (:stream/terminal result) :loss assoc :adapter/events 0)))
+    (stopped-outcome (:stream/terminal result) dropped)
+    (update (:stream/terminal result) :loss assoc :adapter/events dropped)))
 
 (defn- closed-terminal! [subscription]
   (let [step (control/next! subscription Duration/ZERO)
@@ -79,7 +79,7 @@
       (throw (IllegalStateException. "Closed subscription did not provide a terminal outcome")))
     step))
 
-(defn observe!
+(defn ^java.lang.AutoCloseable observe!
   "Starts an owned virtual worker over a borrowed control connection.
 
   `:event-capacity` defaults to zero. The worker can retain one pending event;
@@ -129,6 +129,7 @@
                        (control/close! subscription))
             public-events (EventsPort. raw-events stop-fn)
             outcome (atom nil)
+            dropped (atom 0)
             worker (.start
                     (Thread/ofVirtual)
                     ^Runnable
@@ -138,28 +139,29 @@
                           (let [result (control/next! subscription)]
                             (case (:stream/status result)
                               :timeout (recur)
-                              :terminal (reset! outcome (terminal-outcome stopped result))
+                              :terminal (reset! outcome (terminal-outcome stopped result @dropped))
                               (:event :gap) (let [[accepted port]
                                            (async/alts!! [[raw-events result] stop-channel]
                                                          :priority true)]
-                                       (when (and (identical? port raw-events) accepted)
-                                         (recur))))))
+                                       (if (and (identical? port raw-events) accepted)
+                                         (recur)
+                                         (swap! dropped inc))))))
                         (catch Throwable failure
                           (reset! outcome
                                   {:reason :adapter-failure :cause failure
-                                   :loss {:adapter/events 0}}))
+                                   :loss {:adapter/events @dropped}}))
                         (finally
                           (try
                             (control/close! subscription)
                             (when-not @outcome
-                              (reset! outcome (terminal-outcome stopped (closed-terminal! subscription))))
+                              (reset! outcome (terminal-outcome stopped (closed-terminal! subscription) @dropped)))
                             (catch Throwable cleanup
                               (if-let [existing @outcome]
                                 (if-let [^Throwable failure (:cause existing)]
                                   (.addSuppressed failure cleanup)
                                   (swap! outcome assoc :cleanup/cause cleanup))
                                 (reset! outcome {:reason :cleanup-failure :cause cleanup
-                                                 :loss {:adapter/events 0}}))))
+                                                 :loss {:adapter/events @dropped}}))))
                           (async/close! raw-events)
                           (async/>!! terminal-channel @outcome)
                           (async/close! terminal-channel)))))]
