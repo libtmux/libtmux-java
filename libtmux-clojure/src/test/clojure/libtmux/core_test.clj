@@ -5,7 +5,9 @@
             [libtmux.data :as data])
   (:import [io.github.libtmux Server ServerConfig]
            [io.github.libtmux.transport TmuxTransport CommandRequest CommandResult DispatchOutcome]
-           [io.github.libtmux.exception DispatchException DispatchException$Failed ServerClosedException]))
+           [io.github.libtmux.exception CommandRejectedException ControlEndedException
+            DispatchException DispatchException$Failed MalformedResponseException
+            ServerClosedException UnencodableTextException]))
 
 (defn- version-probe?
   "The hook-free admission probe: run-shell -C '<marker>#{version}'."
@@ -42,8 +44,10 @@
         (let [error (failure #(tmux/new-session! server options))]
           (is (= :tmux/validation (:tmux/error (ex-data error))))
           (is (= :not-dispatched (:tmux/dispatch (ex-data error))))))
+      (is (= :wrong-target
+             (:tmux/reason (ex-data (failure #(tmux/snapshot! {:tmux/ref "not-a-server"}))))))
       (is (= :tmux/validation
-             (:tmux/error (ex-data (failure #(tmux/snapshot! {:tmux/ref server}))))))
+             (:tmux/error (ex-data (failure #(tmux/snapshot! {:tmux/ref "not-a-server"}))))))
       (is (zero? @calls)))
     (is (= :tmux/validation (:tmux/error (ex-data (failure #(tmux/open! {}))))))
     (is (= :tmux/validation (:tmux/error (ex-data (failure #(tmux/kill! {:pane/id "%0"}))))))))
@@ -208,6 +212,119 @@
     (doseq [outcome (io.github.libtmux.TextOutcome/values)]
       (is (keyword? (mapper outcome)) (str "unmapped TextOutcome: " outcome)))))
 
+(deftest enum-mappings-are-exhaustive
+  (doseq [outcome (io.github.libtmux.batch.OperationOutcome/values)]
+    (let [result (io.github.libtmux.batch.OperationResult. ["true"] outcome [] [])]
+      (is (keyword? (:operation/outcome (#'tmux/operation-result 0 result)))
+          (str "unmapped OperationOutcome: " outcome))))
+  (doseq [outcome (io.github.libtmux.transport.DispatchOutcome/values)]
+    (let [cause (DispatchException$Failed. "d" outcome nil)
+          err (#'tmux/translate :raw true cause)]
+      (is (keyword? (:tmux/dispatch (ex-data err)))
+          (str "unmapped DispatchOutcome: " outcome))))
+  (doseq [mode (io.github.libtmux.PaneMode/values)]
+    (is (keyword? (#'tmux/pane-mode-keyword mode)) (str "unmapped PaneMode: " mode)))
+  (doseq [outcome (io.github.libtmux.PaneRun$Outcome/values)]
+    (is (keyword? (#'tmux/pane-run-outcome-keyword outcome)) (str "unmapped PaneRun$Outcome: " outcome)))
+  (doseq [layout [:even-horizontal :even-vertical :main-horizontal :main-vertical
+                  :tiled :main-horizontal-mirrored :main-vertical-mirrored]]
+    (is (instance? io.github.libtmux.Layout (#'tmux/layout-enum layout))))
+  (doseq [dir [:up :down :left :right]]
+    (is (instance? io.github.libtmux.Direction (#'tmux/direction-enum dir)))))
+
+(deftest java-operations-coverage-audit
+  (let [wrapped {'alive? :server/isAlive
+                 'version! :server/version
+                 'has-session? :server/hasSession
+                 'source-file! :server/sourceFile
+                 'within :server/within
+                 'open! :server/open
+                 'start! :server/start
+                 'snapshot! :server/captureServer
+                 'find-session! :server/session
+                 'new-session! :server/newSession
+                 'kill-server! :server/killServer
+                 'run-in-pane! :pane/runHere
+                 'split-pane! :pane/splitAtLink
+                 'send-line! :pane/sendLine
+                 'send-literal! :pane/sendLiteral
+                 'send-keys! :pane/sendKeys
+                 'paste! :pane/paste
+                 'break-pane! :pane/breakOut
+                 'swap-panes! :pane/swapWith
+                 'respawn! :pane/respawn
+                 'clear-history! :pane/clearHistory
+                 'copy-mode! :pane/copyMode
+                 'exit-mode! :pane/exitMode
+                 'mode! :pane/mode
+                 'pipe-pane! :pane/pipeTo
+                 'stop-piping! :pane/stopPiping
+                 'retitle! :pane/retitle
+                 'select-layout! :window/selectLayout
+                 'next-layout! :window/nextLayout
+                 'previous-layout! :window/previousLayout
+                 'rotate! :window/rotate
+                 'synchronize-panes! :window/synchronizePanes
+                 'next-window! :session/nextWindow
+                 'previous-window! :session/previousWindow
+                 'last-window! :session/lastWindow
+                 'set-history-limit! :session/setHistoryLimit}
+        publics (ns-publics 'libtmux.core)]
+    (doseq [[sym _] wrapped]
+      (is (contains? publics sym) (str "missing wrapped Clojure var: " sym)))))
+
+(deftest error-classification-covers-vanished-targets-and-typed-failures
+  (doseq [[cause expected-error expected-dispatch expected-effects]
+          [[(CommandRejectedException. "refused" "send-keys" 1 ["can't find pane: %99"])
+            :tmux/not-found :complete :none]
+           [(CommandRejectedException. "refused" "select-window" 1 ["can't find window: @99"])
+            :tmux/not-found :complete :none]
+           [(CommandRejectedException. "refused" "kill-session" 1 ["can't find session: missing"])
+            :tmux/not-found :complete :none]
+           [(CommandRejectedException. "refused" "detach-client" 1 ["can't find client: /dev/pts/9"])
+            :tmux/not-found :complete :none]
+           [(CommandRejectedException. "refused" "list-sessions" 1 ["no server running on /tmp/s"])
+            :tmux/server-unavailable :complete :none]
+           [(CommandRejectedException. "refused" "set-option" 1 ["unknown option: nope"])
+            :tmux/command-rejected :complete :none]
+           [(MalformedResponseException. "bad row")
+            :tmux/malformed-response :unknown :possible]
+           [(UnencodableTextException. "bad bytes")
+            :tmux/unencodable-text :unknown :possible]
+           [(ControlEndedException. "ended" false nil)
+            :tmux/control-ended :unknown :possible]]]
+    (with-open [server (fake-server (fn [_] (throw cause)))]
+      (let [error (failure #(tmux/set-buffer! server "b" "v"))
+            summary (tmux/error-summary error)]
+        (is (= expected-error (:tmux/error summary)) (str cause))
+        (is (= expected-dispatch (:tmux/dispatch summary)) (str cause))
+        (is (= expected-effects (:tmux/effects summary)) (str cause))
+        (is (identical? cause (.getCause ^Throwable error)))))))
+
+(deftest validation-reports-structured-reason-without-leaking-secrets
+  (with-open [server (fake-server (fn [_] (CommandResult. 0 [] [])))]
+    (let [secret-key (keyword "super-secret-typo")
+          unknown-err (failure #(tmux/new-session! server {secret-key "top-secret-val"}))
+          unknown-summary (tmux/error-summary unknown-err)]
+      (is (= :tmux/validation (:tmux/error unknown-summary)))
+      (is (= :unknown-key (:tmux/reason unknown-summary)))
+      (is (not (.contains (pr-str unknown-summary) "super-secret-typo")))
+      (is (not (.contains (pr-str unknown-summary) "top-secret-val"))))
+    (let [bad-name (failure #(tmux/new-session! server {:name 42}))
+          bad-summary (tmux/error-summary bad-name)]
+      (is (= :invalid-value (:tmux/reason bad-summary)))
+      (is (= :name (:tmux/option bad-summary))))
+    (let [bad-env (failure #(tmux/new-session! server {:environment {"BAD=KEY" "secret"}}))
+          bad-summary (tmux/error-summary bad-env)]
+      (is (= :invalid-value (:tmux/reason bad-summary)))
+      (is (= :environment (:tmux/option bad-summary)))
+      (is (not (.contains (pr-str bad-summary) "secret"))))
+    (let [nul-cmd (failure #(tmux/raw! server ["display-message" "bad\u0000arg"]))]
+      (is (= :invalid-value (:tmux/reason (ex-data nul-cmd)))))
+    (is (= :missing-ref (:tmux/reason (ex-data (failure #(tmux/kill! {:pane/id "%0"}))))))
+    (is (= :wrong-target (:tmux/reason (ex-data (failure #(tmux/kill! "not-a-ref"))))))
+    (is (true? (#'tmux/positive-int? Integer/MAX_VALUE)))))
+
 (deftest mutations-avoid-redundant-capture-and-keep-pid
   (let [calls (atom [])
         list-sessions-count (fn [] (count (filter #(= "list-sessions" %) @calls)))
@@ -242,11 +359,13 @@
                                               (let [v (vec argv)]
                                                 (if (= "if-shell" (first v))
                                                   (let [^String branch (nth v (- (count v) 2))]
-                                                    (when (seq branch)
-                                                      (mapcat (fn [part]
-                                                                (let [words (mapv second (re-seq #"'([^']*)'" part))]
-                                                                  (when (seq words) (run-cmd words))))
-                                                              (str/split branch #" ; " -1))))
+                                                    (if (.contains branch "if-shell")
+                                                      ["%1"]
+                                                      (when (seq branch)
+                                                        (mapcat (fn [part]
+                                                                  (let [words (mapv second (re-seq #"'([^']*)'" part))]
+                                                                    (when (seq words) (run-cmd words))))
+                                                                (str/split branch #" ; " -1)))))
                                                   (run-cmd v))))
                                             (.commands request))]
                             (CommandResult. 0 (vec out) []))))]
@@ -274,3 +393,118 @@
         (is (= 1 (list-sessions-count)) "rename! (window) must not issue a second captureServer()")
         (is (= 4242 (get-in renamed-win [:tmux/identity :tmux/pid])))
         (is (data/same-entity? win renamed-win))))))
+
+(defn ^Server mock-server-with-graph [calls]
+  (let [sep (.separator (io.github.libtmux.format.RowFormat/of (into-array String ["x"])))
+        row (fn [& xs] (str/join sep xs))
+        answer (fn [argv]
+                 (case (first argv)
+                   "new-session" (CommandResult. 0 ["$0"] [])
+                   "new-window" (CommandResult. 0 [(row "$0" "@1" "1")] [])
+                   "split-window" (CommandResult. 0 ["%1"] [])
+                   "rename-session" (CommandResult. 0 [] [])
+                   "rename-window" (CommandResult. 0 [] [])
+                   "display-message" (CommandResult. 0 [(row "4242" "3.7c" "10")] [])
+                   "list-sessions" (CommandResult. 0 [(row "$0" "demo" "0" "2")] [])
+                   "list-windows" (CommandResult. 0 [(row "$0" "@0" "0" "main" "1" "2" "1" "80" "24" "layout")
+                                                     (row "$0" "@1" "1" "logs" "0" "1" "0" "80" "24" "layout")] [])
+                   "list-panes" (CommandResult. 0 [(row "$0" "@0" "0" "%0" "0" "1" "sh" "80" "24" "0" "0" "t" "/tmp" "11" "1" "1" "1" "1" "0")
+                                                   (row "$0" "@0" "0" "%1" "1" "0" "sh" "80" "24" "0" "0" "t" "/tmp" "12" "1" "1" "1" "1" "0")
+                                                   (row "$0" "@1" "1" "%2" "0" "1" "sh" "80" "24" "0" "0" "t" "/tmp" "13" "1" "1" "1" "1" "0")] [])
+                   "list-clients" (CommandResult. 0 [(row "/dev/pts/1" "$0")] [])
+                   "show-environment" (CommandResult. 0 ["FOO=\"bar\"; export FOO;" "unset OLD;"] [])
+                   (CommandResult. 0 [] [])))
+        run-cmd (fn [cmd]
+                  (swap! calls conj (vec cmd))
+                  (if (and (= "display-message" (first cmd))
+                           (= 3 (count cmd))
+                           (not (.contains ^String (nth cmd 2) "#{")))
+                    [(nth cmd 2)]
+                    (.stdout ^CommandResult (answer cmd))))]
+    (fake-server
+     (fn [^CommandRequest request]
+       (let [commands (.commands request)]
+         (if (and (= 1 (count commands)) (= "show-environment" (first (first commands))))
+           (answer (vec (first commands)))
+           (let [out (mapcat (fn [argv]
+                               (let [v (vec argv)]
+                                 (if (= "if-shell" (first v))
+                                   (let [^String branch (nth v (- (count v) 2))]
+                                     (if (.contains branch "if-shell")
+                                       ["%1"]
+                                       (when (seq branch)
+                                         (mapcat (fn [part]
+                                                   (let [words (mapv second (re-seq #"'([^']*)'" part))]
+                                                     (when (seq words) (run-cmd words))))
+                                                 (str/split branch #" ; " -1)))))
+                                   (run-cmd v))))
+                             commands)]
+             (CommandResult. 0 (vec out) []))))))))
+
+(deftest unedited-captured-maps-work-and-edited-or-detached-are-refused
+  (let [calls (atom [])]
+    (with-open [server (mock-server-with-graph calls)]
+      (let [snap (tmux/snapshot! server)
+            session (first (:tmux/sessions snap))
+            window (first (:tmux/windows snap))
+            pane (first (:tmux/panes snap))
+            client (first (:tmux/clients snap))]
+        ;; Unedited captured maps work directly in core effects without (:tmux/ref ...)
+        (is (map? (tmux/snapshot! snap)))
+        (is (map? (tmux/new-session! server)))
+        (is (map? (tmux/new-window! session)))
+        (is (map? (tmux/split-pane! pane)))
+        (is (map? (tmux/rename! session "demo2")))
+        (is (map? (tmux/rename! window "main2")))
+        (is (nil? (tmux/select! window)))
+        (is (nil? (tmux/select! pane)))
+        (is (nil? (tmux/detach-client! client)))
+        (is (nil? (tmux/switch-client! client session)))
+        (is (nil? (tmux/kill! pane)))
+
+        ;; Detached data/data maps are refused with :missing-ref
+        (reset! calls [])
+        (doseq [[label f]
+                [["session new-window!" #(tmux/new-window! (data/data session))]
+                 ["window rename!" #(tmux/rename! (data/data window) "x")]
+                 ["pane split-pane!" #(tmux/split-pane! (data/data pane))]
+                 ["client detach-client!" #(tmux/detach-client! (data/data client))]
+                 ["snapshot!" #(tmux/snapshot! (data/data snap))]]]
+          (let [err (failure f)]
+            (is (= :tmux/validation (:tmux/error (ex-data err))) label)
+            (is (= :missing-ref (:tmux/reason (ex-data err))) label)))
+
+        ;; Edited captured maps are refused with :edited-observation
+        (doseq [[label f]
+                [["session id" #(tmux/new-window! (assoc session :session/id "$99"))]
+                 ["session name" #(tmux/new-window! (assoc session :session/name "other"))]
+                 ["session nil name" #(tmux/new-window! (assoc session :session/name nil))]
+                 ["session link added" #(tmux/new-window! (assoc session :tmux/link {:session/id "$0"}))]
+                 ["session identity" #(tmux/new-window! (assoc-in session [:tmux/identity :tmux/id] "$99"))]
+                 ["window id" #(tmux/rename! (assoc window :window/id "@99") "x")]
+                 ["window index" #(tmux/rename! (assoc window :window/index 9) "x")]
+                 ["window name" #(tmux/rename! (assoc window :window/name "other") "x")]
+                 ["window link" #(tmux/rename! (assoc-in window [:tmux/link :window/index] 9) "x")]
+                 ["window identity" #(tmux/rename! (assoc-in window [:tmux/identity :tmux/id] "@99") "x")]
+                 ["pane id" #(tmux/split-pane! (assoc pane :pane/id "%99"))]
+                 ["pane index" #(tmux/split-pane! (assoc pane :pane/index 9))]
+                 ["pane link" #(tmux/split-pane! (assoc-in pane [:tmux/link :session/id] "$99"))]
+                 ["pane identity" #(tmux/split-pane! (assoc-in pane [:tmux/identity :tmux/id] "%99"))]
+                 ["client name" #(tmux/detach-client! (assoc client :client/name "/dev/pts/9"))]
+                 ["client link added" #(tmux/detach-client! (assoc client :tmux/link {:session/id "$0"}))]
+                 ["snapshot link added" #(tmux/snapshot! (assoc snap :tmux/link {:session/id "$0"}))]]]
+          (let [err (failure f)]
+            (is (= :tmux/validation (:tmux/error (ex-data err))) label)
+            (is (= :edited-observation (:tmux/reason (ex-data err))) label)))
+
+        (is (empty? @calls) "validation must reject edited and detached maps before dispatch")))))
+
+(deftest raw-and-environment-return-namespaced-keys
+  (with-open [server (fake-server (fn [^CommandRequest request]
+                                    (if (some #(= "show-environment" (first %)) (.commands request))
+                                      (CommandResult. 0 ["FOO=\"bar\"; export FOO;" "unset OLD;"] [])
+                                      (CommandResult. 0 ["hello"] ["warn"]))))]
+    (let [res (tmux/raw! server ["display-message" "-p" "hello"])]
+      (is (= {:command/exit-code 0 :command/stdout ["hello"] :command/stderr ["warn"]} res)))
+    (let [env (tmux/environment! server)]
+      (is (= {:environment/values {"FOO" "bar"} :environment/removed #{"OLD"}} env)))))

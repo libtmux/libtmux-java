@@ -1,5 +1,7 @@
 (ns libtmux.data-test
-  (:require [clojure.edn :as edn]
+  (:require [clojure.core.protocols :as p]
+            [clojure.datafy :as datafy]
+            [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing]]
             [libtmux.data :as data])
   (:import [io.github.libtmux.query FilterExpr]
@@ -71,3 +73,97 @@
     (is (= entries (into [] (data/matching expression) entries)))
     (is (= entries (vec (data/matching expression entries))))
     (is (= [] (into [] (data/matching (FilterExpr/or [])) entries)))))
+
+(defn- base-snapshot []
+  {:tmux/identity {:tmux/realm "local" :tmux/server "/tmp/s" :tmux/pid 100 :tmux/kind :server :tmux/id "/tmp/s"}
+   :tmux/server-start-time 1700000000
+   :tmux/sessions [{:session/id "$0" :session/name "main" :session/attached? false}]
+   :tmux/windows [{:tmux/link {:session/id "$0" :window/id "@0" :window/index 0}
+                   :window/id "@0" :window/name "editor" :window/active? true
+                   :window/width 80 :window/height 24 :window/layout "layout-0"}]
+   :tmux/panes [{:tmux/link {:session/id "$0" :window/id "@0" :window/index 0}
+                 :pane/id "%0" :pane/index 0 :pane/active? true
+                 :pane/current-command "sh" :pane/floating? nil
+                 :pane/width 80 :pane/height 24 :pane/left 0 :pane/top 0
+                 :pane/title "t" :pane/current-path "/tmp" :pane/pid 200
+                 :pane/edges {:top? true :bottom? true :left? true :right? true}}]
+   :tmux/clients [{:client/name "/dev/pts/1" :client/session {:session/id "$0"}}]})
+
+(deftest diff-is-deterministic-across-512-permutations-and-detects-replacement
+  (let [s1 (base-snapshot)
+        s2 (-> (base-snapshot)
+               (update :tmux/sessions conj {:session/id "$1" :session/name "extra" :session/attached? true})
+               (assoc-in [:tmux/windows 0 :window/name] "code")
+               (update :tmux/windows conj {:tmux/link {:session/id "$1" :window/id "@1" :window/index 2}
+                                           :window/id "@1" :window/name "logs" :window/active? true
+                                           :window/width 80 :window/height 24 :window/layout "layout-1"})
+               (update :tmux/panes conj {:tmux/link {:session/id "$1" :window/id "@1" :window/index 2}
+                                         :pane/id "%1" :pane/index 0 :pane/active? true
+                                         :pane/current-command "cat" :pane/floating? false
+                                         :pane/width 80 :pane/height 24 :pane/left 0 :pane/top 0
+                                         :pane/title "c" :pane/current-path "/tmp" :pane/pid 201
+                                         :pane/edges {:top? true :bottom? true :left? true :right? true}})
+               (assoc-in [:tmux/clients 0 :client/session] nil))
+        expected (data/diff s1 s2)
+        rng (java.util.Random. 42)]
+    (is (= [] (data/diff s1 s1)))
+    (is (seq expected))
+    ;; 512 random permutations of collection order must yield the exact same diff vector
+    (dotimes [_ 512]
+      (let [shuffle-vec (fn [v]
+                          (let [al (java.util.ArrayList. ^java.util.Collection v)]
+                            (java.util.Collections/shuffle al rng)
+                            (vec al)))
+            p1 (-> s1
+                   (update :tmux/sessions shuffle-vec)
+                   (update :tmux/windows shuffle-vec)
+                   (update :tmux/panes shuffle-vec)
+                   (update :tmux/clients shuffle-vec))
+            p2 (-> s2
+                   (update :tmux/sessions shuffle-vec)
+                   (update :tmux/windows shuffle-vec)
+                   (update :tmux/panes shuffle-vec)
+                   (update :tmux/clients shuffle-vec))]
+        (is (= expected (data/diff p1 p2)))))
+    ;; Server replacement emits single :server-replaced event
+    (let [replaced (assoc-in s1 [:tmux/identity :tmux/pid] 999)]
+      (is (= [{:change/kind :server-replaced
+               :change/key ["local" "/tmp/s"]
+               :change/before {:tmux/pid 100 :tmux/server-start-time 1700000000}
+               :change/after {:tmux/pid 999 :tmux/server-start-time 1700000000}}]
+             (data/diff s1 replaced))))
+    (let [restarted (assoc s1 :tmux/server-start-time 1700000099)]
+      (is (= [:server-replaced] (mapv :change/kind (data/diff s1 restarted)))))))
+
+(deftest diff-rejects-malformed-and-unrelated-snapshots
+  (let [s (base-snapshot)]
+    (doseq [bad [nil
+                 {}
+                 (dissoc s :tmux/server-start-time)
+                 (update s :tmux/identity dissoc :tmux/pid)
+                 (update s :tmux/sessions conj "not-a-map")
+                 (update s :tmux/sessions conj {:session/id "$0" :session/name "CONFLICT" :session/attached? false})
+                 (update s :tmux/windows conj {:tmux/link {:session/id "$0" :window/id "@0" :window/index 0}
+                                               :window/id "@0" :window/name "CONFLICT" :window/active? true
+                                               :window/width 80 :window/height 24 :window/layout "x"})
+                 (assoc s :tmux/panes "not-seq")]]
+      (let [err (try (data/diff s bad) nil (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :tmux/invalid-data (:tmux/error (ex-data err))) (pr-str bad))))
+    ;; Different endpoint rejected
+    (let [other (assoc-in s [:tmux/identity :tmux/server] "/tmp/other")
+          err (try (data/diff s other) nil (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :different-endpoint (:tmux/reason (ex-data err)))))
+    ;; Malformed row fails BEFORE deciding on server replacement
+    (let [bad-replaced (-> s
+                           (assoc-in [:tmux/identity :tmux/pid] 999)
+                           (update :tmux/sessions conj {:session/id "$bad"}))
+          err (try (data/diff s bad-replaced) nil (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :tmux/invalid-data (:tmux/error (ex-data err)))))))
+
+(deftest datafy-extends-java-handles-without-io
+  (doseq [cls [io.github.libtmux.CapturedServer
+               io.github.libtmux.Session
+               io.github.libtmux.Window
+               io.github.libtmux.Pane
+               io.github.libtmux.Client]]
+    (is (true? (extends? p/Datafiable cls)) (str cls))))
