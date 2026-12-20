@@ -523,7 +523,7 @@
     :synchronize-panes :next-window :previous-window :last-window :set-history-limit
     :send-literal :send-keys :send-line :paste :break-pane :swap-panes :respawn
     :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping :retitle
-    :source-file :run-shell :run-in-pane :detach-client :switch-client :set-option :unset-option
+    :source-file :run-shell :detach-client :switch-client :set-option :unset-option
     :set-environment :unset-environment :remove-environment :set-hook :append-hook
     :unset-hook :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
     :signal-channel :capture :expand})
@@ -550,7 +550,9 @@
                    refused? :not-dispatched
                    (and (not composed?) rejected? (single-effect-operations operation)) :complete
                    (and (not composed?) (instance? ServerClosedException cause)
-                        (or (not mutation?) (single-effect-operations operation)))
+                        (or (not mutation?)
+                            (single-effect-operations operation)
+                            (= "NOT_DISPATCHED" (.name (.outcome ^ServerClosedException cause)))))
                    (case (.name (.outcome ^ServerClosedException cause))
                      "NOT_DISPATCHED" :not-dispatched
                      "COMPLETE" :complete

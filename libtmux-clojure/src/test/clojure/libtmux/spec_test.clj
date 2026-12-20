@@ -4,11 +4,13 @@
             [libtmux.async :as async]
             [libtmux.control :as control]
             [libtmux.core :as core]
+            [libtmux.core-test :as core-test]
             [libtmux.data :as data]
             [libtmux.spec :as spec])
   (:import [io.github.libtmux Session_]
+           [io.github.libtmux.control ControlEvent]
            [java.time Duration]
-           [java.util ArrayList]))
+           [java.util ArrayList Optional]))
 
 (deftest specs-validate-core-shapes-and-instrument
   (is (true? (spec/conforms? :tmux/open-options {:socket-name "demo"})))
@@ -32,13 +34,25 @@
   (is (false? (spec/conforms? :tmux/watch-options {:attach-timeout 500})))
   (is (true? (spec/conforms? :tmux/subscribe-options {:encoding :utf-8 :capacity 16 :max-bytes 1024})))
   (is (false? (spec/conforms? :tmux/subscribe-options {:encoding :latin1})))
-  (is (true? (spec/conforms? :stream/delivery {:stream/status :event
-                                               :event/sequence 1
-                                               :tmux/identity {:tmux/realm "r" :tmux/server "s" :tmux/pid 1}
-                                               :event {:event/type :session-renamed
-                                                       :event/kind "session-renamed"
-                                                       :event/fields {}}
-                                               :loss {:upstream/events 0}})))
+  (let [ev-empty (data/from-control-event (ControlEvent. "sessions-changed" [] (Optional/empty)))
+        ev-renamed (data/from-control-event (ControlEvent. "session-renamed" ["$0" "demo"] (Optional/empty)))]
+    (is (true? (spec/conforms? :stream/event ev-empty)))
+    (is (true? (spec/conforms? :stream/event ev-renamed)))
+    (is (true? (spec/conforms? :stream/delivery {:stream/status :event
+                                                 :event/sequence 1
+                                                 :tmux/identity {:tmux/realm "r" :tmux/server "s" :tmux/pid 1}
+                                                 :event ev-renamed
+                                                 :loss {:upstream/events 0}})))
+    (is (false? (spec/conforms? :stream/event (assoc ev-renamed :event/fields {}))))
+    (is (false? (spec/conforms? :stream/event (dissoc ev-renamed :event/value))))
+    (is (false? (spec/conforms? :stream/delivery {:stream/status :event
+                                                  :event (assoc ev-renamed :event/fields {})}))))
+  (with-open [server (core-test/mock-server-with-graph (atom []))]
+    (let [snap (core/snapshot! server)]
+      (is (true? (spec/conforms? :tmux/session (first (:tmux/sessions snap)))))
+      (is (true? (spec/conforms? :tmux/window (first (:tmux/windows snap)))))
+      (is (true? (spec/conforms? :tmux/pane (first (:tmux/panes snap)))))
+      (is (true? (spec/conforms? :tmux/client (first (:tmux/clients snap)))))))
   (is (true? (spec/conforms? :stream/delivery {:stream/status :event
                                                :event/sequence 1 :pane/id "%0"
                                                :output/text "hi"
