@@ -277,3 +277,26 @@
                     "PROTOCOL_FAILURE" :protocol-failure
                     "UNKNOWN" :unknown))
         (str "unmapped EndReason: " reason))))
+
+(deftest perform-classifies-server-errors-and-includes-effects
+  (let [perform! #'control/perform!]
+    (doseq [[op cause expected-error expected-dispatch expected-effects]
+            [[:control/await-newer
+              (io.github.libtmux.exception.ServerUnavailableException. "down")
+              :tmux/server-unavailable :unknown :none]
+             [:control/await-newer
+              (io.github.libtmux.exception.ServerClosedException.
+               "closed" io.github.libtmux.transport.DispatchOutcome/NOT_DISPATCHED)
+              :tmux/closed :not-dispatched :none]
+             [:control/send
+              (io.github.libtmux.exception.CommandRejectedException.
+               "rejected" "send-keys" 1 ["can't find pane: %1"])
+              :tmux/not-found :unknown :possible]]]
+      (let [err (try (perform! op #(throw cause))
+                     nil
+                     (catch clojure.lang.ExceptionInfo e e))
+            data (ex-data err)]
+        (is (= expected-error (:tmux/error data)))
+        (is (= op (:tmux/operation data)))
+        (is (= expected-dispatch (:tmux/dispatch data)))
+        (is (= expected-effects (:tmux/effects data)))))))

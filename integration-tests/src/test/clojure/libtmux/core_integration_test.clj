@@ -374,7 +374,24 @@
        (tmux/previous-window! session)
        (tmux/last-window! session)
        (tmux/set-history-limit! session 5000)
-       (is (map? (tmux/options! server :global)))))))
+       (is (map? (tmux/options! server :global)))
+       ;; Additional verbs: source-file!, within, dead?, relative resize!, pipe-pane!/stop-piping!, respawn!
+       (let [cfg (java.nio.file.Files/createTempFile "libtmux-clj-src-" ".conf"
+                                                     (make-array java.nio.file.attribute.FileAttribute 0))]
+         (try
+           (spit (.toFile cfg) "set-option -g @clj_sourced yes\n")
+           (tmux/source-file! server cfg)
+           (is (= "yes" (get (tmux/options! server :global) "@clj_sourced")))
+           (finally
+             (java.nio.file.Files/deleteIfExists cfg))))
+       (let [bounded (tmux/within server (java.time.Duration/ofSeconds 2))]
+         (is (true? (tmux/alive? bounded))))
+       (is (false? (tmux/dead? pane)))
+       (tmux/resize! pane :up 1)
+       (tmux/pipe-pane! pane "cat >/dev/null")
+       (tmux/stop-piping! pane)
+       (tmux/respawn! pane ["/bin/cat"])
+       (is (false? (tmux/dead? pane)))))))
 
 (deftest control-watch-observes-rename-on-37-plus-or-refuses-cleanly
   (fixture/with-owned-server
@@ -400,4 +417,8 @@
            (libtmux.control/close! w)
            (let [ended (libtmux.control/await-newer! w 999999 (java.time.Duration/ZERO))]
              (is (= :terminal (:stream/status ended)))
-             (is (= :closed (get-in ended [:stream/terminal :reason]))))))))))
+             (is (= :closed (get-in ended [:stream/terminal :reason]))))
+           (with-open [^AutoCloseable conn (libtmux.control/attach! session (java.time.Duration/ofSeconds 5))
+                       ^AutoCloseable events (libtmux.control/subscribe-events! conn {:capacity 16})]
+             (is (true? (libtmux.control/alive? conn)))
+             (is (some? events)))))))))
