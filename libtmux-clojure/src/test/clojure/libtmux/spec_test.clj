@@ -35,9 +35,15 @@
   (is (true? (spec/conforms? :tmux/subscribe-options {:encoding :utf-8 :capacity 16 :max-bytes 1024})))
   (is (false? (spec/conforms? :tmux/subscribe-options {:encoding :latin1})))
   (let [ev-empty (data/from-control-event (ControlEvent. "sessions-changed" [] (Optional/empty)))
-        ev-renamed (data/from-control-event (ControlEvent. "session-renamed" ["$0" "demo"] (Optional/empty)))]
+        ev-renamed (data/from-control-event (ControlEvent. "session-renamed" ["$0" "demo"] (Optional/empty)))
+        ev-valued (data/from-control-event (ControlEvent. "subscription-changed" ["sub" "$0" "@0" "0" "%0"] (Optional/of "val")))
+        ev-layout (data/from-control-event (ControlEvent. "layout-change" ["@0" "bb62,80x24,0,0,0"] (Optional/empty)))]
     (is (true? (spec/conforms? :stream/event ev-empty)))
     (is (true? (spec/conforms? :stream/event ev-renamed)))
+    (is (true? (spec/conforms? :stream/event ev-valued)))
+    (is (= "val" (:event/value ev-valued)))
+    (is (true? (spec/conforms? :stream/event ev-layout)))
+    (is (= :layout-changed (:event/type ev-layout)))
     (is (true? (spec/conforms? :stream/delivery {:stream/status :event
                                                  :event/sequence 1
                                                  :tmux/identity {:tmux/realm "r" :tmux/server "s" :tmux/pid 1}
@@ -52,7 +58,11 @@
       (is (true? (spec/conforms? :tmux/session (first (:tmux/sessions snap)))))
       (is (true? (spec/conforms? :tmux/window (first (:tmux/windows snap)))))
       (is (true? (spec/conforms? :tmux/pane (first (:tmux/panes snap)))))
-      (is (true? (spec/conforms? :tmux/client (first (:tmux/clients snap)))))))
+      (is (true? (spec/conforms? :tmux/client (first (:tmux/clients snap)))))
+      (is (true? (spec/conforms? :tmux/client {:client/name "/dev/pts/detached"
+                                               :client/session nil
+                                               :client/active-window nil
+                                               :client/active-pane nil})))))
   (is (true? (spec/conforms? :stream/delivery {:stream/status :event
                                                :event/sequence 1 :pane/id "%0"
                                                :output/text "hi"
