@@ -191,8 +191,6 @@
 (s/def :stream/status #{:event :gap :timeout :terminal})
 (s/def :stream/terminal map?)
 (s/def :event/sequence integer?)
-(s/def :loss/events integer?)
-(s/def :loss/bytes integer?)
 (s/def :stream/loss map?)
 (s/def :stream/epoch integer?)
 (s/def :stream/snapshot map?)
@@ -248,7 +246,7 @@
   :args (s/cat :target any? :name :tmux/no-nul))
 
 (s/fdef core/resize!
-  :args (s/alt :absolute (s/cat :target any? :dimensions any?)
+  :args (s/alt :absolute (s/cat :target any? :width :tmux/positive-int :height :tmux/positive-int)
                :relative (s/cat :pane any? :direction #{:up :down :left :right}
                                 :cells :tmux/positive-int)))
 
