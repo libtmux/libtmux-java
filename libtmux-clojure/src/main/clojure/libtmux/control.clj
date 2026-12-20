@@ -29,7 +29,7 @@
    (throw (ex-info (case reason
                      :unknown-key "Unknown option key for control operation"
                      :missing-ref "Captured data has no :tmux/ref handle"
-                     :edited-observation "Captured map fields do not match its :tmux/ref handle"
+                     :edited-observation "Captured map identity or placement fields do not match its :tmux/ref handle"
                      :wrong-target "Unexpected target handle for control operation"
                      "Invalid control operation arguments")
                    (cond-> {:tmux/error :tmux/validation :tmux/operation operation
@@ -355,7 +355,8 @@
     (perform! :control/await-newer
               #(let [opt (.awaitNewer mirror (long epoch) ^Duration timeout)]
                  (if (.isPresent opt)
-                   (let [cap (.currentCapture mirror)
+                   (let [;; ServerMirror.awaitNewer returns Optional<View> without CapturedServer.
+                         cap (.currentCapture mirror)
                          new-epoch (.epoch cap)]
                      {:stream/status :event
                       :epoch new-epoch

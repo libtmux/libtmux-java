@@ -55,7 +55,8 @@ and `:decoder-capacity` (default 1024) forward to
 Closing the events channel or
 adapter stops blocked reads and puts. A stopped outcome retains the final
 `:upstream/terminal`, including loss, cause and trailing text. Adapter loss
-stays separate under `:adapter/events`. The borrowed connection remains open.
+stays separate under `:adapter/events` (counting each discarded `:event` or
+`:gap` delivery). The borrowed connection remains open.
 Borrow a connection from
 [`libtmux.control/attach!`][api:libtmux.control/attach!]; read
 [`events`][api:libtmux.core-async/events] and
