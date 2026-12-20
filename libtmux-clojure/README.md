@@ -81,8 +81,10 @@ also stops the tmux server it started and removes that server's directory.
   cardinality, and Java predicate adapters.
 - [`libtmux.async`][async-api] — bounded tasks, deadlines, cancellation, and
   CompletionStage interop.
-- [`libtmux.control`][control-api] — explicit control replies and owned
-  output subscriptions.
+- [`libtmux.control`][control-api] — explicit control replies, `ServerMirror`
+  watchers, and owned output subscriptions.
+- [`libtmux.spec`][spec-api] — optional zero-dependency `clojure.spec.alpha`
+  specs and `instrument`/`unstrument` helpers.
 
 ## Run complete programs
 
@@ -96,8 +98,9 @@ checks its displayed result.
 
 ## What it leaves out
 
-- **No hidden refreshes.** Acquisition and mutation end in `!`; captured
-  traversal and native `filter`, `map`, `into`, and transducers stay local.
+- **No hidden refreshes.** Acquisition and mutation end in `!` (live boolean
+  probes `alive?`, `has-session?`, and `dead?` end in `?`); captured traversal
+  and native `filter`, `map`, `into`, and transducers stay local.
 - **No second query engine.** Use Clojure predicates for local logic, or adapt
   a canonical Java `FilterExpr` when its model and serialization semantics
   matter. The façade does not yet accept an EDN query language.
@@ -156,6 +159,7 @@ run `:libtmux-clojure:clojureApiJar`; the generated site starts at
 [data-api]: ../docs/guide/clojure-api.md#libtmuxdata
 [guide]: ../docs/guide/clojure.md
 [guide-streaming]: ../docs/guide/clojure.md#lifecycle-streaming-and-optional-adapters
+[spec-api]: ../docs/guide/clojure-api.md#libtmuxspec
 [java-core]: ../libtmux/README.md
 [mcp-guide]: ../docs/guide/mcp.md
 [programs]: ../examples/api/README.md#clojure-programs

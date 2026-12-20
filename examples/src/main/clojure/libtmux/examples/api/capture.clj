@@ -8,7 +8,7 @@
 (defn -main [& _]
   (with-open [server (tm/start!)]
     (let [session (tm/new-session! server {:name "api-capture" :command ["/bin/sh"]})
-          pane (:tmux/ref (data/exactly-one (data/panes session)))]
+          pane (data/exactly-one (data/panes session))]
       (doseq [word ["keys" "line"]]
         (tm/send-literal! pane (str "printf 'api-%s\\n' " word))
         (tm/send-keys! pane ["Enter"])

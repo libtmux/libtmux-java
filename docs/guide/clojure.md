@@ -41,7 +41,7 @@ the Java refs required for effects or Java filter evaluation.
 Acquisition returns eager captured values. A lazy `filter` or `map` over those
 values reads only Clojure data, so it can escape the `with-open` scope. An I/O
 operation such as `capture!` is different: realize it inside the scope that
-owns its server. Do not return `(map #(tm/capture! (:tmux/ref %)) panes)` from
+owns its server. Do not return `(map #(tm/capture! %) panes)` from
 `with-open`; use `mapv`, `into`, or another eager reduction before closing.
 
 <!-- clojure-snippet: fixture -->
@@ -60,7 +60,7 @@ owns its server. Do not return `(map #(tm/capture! (:tmux/ref %)) panes)` from
           {:lazy-names (->> (tm/sessions! server)
                             (filter #(= "docs-lazy" (:session/name %)))
                             (map :session/name))
-           :captures (mapv #(tm/capture! (:tmux/ref %) {:from :history})
+           :captures (mapv #(tm/capture! % {:from :history})
                            [pane])}))]
   [(vec lazy-names) (count captures)])
 ;; => [["docs-lazy"] 1]
@@ -114,10 +114,12 @@ effect.
 
 ## Effects, errors and execution modes
 
-Every effect in `libtmux.core` takes a Java ref from `:tmux/ref`; a captured map
-is not an editable remote object. `new-session!`, `rename!`, `split-pane!` and
-`refresh!` return new captured values when they can recapture the result. Void
-operations return `nil`.
+Every effect in `libtmux.core` accepts either a Java ref from `:tmux/ref` or a
+captured map whose identity and placement fields match its handle; a captured
+map is not an editable remote object, and editing those fields is refused before
+dispatch. `new-session!`, `rename!`, `split-pane!` and `refresh!` return new
+captured values when they can recapture the result. Void operations return
+`nil`.
 
 Validation errors include `:tmux/phase :validation` and
 `:tmux/dispatch :not-dispatched`. Transport and mutation failures retain the
@@ -206,11 +208,11 @@ the program in the pane has finished processing input.
   (with-open [server (tm/open! {:socket-path socket-path
            :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (let [session (tm/new-session! server {:name "docs-layout"})
-          window (tm/new-window! (:tmux/ref session)
+          window (tm/new-window! session
                                  {:name "docs-layout-window" :detached? true})
           pane (first (data/panes window))
-          _ (tm/apply-layout! (:tmux/ref window) (:window/layout window))
-          split (tm/split-pane! (:tmux/ref pane)
+          _ (tm/apply-layout! window (:window/layout window))
+          split (tm/split-pane! pane
                                 {:direction :right :percent 30})]
       [(:window/name window) (= (:tmux/link pane) (:tmux/link split))])))
 ;; => ["docs-layout-window" true]
@@ -229,10 +231,10 @@ the program in the pane has finished processing input.
            :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (let [session (tm/new-session! server {:name "docs-literal"})
           pane (first (data/panes (first (data/windows session))))]
-      (tm/send-literal! (:tmux/ref pane) "printf docs-literal")
-      (tm/send-keys! (:tmux/ref pane) ["Enter"])
+      (tm/send-literal! pane "printf docs-literal")
+      (tm/send-keys! pane ["Enter"])
       (boolean (some #(str/includes? % "docs-literal")
-                     (tm/capture! (:tmux/ref pane) {:from :history}))))))
+                     (tm/capture! pane {:from :history}))))))
 ;; => true
 ```
 
@@ -255,10 +257,10 @@ does not silently target a remaining link in another session.
     (let [first-session (tm/new-session! server {:name "docs-link-first"})
           second-session (tm/new-session! server {:name "docs-link-second"})
           window (first (data/windows first-session))]
-      (tm/link-window! (:tmux/ref window) (:tmux/ref second-session))
+      (tm/link-window! window second-session)
       (let [linked (first (filter #(= (:window/id window) (:window/id %))
                                   (data/windows
-                                   (tm/refresh! (:tmux/ref second-session)))))]
+                                   (tm/refresh! second-session))))]
         [(data/same-entity? window linked) (data/same-link? window linked)]))))
 ;; => [true false]
 ```
@@ -308,8 +310,7 @@ that read times out, the same stream reports output from a new window.
 ```clojure
 (require '[libtmux.control :as control]
          '[libtmux.core :as tm])
-(import '[java.lang AutoCloseable]
-        '[java.time Duration])
+(import '[java.time Duration])
 
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
@@ -318,8 +319,8 @@ that read times out, the same stream reports output from a new window.
                                 :binary (System/getProperty
                                          "libtmux.docs.binary")})
               connection (control/attach!
-                          (:tmux/ref (tm/new-session! server
-                                      {:name "quiet" :command ["/bin/cat"]}))
+                          (tm/new-session! server
+                                           {:name "quiet" :command ["/bin/cat"]})
                           (Duration/ofSeconds 2))
               stream (control/subscribe! connection {:capacity 64
                                                       :max-bytes 65536})]
@@ -350,7 +351,7 @@ that read times out, the same stream reports output from a new window.
                                 :binary (System/getProperty
                                          "libtmux.docs.binary")})
               connection (control/attach!
-                          (:tmux/ref (first (tm/sessions! server)))
+                          (first (tm/sessions! server))
                           (Duration/ofSeconds 2))]
     (let [owner (adapter/observe! connection)
           pane (first (:reply/lines
