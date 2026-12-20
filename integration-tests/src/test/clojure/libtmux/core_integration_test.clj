@@ -388,8 +388,25 @@
          (is (true? (tmux/alive? bounded))))
        (is (false? (tmux/dead? pane)))
        (tmux/resize! pane :up 1)
-       (tmux/pipe-pane! pane "cat >/dev/null")
-       (tmux/stop-piping! pane)
+       (let [pipe-out (java.nio.file.Files/createTempFile "libtmux-clj-pipe-" ".log"
+                                                          (make-array java.nio.file.attribute.FileAttribute 0))]
+         (try
+           (tmux/pipe-pane! pane (str "cat >> " (.toString pipe-out)))
+           (tmux/send-line! pane "printf 'pipe-%s\\n' proof")
+           (is (#{:appeared :present-at-entry}
+                (tmux/await-text! pane "pipe-proof" (java.time.Duration/ofSeconds 3))))
+           (tmux/stop-piping! pane)
+           (let [deadline (+ (System/nanoTime) (.toNanos (java.time.Duration/ofSeconds 2)))]
+             (loop []
+               (let [text (slurp (.toFile pipe-out))]
+                 (when (and (not (.contains ^String text "pipe-proof"))
+                            (< (System/nanoTime) deadline))
+                   (Thread/sleep 25)
+                   (recur))))
+             (is (.contains ^String (slurp (.toFile pipe-out)) "pipe-proof")))
+           (finally
+             (tmux/stop-piping! pane)
+             (java.nio.file.Files/deleteIfExists pipe-out))))
        (tmux/respawn! pane ["/bin/cat"])
        (is (false? (tmux/dead? pane)))))))
 

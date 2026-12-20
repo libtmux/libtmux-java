@@ -1,6 +1,7 @@
 (ns libtmux.spec-test
   (:require [clojure.spec.alpha :as s]
             [clojure.test :refer [deftest is]]
+            [libtmux.async :as async]
             [libtmux.control :as control]
             [libtmux.core :as core]
             [libtmux.data :as data]
@@ -31,9 +32,18 @@
   (is (false? (spec/conforms? :tmux/watch-options {:attach-timeout 500})))
   (is (true? (spec/conforms? :tmux/subscribe-options {:encoding :utf-8 :capacity 16 :max-bytes 1024})))
   (is (false? (spec/conforms? :tmux/subscribe-options {:encoding :latin1})))
-  (is (true? (spec/conforms? :stream/delivery {:stream/status :event})))
+  (is (true? (spec/conforms? :stream/delivery {:stream/status :event
+                                               :event/sequence 1 :pane/id "%0"
+                                               :loss {:upstream/events 0}})))
+  (is (true? (spec/conforms? :stream/delivery {:stream/status :gap :event/sequence 2
+                                               :loss {:upstream/events 3}})))
   (is (true? (spec/conforms? :stream/delivery {:stream/status :terminal :stream/terminal {:reason :closed}})))
   (is (false? (spec/conforms? :stream/delivery {:stream/status :terminal})))
+  (is (true? (spec/conforms? :tmux/runtime-options {:max-running 2 :queue-limit 8
+                                                    :close-timeout (Duration/ofSeconds 1)})))
+  (is (false? (spec/conforms? :tmux/runtime-options {:max-running 1})))
+  (is (true? (spec/conforms? :tmux/submit-options {:kind :wait :timeout (Duration/ofSeconds 1)})))
+  (is (false? (spec/conforms? :tmux/submit-options {:kind :unknown})))
   (is (true? (spec/conforms? :tmux/environment {"FOO" "bar"})))
   (is (false? (spec/conforms? :tmux/environment {"FOO=BAR" "baz"})))
   (is (true? (spec/conforms? :tmux/run-result
@@ -62,6 +72,14 @@
     (let [err (try (core/capture! nil {:from :bogus}) nil (catch clojure.lang.ExceptionInfo e e))]
       (is (contains? (ex-data err) ::s/problems)))
     (let [err (try (control/watch! nil {:refresh-timeout (Duration/ofSeconds 1)})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
+    (let [err (try (async/runtime! {:max-running 1})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
+    (let [err (try (core/new-session! nil {:name 42})
                    nil
                    (catch clojure.lang.ExceptionInfo e e))]
       (is (contains? (ex-data err) ::s/problems)))
