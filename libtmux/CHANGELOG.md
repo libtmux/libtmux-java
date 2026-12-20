@@ -22,6 +22,12 @@ changelog](../CHANGELOG.md).
   occurrence, and read incarnation-safe mirror snapshots without altering
   existing `Pane` or `ServerMirror` methods. (#339)
 
+### Fixed
+
+- **`Pane.splitAtLink` names the created pane id when post-split confirmation
+  throws `TargetGoneException`.** Matches the method's documented contract so
+  callers can inspect the pane before retrying. (#346)
+
 ## 0.1.3 — 2026-12-19
 
 ### Added
