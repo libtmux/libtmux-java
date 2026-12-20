@@ -58,11 +58,6 @@
 (defn- execute! [^ExecutorService executor ^Runnable task]
   (.execute executor task))
 
-(defn- duration? [x]
-  (and (instance? Duration x)
-       (not (.isNegative ^Duration x))
-       (not (.isZero ^Duration x))))
-
 (defn- duration->nanos ^long [^Duration duration]
   (try (.toNanos duration)
        (catch ArithmeticException _ Long/MAX_VALUE)))
@@ -98,7 +93,7 @@
         (throw (IllegalArgumentException. "max-running must be at least 2")))
       (when-not (and (integer? queue-limit) (<= 1 queue-limit Integer/MAX_VALUE))
         (throw (IllegalArgumentException. "queue-limit must be positive")))
-      (when-not (duration? close-timeout)
+      (when-not (core/positive-duration? close-timeout)
         (throw (IllegalArgumentException. "close-timeout must be a positive Duration")))
       (AsyncRuntime. (executor (dec max-running) queue-limit "libtmux-work")
                      (executor 1 queue-limit "libtmux-wait")
@@ -233,7 +228,7 @@
       (when @(.-closed runtime) (throw (IllegalStateException. "runtime is closed")))
       (when-not (#{:ordinary :wait} kind)
         (throw (IllegalArgumentException. "task kind must be :ordinary or :wait")))
-      (when-not (or (nil? timeout) (duration? timeout))
+      (when-not (or (nil? timeout) (core/positive-duration? timeout))
         (throw (IllegalArgumentException. "timeout must be a positive Duration")))
       (let [global (.-admission runtime)
             wait-permit (when (= :wait kind) (.-wait-admission runtime))

@@ -438,4 +438,18 @@
            (with-open [^AutoCloseable conn (libtmux.control/attach! session (java.time.Duration/ofSeconds 5))
                        ^AutoCloseable events (libtmux.control/subscribe-events! conn {:capacity 16})]
              (is (true? (libtmux.control/alive? conn)))
-             (is (some? events)))))))))
+             (tmux/rename! session "watched-event-check")
+             (let [ev (loop [tries 0]
+                        (let [msg (libtmux.control/next! events (java.time.Duration/ofSeconds 2))]
+                          (cond
+                            (and (= :event (:stream/status msg))
+                                 (= :session-renamed (get-in msg [:event :event/type]))
+                                 (= "watched-event-check" (get-in msg [:event :session/name])))
+                            msg
+                            (and (= :event (:stream/status msg)) (< tries 10))
+                            (recur (inc tries))
+                            :else msg)))]
+               (is (= :event (:stream/status ev)))
+               (is (= :session-renamed (get-in ev [:event :event/type])))
+               (is (= "session-renamed" (get-in ev [:event :event/kind])))
+               (is (= "watched-event-check" (get-in ev [:event :session/name])))))))))))

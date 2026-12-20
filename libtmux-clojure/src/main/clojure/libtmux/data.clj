@@ -2,7 +2,17 @@
   "Pure captured values from [[libtmux.core/snapshot!]].
   Traverse with [[windows]] and [[panes]], select with [[matching]], or detach with [[data]]."
   (:require [clojure.core.protocols :as p])
-  (:import [io.github.libtmux CapturedServer Client Pane ServerIdentity Session Window]
+  (:import [io.github.libtmux CapturedServer Client Pane PaneId ServerIdentity Session SessionId
+            Window WindowId WindowLayout WindowLayout$Json]
+           [io.github.libtmux.control ControlEvent Notification$ClientDetached
+            Notification$ClientSessionChanged Notification$ConfigError Notification$Continue
+            Notification$Exit Notification$LayoutChanged Notification$Message
+            Notification$PaneModeChanged Notification$PasteBufferChanged
+            Notification$PasteBufferDeleted Notification$Pause Notification$SessionChanged
+            Notification$SessionRenamed Notification$SessionWindowChanged
+            Notification$SessionsChanged Notification$SubscriptionChanged
+            Notification$WindowAdded Notification$WindowClosed Notification$WindowPaneChanged
+            Notification$WindowRenamed]
            [io.github.libtmux.query FilterExpr]
            [io.github.libtmux.snapshot WindowContext]
            [java.time Instant]
@@ -296,6 +306,118 @@
      :tmux/panes ps
      :tmux/clients (mapv #(client-entry server by-id %) (.clients capture))}))
 
+(defn- notification-data [notification]
+  (cond
+    (instance? Notification$WindowAdded notification)
+    (let [^Notification$WindowAdded n notification]
+      {:event/type :window-added
+       :window/id (.value ^WindowId (.window n))
+       :event/attached? (.attached n)})
+    (instance? Notification$WindowClosed notification)
+    (let [^Notification$WindowClosed n notification]
+      {:event/type :window-closed
+       :window/id (.value ^WindowId (.window n))
+       :event/attached? (.attached n)})
+    (instance? Notification$WindowRenamed notification)
+    (let [^Notification$WindowRenamed n notification]
+      {:event/type :window-renamed
+       :window/id (.value ^WindowId (.window n))
+       :window/name (.name n)
+       :event/attached? (.attached n)})
+    (instance? Notification$WindowPaneChanged notification)
+    (let [^Notification$WindowPaneChanged n notification]
+      {:event/type :window-pane-changed
+       :window/id (.value ^WindowId (.window n))
+       :pane/id (.value ^PaneId (.pane n))})
+    (instance? Notification$LayoutChanged notification)
+    (let [^Notification$LayoutChanged n notification
+          ^WindowLayout layout (.layout n)]
+      {:event/type :layout-changed
+       :window/id (.value ^WindowId (.window n))
+       :window/layout (.value layout)
+       :window/layout-format (if (instance? WindowLayout$Json layout) :json :classic)})
+    (instance? Notification$SessionChanged notification)
+    (let [^Notification$SessionChanged n notification]
+      {:event/type :session-changed
+       :session/id (.value ^SessionId (.session n))
+       :session/name (.name n)})
+    (instance? Notification$SessionRenamed notification)
+    (let [^Notification$SessionRenamed n notification]
+      {:event/type :session-renamed
+       :session/id (.value ^SessionId (.session n))
+       :session/name (.name n)})
+    (instance? Notification$SessionsChanged notification)
+    {:event/type :sessions-changed}
+    (instance? Notification$SessionWindowChanged notification)
+    (let [^Notification$SessionWindowChanged n notification]
+      {:event/type :session-window-changed
+       :session/id (.value ^SessionId (.session n))
+       :window/id (.value ^WindowId (.window n))})
+    (instance? Notification$ClientSessionChanged notification)
+    (let [^Notification$ClientSessionChanged n notification]
+      {:event/type :client-session-changed
+       :client/name (.client n)
+       :session/id (.value ^SessionId (.session n))
+       :session/name (.name n)})
+    (instance? Notification$ClientDetached notification)
+    (let [^Notification$ClientDetached n notification]
+      {:event/type :client-detached
+       :client/name (.client n)})
+    (instance? Notification$PaneModeChanged notification)
+    (let [^Notification$PaneModeChanged n notification]
+      {:event/type :pane-mode-changed
+       :pane/id (.value ^PaneId (.pane n))})
+    (instance? Notification$PasteBufferChanged notification)
+    (let [^Notification$PasteBufferChanged n notification]
+      {:event/type :paste-buffer-changed
+       :buffer/name (.buffer n)})
+    (instance? Notification$PasteBufferDeleted notification)
+    (let [^Notification$PasteBufferDeleted n notification]
+      {:event/type :paste-buffer-deleted
+       :buffer/name (.buffer n)})
+    (instance? Notification$SubscriptionChanged notification)
+    (let [^Notification$SubscriptionChanged n notification
+          ^SessionId sid (.orElse (.session n) nil)
+          ^WindowId wid (.orElse (.window n) nil)
+          ^PaneId pid (.orElse (.pane n) nil)]
+      (cond-> {:event/type :subscription-changed
+               :subscription/name (.name n)
+               :subscription/value (.value n)}
+        sid (assoc :session/id (.value sid))
+        wid (assoc :window/id (.value wid))
+        pid (assoc :pane/id (.value pid))))
+    (instance? Notification$Pause notification)
+    (let [^Notification$Pause n notification]
+      {:event/type :pause
+       :pane/id (.value ^PaneId (.pane n))})
+    (instance? Notification$Continue notification)
+    (let [^Notification$Continue n notification]
+      {:event/type :continue
+       :pane/id (.value ^PaneId (.pane n))})
+    (instance? Notification$Message notification)
+    (let [^Notification$Message n notification]
+      {:event/type :message
+       :event/text (.text n)})
+    (instance? Notification$ConfigError notification)
+    (let [^Notification$ConfigError n notification]
+      {:event/type :config-error
+       :event/cause (.cause n)})
+    (instance? Notification$Exit notification)
+    (let [^Notification$Exit n notification]
+      (cond-> {:event/type :exit}
+        (.isPresent (.reason n)) (assoc :event/reason (.get (.reason n)))))
+    :else {:event/type :unknown}))
+
+(defn from-control-event
+  "Converts a Java `ControlEvent` into an EDN-safe Clojure map.
+  Always carries `:event/kind`, `:event/type`, `:event/fields`, and `:event/value`,
+  plus variant-specific namespaced keys for each typed `Notification`."
+  [^ControlEvent event]
+  (merge {:event/kind (.kind event)
+          :event/fields (vec (.fields event))
+          :event/value (.orElse (.value event) nil)}
+         (notification-data (.notification event))))
+
 (extend-protocol p/Datafiable
   CapturedServer
   (datafy [capture] (from-capture capture))
@@ -306,7 +428,9 @@
   Pane
   (datafy [pane] (from-pane pane))
   Client
-  (datafy [client] (from-client client)))
+  (datafy [client] (from-client client))
+  ControlEvent
+  (datafy [event] (from-control-event event)))
 
 (defn- invalid-diff! [message reason]
   (throw (ex-info message
