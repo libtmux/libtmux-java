@@ -330,9 +330,10 @@ the `default`, `minimal`, `window`, `pane` and `verbose` presets, or a template.
 - Python shell commands and extension workspaces use `TMUX_WORKSPACE_PYTHON`
   (default `python3`) with tmuxp 1.74.0 installed.
 - The interpreter's libtmux must also declare
-  `TMUX_OPTIONAL_FEATURE_POLICY_VERSION >= 2`. No released libtmux does yet; it
-  comes with [tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780).
-  Until then, install libtmux from that source, or skip `shell` and extensions.
+  `TMUX_OPTIONAL_FEATURE_POLICY_VERSION >= 2`. No PyPI release does yet;
+  [tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780)
+  carries `= 2` at commit `a808d24d` (see the
+  [hold note](#python-bridge-hold) below and [#336](https://github.com/libtmux/libtmux-java/issues/336)).
 - The version is checked before any input workspace changes.
 - Nonempty `plugins`, `workspace_builder`, or `workspace_builder_paths` select
   the bridge.
@@ -370,11 +371,27 @@ the `default`, `minimal`, `window`, `pane` and `verbose` presets, or a template.
 - Python builders and plugins remain executable user code with their own
   mutation and cleanup behavior.
 
-The Python bridge requires tmuxp 1.74.0 and a Python libtmux whose minimum is
-tmux 3.3a or newer and whose integer optional-feature policy marker is at least
-2. Both the runtime probe and the child check it before extension or shell code
-runs; see the [migration notes](../../MIGRATION.md). Native loading retains the
-core floor and does not acquire control.
+### Python bridge hold
+
+The Python bridge requires `tmuxp 1.74.0` and a Python `libtmux` whose minimum
+is tmux `3.3a` or newer and whose integer `TMUX_OPTIONAL_FEATURE_POLICY_VERSION`
+is at least `2`. Both the runtime probe and the child verify both checks before
+extension or shell code runs; see the [migration notes](../../MIGRATION.md).
+
+- Released `libtmux 0.65.0` shipped the `3.3a` minimum
+  ([tmux-python/libtmux#888](https://github.com/tmux-python/libtmux/pull/888));
+  `tmuxp 1.84.0` requires `libtmux~=0.70.0`, which still lacks
+  `TMUX_OPTIONAL_FEATURE_POLICY_VERSION`.
+- [tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780)
+  remains open and is listed under `0.73.0 and later` in
+  [tmux-python/libtmux#907](https://github.com/tmux-python/libtmux/issues/907)
+  (tracked in [#336](https://github.com/libtmux/libtmux-java/issues/336)).
+- Commit `a808d24d` of `#780` still defines
+  `TMUX_OPTIONAL_FEATURE_POLICY_VERSION = 2` (`src/libtmux/common.py:96`), while
+  the PR body states an intent to replace it with
+  `libtmux._internal.support.require_commands`. If `#780` drops the integer
+  marker, this bridge must update its preflight before adopting that release.
+- Native loading retains the core floor and does not require Python.
 
 ## Subprocesses
 

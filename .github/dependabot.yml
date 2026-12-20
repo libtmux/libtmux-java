@@ -28,6 +28,9 @@ updates:
       day: "wednesday"
       time: "09:00"
       timezone: "UTC"
+    ignore:
+      # Held on 1.74.0 until tmux-python/libtmux#780 ships (0.73.0+ per #907); see #336.
+      - dependency-name: "tmuxp"
     groups:
       scripts:
         patterns: ["*"]
