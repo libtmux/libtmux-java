@@ -614,3 +614,26 @@
         (is (= :validation (:tmux/phase (ex-data err))))
         (is (= :not-dispatched (:tmux/dispatch (ex-data err))))
         (is (= :none (:tmux/effects (ex-data err))))))))
+
+(deftest run-in-pane-preserves-server-closed-exception
+  (with-open [server (mock-server-with-graph (atom []))]
+    (let [pane (first (tmux/panes! server))]
+      (tmux/close! server)
+      (let [err (failure #(tmux/run-in-pane! pane "echo hi"))]
+        (is (some? err))
+        (is (= :tmux/closed (:tmux/error (ex-data err))))
+        (is (= :run-in-pane (:tmux/operation (ex-data err))))
+        (is (= :not-dispatched (:tmux/dispatch (ex-data err))))
+        (is (= :none (:tmux/effects (ex-data err)))))))
+  (let [override (fn [argv]
+                   (when (and (= "display-message" (first argv))
+                              (some #(.contains ^String % "pane_synchronized") argv))
+                     (throw (ServerClosedException. "closing mid-flight" DispatchOutcome/UNKNOWN))))]
+    (with-open [server (mock-server-with-graph (atom []) "4242" override)]
+      (let [pane (first (tmux/panes! server))
+            err (failure #(tmux/run-in-pane! pane "echo hi"))]
+        (is (some? err))
+        (is (= :tmux/closed (:tmux/error (ex-data err))))
+        (is (= :run-in-pane (:tmux/operation (ex-data err))))
+        (is (= :unknown (:tmux/dispatch (ex-data err))))
+        (is (= :possible (:tmux/effects (ex-data err))))))))
