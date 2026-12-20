@@ -12,6 +12,7 @@ dev = [
   "pytest-asyncio>=1.4",
   "ruff>=0.17.8",
   # The workspace CLI test extensions subclass the installed bridge builder.
+  # Held until tmux-python/libtmux#780 ships (0.73.0+ per #907); see issue #336.
   "tmuxp==1.74.0",
   "ty==1.5.0",
 ]
