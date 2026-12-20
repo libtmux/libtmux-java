@@ -361,7 +361,9 @@ EDN-safe maps decoded by `libtmux.data/from-control-event`. See the
         (let [ev (loop [tries 0]
                    (let [msg (control/next! events (Duration/ofMillis 500))]
                      (cond
-                       (= :session-renamed (get-in msg [:event :event/type])) msg
+                       (= :session-renamed (get-in msg [:event :event/type]))
+                       msg
+                       (= :terminal (:stream/status msg)) msg
                        (< tries 8) (recur (inc tries))
                        :else nil)))]
           [(:stream/status ev) (get-in ev [:event :event/type])])))))
@@ -489,15 +491,18 @@ and `:tmux/effects :none`. Inspect the sanitized subset with `core/error-summary
   `:tmux/dispatch` and `:tmux/effects`.
 - `:tmux/transport` — transport-level failure communicating with tmux.
 - `:tmux/invalid-data` / `:tmux/cardinality` — `libtmux.data` helper rejected
-  malformed captured data or found zero/multiple matches.
+  malformed captured data or found zero/multiple matches (these omit
+  `:tmux/effects`).
 - `:tmux/busy` — `libtmux.async/submit!` or `then!` admission is full
   (`:tmux/dispatch :not-dispatched`).
-- `:tmux/invalid-task-kind` — `libtmux.async/submit!` received an unsupported
-  `:kind` value.
+- `:tmux/invalid-task-kind` — `*execution-check*` rejected a `:wait` operation
+  inside an `:ordinary` task (invalid `:kind` options to `submit!` throw
+  `IllegalArgumentException`).
 - `:tmux/timeout` / `:tmux/cancelled` — deadline or cancellation won; inspect
   `:tmux/dispatch` before retrying.
 - `:tmux/cleanup-pending` — `close-runtime!` budget expired before worker
   cleanup finished.
+- `:tmux/failure` — fallback for any other unclassified `LibTmuxException`.
 
 ## Startup time and AOT
 
