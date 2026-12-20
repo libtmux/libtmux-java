@@ -521,8 +521,8 @@
   #{:raw :batch :chain :select :kill :link-window :unlink-window :move-window :join-pane
     :resize :apply-layout :select-layout :next-layout :previous-layout :rotate
     :synchronize-panes :next-window :previous-window :last-window :set-history-limit
-    :send-literal :send-keys :send-line :paste :break-pane :swap-panes :respawn
-    :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping :retitle
+    :send-literal :send-keys :send-line :swap-panes :respawn
+    :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping
     :source-file :run-shell :detach-client :switch-client :set-option :unset-option
     :set-environment :unset-environment :remove-environment :set-hook :append-hook
     :unset-hook :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
@@ -552,7 +552,8 @@
                    (and (not composed?) (instance? ServerClosedException cause)
                         (or (not mutation?)
                             (single-effect-operations operation)
-                            (= "NOT_DISPATCHED" (.name (.outcome ^ServerClosedException cause)))))
+                            (and (= :run-in-pane operation)
+                                 (= "NOT_DISPATCHED" (.name (.outcome ^ServerClosedException cause))))))
                    (case (.name (.outcome ^ServerClosedException cause))
                      "NOT_DISPATCHED" :not-dispatched
                      "COMPLETE" :complete

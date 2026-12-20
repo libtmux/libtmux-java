@@ -641,4 +641,12 @@
         err (translate :run-in-pane true (CommandRejectedException. "rejected" "send-keys" 1 ["boom"]))]
     (is (= :tmux/command-rejected (:tmux/error (ex-data err))))
     (is (= :unknown (:tmux/dispatch (ex-data err))))
-    (is (= :possible (:tmux/effects (ex-data err))))))
+    (is (= :possible (:tmux/effects (ex-data err)))))
+  (let [translate #'tmux/translate]
+    (doseq [op [:break-pane :retitle :paste]]
+      (let [rej (translate op true (CommandRejectedException. "rejected" "cmd" 1 ["boom"]))
+            closed (translate op true (ServerClosedException. "closed" DispatchOutcome/NOT_DISPATCHED))]
+        (is (= :unknown (:tmux/dispatch (ex-data rej))) (str op " rejected"))
+        (is (= :possible (:tmux/effects (ex-data rej))) (str op " rejected"))
+        (is (= :unknown (:tmux/dispatch (ex-data closed))) (str op " closed"))
+        (is (= :possible (:tmux/effects (ex-data closed))) (str op " closed"))))))
