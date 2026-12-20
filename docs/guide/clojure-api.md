@@ -29,20 +29,23 @@ and panes each have a directory below, grouped by what you do with them.
 ### What is on here: sessions
 
 A session is a captured map with `:session/` keys whose `:tmux/ref` is the Java
-Session. Functions that act on a session take that reference, and functions
-that read a capture take the map. They fall into a few groups:
+Session. Functions that act on a session accept either that reference or an
+unedited captured map, and functions that read a capture take the map. They
+fall into a few groups:
 
 **Finding sessions.** [`sessions!`][api:libtmux.core/sessions!] takes a fresh
 snapshot and returns every
-captured session, and [`find-session!`][api:libtmux.core/find-session!] looks
-one up by exact name and returns
-`nil` when tmux has none. [`snapshot!`][api:libtmux.core/snapshot!] captures
-sessions with their windows and
-panes, and [`refresh!`][api:libtmux.core/refresh!] reacquires one session from
-its reference.
+captured session, [`find-session!`][api:libtmux.core/find-session!] looks one up
+by exact name and returns
+`nil` when tmux has none, and [`has-session?`][api:libtmux.core/has-session?]
+checks existence. [`snapshot!`][api:libtmux.core/snapshot!]
+captures sessions with their windows and panes, and
+[`refresh!`][api:libtmux.core/refresh!] reacquires
+one session from its reference or map.
 
 - Acquire: [`sessions!`][api:libtmux.core/sessions!],
 [`find-session!`][api:libtmux.core/find-session!],
+[`has-session?`][api:libtmux.core/has-session?],
 [`snapshot!`][api:libtmux.core/snapshot!]
 - Refresh: [`refresh!`][api:libtmux.core/refresh!]
 
@@ -53,16 +56,18 @@ take the result with
 [`libtmux.data/one-or-none`][api:libtmux.data/one-or-none].
 [`libtmux.data/entity-key`][api:libtmux.data/entity-key] and
 [`libtmux.data/same-entity?`][api:libtmux.data/same-entity?] compare identities
-without asking tmux, and [`libtmux.data/data`][api:libtmux.data/data] strips the
-references to leave
-plain EDN.
+without asking tmux, [`libtmux.data/diff`][api:libtmux.data/diff] compares two
+snapshots, and
+[`libtmux.data/data`][api:libtmux.data/data] strips references to leave plain
+EDN.
 
 - Filter: [`libtmux.data/matching`][api:libtmux.data/matching],
 [`libtmux.data/predicate`][api:libtmux.data/predicate]
 - Take one: [`libtmux.data/exactly-one`][api:libtmux.data/exactly-one],
 [`libtmux.data/one-or-none`][api:libtmux.data/one-or-none]
 - Compare: [`libtmux.data/entity-key`][api:libtmux.data/entity-key],
-[`libtmux.data/same-entity?`][api:libtmux.data/same-entity?]
+[`libtmux.data/same-entity?`][api:libtmux.data/same-entity?],
+[`libtmux.data/diff`][api:libtmux.data/diff]
 - Plain EDN: [`libtmux.data/data`][api:libtmux.data/data]
 
 **Creating, renaming and removing.**
@@ -85,6 +90,11 @@ ones. [`new-window!`][api:libtmux.core/new-window!] adds a window,
 [`link-window!`][api:libtmux.core/link-window!] links an existing window
 into the session, and [`move-window!`][api:libtmux.core/move-window!] moves one
 to it at an index.
+[`next-window!`][api:libtmux.core/next-window!],
+[`previous-window!`][api:libtmux.core/previous-window!] and
+[`last-window!`][api:libtmux.core/last-window!] switch active
+windows, and [`set-history-limit!`][api:libtmux.core/set-history-limit!] sets
+scrollback depth.
 
 - Read a capture: [`libtmux.data/windows`][api:libtmux.data/windows],
 [`libtmux.data/panes`][api:libtmux.data/panes],
@@ -93,16 +103,22 @@ to it at an index.
 - Add windows: [`new-window!`][api:libtmux.core/new-window!],
 [`link-window!`][api:libtmux.core/link-window!],
 [`move-window!`][api:libtmux.core/move-window!]
+- Navigate and history: [`next-window!`][api:libtmux.core/next-window!],
+[`previous-window!`][api:libtmux.core/previous-window!],
+[`last-window!`][api:libtmux.core/last-window!],
+[`set-history-limit!`][api:libtmux.core/set-history-limit!]
 
 **Clients.** [`switch-client!`][api:libtmux.core/switch-client!] points a client
 from [`clients!`][api:libtmux.core/clients!] at a session.
 [`libtmux.control/attach!`][api:libtmux.control/attach!] attaches a control
-connection to a captured session;
-it needs tmux 3.7 or newer.
+connection to a session, and
+[`libtmux.control/watch!`][api:libtmux.control/watch!] mirrors snapshots; both
+need tmux 3.7 or newer.
 
 - Switch: [`switch-client!`][api:libtmux.core/switch-client!],
 [`clients!`][api:libtmux.core/clients!]
-- Control: [`libtmux.control/attach!`][api:libtmux.control/attach!]
+- Control: [`libtmux.control/attach!`][api:libtmux.control/attach!],
+[`libtmux.control/watch!`][api:libtmux.control/watch!]
 
 **Options, hooks, and environment.** [`options!`][api:libtmux.core/options!]
 reads the options set locally
@@ -141,8 +157,9 @@ session.
 
 A window is a captured map with `:window/` keys, one for each session that
 holds it, so a window linked into two sessions appears twice. Its `:tmux/ref` is
-the Java Window. Functions that act on a window take that reference, and
-functions that read a capture take the map. They fall into a few groups:
+the Java Window. Functions that act on a window accept either that reference or
+an unedited captured map, and functions that read a capture take the map. They
+fall into a few groups:
 
 **Finding windows.** [`windows!`][api:libtmux.core/windows!] takes a fresh
 snapshot and returns every
@@ -206,24 +223,37 @@ session at an index.
 
 **Selecting, sizing and arranging.** [`select!`][api:libtmux.core/select!]
 selects a window or pane.
-[`resize!`][api:libtmux.core/resize!] sets the cell dimensions of a window or
-pane, and [`apply-layout!`][api:libtmux.core/apply-layout!]
-applies a tmux layout string to a window.
+[`resize!`][api:libtmux.core/resize!] sets cell dimensions or resizes a pane
+relatively, [`apply-layout!`][api:libtmux.core/apply-layout!]
+applies a layout string, [`select-layout!`][api:libtmux.core/select-layout!]
+applies a named layout,
+[`next-layout!`][api:libtmux.core/next-layout!] and
+[`previous-layout!`][api:libtmux.core/previous-layout!] cycle layouts,
+[`rotate!`][api:libtmux.core/rotate!] rotates
+panes, and [`synchronize-panes!`][api:libtmux.core/synchronize-panes!] toggles
+synchronized input.
 
 - Select: [`select!`][api:libtmux.core/select!]
 - Size and layout: [`resize!`][api:libtmux.core/resize!],
-[`apply-layout!`][api:libtmux.core/apply-layout!]
+[`apply-layout!`][api:libtmux.core/apply-layout!],
+[`select-layout!`][api:libtmux.core/select-layout!],
+[`next-layout!`][api:libtmux.core/next-layout!],
+[`previous-layout!`][api:libtmux.core/previous-layout!],
+[`rotate!`][api:libtmux.core/rotate!],
+[`synchronize-panes!`][api:libtmux.core/synchronize-panes!]
 
 **Panes in a window.** [`libtmux.data/panes`][api:libtmux.data/panes] reads a
 window's panes from a
 capture without asking tmux again, and
 [`libtmux.data/active-pane`][api:libtmux.data/active-pane] picks its
 active one. [`join-pane!`][api:libtmux.core/join-pane!] moves an existing pane
-into the window.
+into the window, and
+[`respawn!`][api:libtmux.core/respawn!] restarts the window's command.
 
 - Read a capture: [`libtmux.data/panes`][api:libtmux.data/panes],
 [`libtmux.data/active-pane`][api:libtmux.data/active-pane]
-- Move a pane in: [`join-pane!`][api:libtmux.core/join-pane!]
+- Move and restart: [`join-pane!`][api:libtmux.core/join-pane!],
+[`respawn!`][api:libtmux.core/respawn!]
 
 **Options and hooks.** [`options!`][api:libtmux.core/options!] reads the options
 set locally on a window,
@@ -248,9 +278,9 @@ sets an override and
 ### What is on here: panes
 
 A pane is a captured map with `:pane/` keys, one for each window that holds it.
-Its `:tmux/ref` is the Java Pane. Functions that act on a pane take that
-reference, and functions that read a capture take the map. They fall into a few
-groups:
+Its `:tmux/ref` is the Java Pane. Functions that act on a pane accept either
+that reference or an unedited captured map, and functions that read a capture
+take the map. They fall into a few groups:
 
 **Finding panes.** [`panes!`][api:libtmux.core/panes!] takes a fresh snapshot
 and returns every captured
@@ -295,44 +325,74 @@ leave plain EDN.
 [`split-pane!`][api:libtmux.core/split-pane!] splits a pane from an options
 map that picks the direction and size, and returns a fresh capture of the new
 pane. [`join-pane!`][api:libtmux.core/join-pane!] moves an existing pane into a
-window, and [`kill!`][api:libtmux.core/kill!] removes
-a pane.
+window, [`break-pane!`][api:libtmux.core/break-pane!]
+breaks one out into its own window,
+[`swap-panes!`][api:libtmux.core/swap-panes!] swaps two panes,
+[`respawn!`][api:libtmux.core/respawn!] restarts a pane's command, and
+[`kill!`][api:libtmux.core/kill!] removes a pane.
 
 - Split: [`split-pane!`][api:libtmux.core/split-pane!]
-- Move: [`join-pane!`][api:libtmux.core/join-pane!]
-- Remove: [`kill!`][api:libtmux.core/kill!]
+- Move and swap: [`join-pane!`][api:libtmux.core/join-pane!],
+[`break-pane!`][api:libtmux.core/break-pane!],
+[`swap-panes!`][api:libtmux.core/swap-panes!]
+- Restart and remove: [`respawn!`][api:libtmux.core/respawn!],
+[`kill!`][api:libtmux.core/kill!]
 
-**Selecting and resizing.** [`select!`][api:libtmux.core/select!] selects a pane
-or window, and
-[`resize!`][api:libtmux.core/resize!] sets the cell dimensions of a pane or
-window.
+**Selecting, titling and resizing.** [`select!`][api:libtmux.core/select!]
+selects a pane or window,
+[`retitle!`][api:libtmux.core/retitle!] sets a pane's title, and
+[`resize!`][api:libtmux.core/resize!] sets cell dimensions or
+resizes a pane relatively.
 
-- Select: [`select!`][api:libtmux.core/select!]
+- Select and title: [`select!`][api:libtmux.core/select!],
+[`retitle!`][api:libtmux.core/retitle!]
 - Size: [`resize!`][api:libtmux.core/resize!]
 
 **Typing into a pane.** [`send-literal!`][api:libtmux.core/send-literal!] sends
-text as written and
-[`send-keys!`][api:libtmux.core/send-keys!] sends a vector of tmux key names; a
-completed send does not mean
-the application is ready. [`paste-buffer!`][api:libtmux.core/paste-buffer!]
-pastes a buffer that
+text as written, [`send-line!`][api:libtmux.core/send-line!]
+sends text followed by Enter, [`paste!`][api:libtmux.core/paste!] pastes literal
+text through a
+temporary buffer (tmux 3.4+), and [`send-keys!`][api:libtmux.core/send-keys!]
+sends a vector of tmux key
+names; a completed send does not mean the application is ready.
+[`paste-buffer!`][api:libtmux.core/paste-buffer!] pastes a buffer that
 [`set-buffer!`][api:libtmux.core/set-buffer!] stored.
 
 - Type: [`send-literal!`][api:libtmux.core/send-literal!],
+[`send-line!`][api:libtmux.core/send-line!],
 [`send-keys!`][api:libtmux.core/send-keys!]
-- Paste: [`paste-buffer!`][api:libtmux.core/paste-buffer!]
+- Paste: [`paste!`][api:libtmux.core/paste!],
+[`paste-buffer!`][api:libtmux.core/paste-buffer!]
 
-**Reading a pane.** [`capture!`][api:libtmux.core/capture!] returns a pane's
-lines, with scrollback when
-`:from` is `:history`. [`await-text!`][api:libtmux.core/await-text!] waits
-within a positive Duration for text
-to appear and returns a keyword that names the outcome.
-[`libtmux.control/subscribe!`][api:libtmux.control/subscribe!] observes new
-output on a control connection, and
-[`expand!`][api:libtmux.core/expand!] evaluates a tmux format at the pane.
+**Running and reading a pane.** [`run-in-pane!`][api:libtmux.core/run-in-pane!]
+runs a command in an idle
+POSIX shell and returns its exit status and output lines.
+[`capture!`][api:libtmux.core/capture!] returns
+a pane's lines, with scrollback when `:from` is `:history`,
+[`clear-history!`][api:libtmux.core/clear-history!]
+clears scrollback, [`dead?`][api:libtmux.core/dead?] checks whether its process
+exited, and
+[`await-text!`][api:libtmux.core/await-text!] waits within a positive Duration
+for text to appear.
+[`copy-mode!`][api:libtmux.core/copy-mode!],
+[`exit-mode!`][api:libtmux.core/exit-mode!] and
+[`mode!`][api:libtmux.core/mode!] manage pane modes;
+[`pipe-pane!`][api:libtmux.core/pipe-pane!]
+and [`stop-piping!`][api:libtmux.core/stop-piping!] manage output piping.
+[`libtmux.control/subscribe!`][api:libtmux.control/subscribe!]
+observes new output on a control connection, and
+[`expand!`][api:libtmux.core/expand!] evaluates a tmux
+format at the pane.
 
-- Read: [`capture!`][api:libtmux.core/capture!],
-[`await-text!`][api:libtmux.core/await-text!]
+- Run and read: [`run-in-pane!`][api:libtmux.core/run-in-pane!],
+[`capture!`][api:libtmux.core/capture!],
+[`await-text!`][api:libtmux.core/await-text!],
+[`dead?`][api:libtmux.core/dead?],
+[`clear-history!`][api:libtmux.core/clear-history!]
+- Modes and piping: [`copy-mode!`][api:libtmux.core/copy-mode!],
+[`exit-mode!`][api:libtmux.core/exit-mode!], [`mode!`][api:libtmux.core/mode!],
+[`pipe-pane!`][api:libtmux.core/pipe-pane!],
+[`stop-piping!`][api:libtmux.core/stop-piping!]
 - Observe: [`libtmux.control/subscribe!`][api:libtmux.control/subscribe!]
 - Formats: [`expand!`][api:libtmux.core/expand!]
 
@@ -1650,6 +1710,19 @@ Require explicitly in dev or test to validate shapes or instrument calls with
 
 Returns true when `value` satisfies the registered spec `spec-key`.
 
+### [`libtmux.spec/instrument`][libtmux.spec]
+
+`(instrument)`
+
+Instruments all vars with `s/fdef` definitions in this namespace.
+
+### [`libtmux.spec/unstrument`][libtmux.spec]
+
+`(unstrument)`
+
+Removes instrumentation installed by
+[`instrument`][api:libtmux.spec/instrument].
+
 [libtmux.core]:
   ../../libtmux-clojure/src/main/clojure/libtmux/core.clj
 [libtmux.data]:
@@ -1686,6 +1759,8 @@ Returns true when `value` satisfies the registered spec `spec-key`.
   #libtmuxcontrolsubscribe
 [api:libtmux.control/terminal]:
   #libtmuxcontrolterminal
+[api:libtmux.control/watch!]:
+  #libtmuxcontrolwatch
 [api:libtmux.core/alive?]:
   #libtmuxcorealive
 [api:libtmux.core/append-hook!]:
@@ -1856,6 +1931,8 @@ Returns true when `value` satisfies the registered spec `spec-key`.
   #libtmuxdataactive-window
 [api:libtmux.data/data]:
   #libtmuxdatadata
+[api:libtmux.data/diff]:
+  #libtmuxdatadiff
 [api:libtmux.data/entity-key]:
   #libtmuxdataentity-key
 [api:libtmux.data/exactly-one]:
@@ -1876,3 +1953,5 @@ Returns true when `value` satisfies the registered spec `spec-key`.
   #libtmuxdatasame-link
 [api:libtmux.data/windows]:
   #libtmuxdatawindows
+[api:libtmux.spec/instrument]:
+  #libtmuxspecinstrument

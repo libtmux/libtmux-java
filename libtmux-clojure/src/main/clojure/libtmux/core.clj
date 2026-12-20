@@ -8,27 +8,30 @@
   ### What is on here: sessions
 
   A session is a captured map with `:session/` keys whose `:tmux/ref` is the Java
-  Session. Functions that act on a session take that reference, and functions
-  that read a capture take the map. They fall into a few groups:
+  Session. Functions that act on a session accept either that reference or an
+  unedited captured map, and functions that read a capture take the map. They
+  fall into a few groups:
 
   **Finding sessions.** [[sessions!]] takes a fresh snapshot and returns every
-  captured session, and [[find-session!]] looks one up by exact name and returns
-  `nil` when tmux has none. [[snapshot!]] captures sessions with their windows and
-  panes, and [[refresh!]] reacquires one session from its reference.
+  captured session, [[find-session!]] looks one up by exact name and returns
+  `nil` when tmux has none, and [[has-session?]] checks existence. [[snapshot!]]
+  captures sessions with their windows and panes, and [[refresh!]] reacquires
+  one session from its reference or map.
 
-  - Acquire: [[sessions!]], [[find-session!]], [[snapshot!]]
+  - Acquire: [[sessions!]], [[find-session!]], [[has-session?]], [[snapshot!]]
   - Refresh: [[refresh!]]
 
   **Selecting and comparing.** Filter captured sessions with an ordinary Clojure
   predicate or with [[libtmux.data/matching]], then take the result with
   [[libtmux.data/exactly-one]] or [[libtmux.data/one-or-none]].
   [[libtmux.data/entity-key]] and [[libtmux.data/same-entity?]] compare identities
-  without asking tmux, and [[libtmux.data/data]] strips the references to leave
-  plain EDN.
+  without asking tmux, [[libtmux.data/diff]] compares two snapshots, and
+  [[libtmux.data/data]] strips references to leave plain EDN.
 
   - Filter: [[libtmux.data/matching]], [[libtmux.data/predicate]]
   - Take one: [[libtmux.data/exactly-one]], [[libtmux.data/one-or-none]]
-  - Compare: [[libtmux.data/entity-key]], [[libtmux.data/same-entity?]]
+  - Compare: [[libtmux.data/entity-key]], [[libtmux.data/same-entity?]],
+    [[libtmux.data/diff]]
   - Plain EDN: [[libtmux.data/data]]
 
   **Creating, renaming and removing.** [[new-session!]] creates a detached session
@@ -45,17 +48,21 @@
   [[libtmux.data/active-window]] and [[libtmux.data/active-pane]] pick the active
   ones. [[new-window!]] adds a window, [[link-window!]] links an existing window
   into the session, and [[move-window!]] moves one to it at an index.
+  [[next-window!]], [[previous-window!]] and [[last-window!]] switch active
+  windows, and [[set-history-limit!]] sets scrollback depth.
 
   - Read a capture: [[libtmux.data/windows]], [[libtmux.data/panes]],
     [[libtmux.data/active-window]], [[libtmux.data/active-pane]]
   - Add windows: [[new-window!]], [[link-window!]], [[move-window!]]
+  - Navigate and history: [[next-window!]], [[previous-window!]],
+    [[last-window!]], [[set-history-limit!]]
 
   **Clients.** [[switch-client!]] points a client from [[clients!]] at a session.
-  [[libtmux.control/attach!]] attaches a control connection to a captured session;
-  it needs tmux 3.7 or newer.
+  [[libtmux.control/attach!]] attaches a control connection to a session, and
+  [[libtmux.control/watch!]] mirrors snapshots; both need tmux 3.7 or newer.
 
   - Switch: [[switch-client!]], [[clients!]]
-  - Control: [[libtmux.control/attach!]]
+  - Control: [[libtmux.control/attach!]], [[libtmux.control/watch!]]
 
   **Options, hooks, and environment.** [[options!]] reads the options set locally
   on a session, or the effective inherited ones; [[set-option!]] sets an override
@@ -76,8 +83,9 @@
 
   A window is a captured map with `:window/` keys, one for each session that
   holds it, so a window linked into two sessions appears twice. Its `:tmux/ref` is
-  the Java Window. Functions that act on a window take that reference, and
-  functions that read a capture take the map. They fall into a few groups:
+  the Java Window. Functions that act on a window accept either that reference or
+  an unedited captured map, and functions that read a capture take the map. They
+  fall into a few groups:
 
   **Finding windows.** [[windows!]] takes a fresh snapshot and returns every
   captured window occurrence. [[libtmux.data/windows]] reads a snapshot's or a
@@ -119,18 +127,22 @@
   - Move: [[move-window!]]
 
   **Selecting, sizing and arranging.** [[select!]] selects a window or pane.
-  [[resize!]] sets the cell dimensions of a window or pane, and [[apply-layout!]]
-  applies a tmux layout string to a window.
+  [[resize!]] sets cell dimensions or resizes a pane relatively, [[apply-layout!]]
+  applies a layout string, [[select-layout!]] applies a named layout,
+  [[next-layout!]] and [[previous-layout!]] cycle layouts, [[rotate!]] rotates
+  panes, and [[synchronize-panes!]] toggles synchronized input.
 
   - Select: [[select!]]
-  - Size and layout: [[resize!]], [[apply-layout!]]
+  - Size and layout: [[resize!]], [[apply-layout!]], [[select-layout!]],
+    [[next-layout!]], [[previous-layout!]], [[rotate!]], [[synchronize-panes!]]
 
   **Panes in a window.** [[libtmux.data/panes]] reads a window's panes from a
   capture without asking tmux again, and [[libtmux.data/active-pane]] picks its
-  active one. [[join-pane!]] moves an existing pane into the window.
+  active one. [[join-pane!]] moves an existing pane into the window, and
+  [[respawn!]] restarts the window's command.
 
   - Read a capture: [[libtmux.data/panes]], [[libtmux.data/active-pane]]
-  - Move a pane in: [[join-pane!]]
+  - Move and restart: [[join-pane!]], [[respawn!]]
 
   **Options and hooks.** [[options!]] reads the options set locally on a window,
   or the effective inherited ones; [[set-option!]] sets an override and
@@ -145,9 +157,9 @@
   ### What is on here: panes
 
   A pane is a captured map with `:pane/` keys, one for each window that holds it.
-  Its `:tmux/ref` is the Java Pane. Functions that act on a pane take that
-  reference, and functions that read a capture take the map. They fall into a few
-  groups:
+  Its `:tmux/ref` is the Java Pane. Functions that act on a pane accept either
+  that reference or an unedited captured map, and functions that read a capture
+  take the map. They fall into a few groups:
 
   **Finding panes.** [[panes!]] takes a fresh snapshot and returns every captured
   pane occurrence. [[libtmux.data/panes]] reads the panes of a snapshot, session
@@ -174,34 +186,44 @@
 
   **Splitting, moving and removing.** [[split-pane!]] splits a pane from an options
   map that picks the direction and size, and returns a fresh capture of the new
-  pane. [[join-pane!]] moves an existing pane into a window, and [[kill!]] removes
-  a pane.
+  pane. [[join-pane!]] moves an existing pane into a window, [[break-pane!]]
+  breaks one out into its own window, [[swap-panes!]] swaps two panes,
+  [[respawn!]] restarts a pane's command, and [[kill!]] removes a pane.
 
   - Split: [[split-pane!]]
-  - Move: [[join-pane!]]
-  - Remove: [[kill!]]
+  - Move and swap: [[join-pane!]], [[break-pane!]], [[swap-panes!]]
+  - Restart and remove: [[respawn!]], [[kill!]]
 
-  **Selecting and resizing.** [[select!]] selects a pane or window, and
-  [[resize!]] sets the cell dimensions of a pane or window.
+  **Selecting, titling and resizing.** [[select!]] selects a pane or window,
+  [[retitle!]] sets a pane's title, and [[resize!]] sets cell dimensions or
+  resizes a pane relatively.
 
-  - Select: [[select!]]
+  - Select and title: [[select!]], [[retitle!]]
   - Size: [[resize!]]
 
-  **Typing into a pane.** [[send-literal!]] sends text as written and
-  [[send-keys!]] sends a vector of tmux key names; a completed send does not mean
-  the application is ready. [[paste-buffer!]] pastes a buffer that
-  [[set-buffer!]] stored.
+  **Typing into a pane.** [[send-literal!]] sends text as written, [[send-line!]]
+  sends text followed by Enter, [[paste!]] pastes literal text through a
+  temporary buffer (tmux 3.4+), and [[send-keys!]] sends a vector of tmux key
+  names; a completed send does not mean the application is ready.
+  [[paste-buffer!]] pastes a buffer that [[set-buffer!]] stored.
 
-  - Type: [[send-literal!]], [[send-keys!]]
-  - Paste: [[paste-buffer!]]
+  - Type: [[send-literal!]], [[send-line!]], [[send-keys!]]
+  - Paste: [[paste!]], [[paste-buffer!]]
 
-  **Reading a pane.** [[capture!]] returns a pane's lines, with scrollback when
-  `:from` is `:history`. [[await-text!]] waits within a positive Duration for text
-  to appear and returns a keyword that names the outcome.
-  [[libtmux.control/subscribe!]] observes new output on a control connection, and
-  [[expand!]] evaluates a tmux format at the pane.
+  **Running and reading a pane.** [[run-in-pane!]] runs a command in an idle
+  POSIX shell and returns its exit status and output lines. [[capture!]] returns
+  a pane's lines, with scrollback when `:from` is `:history`, [[clear-history!]]
+  clears scrollback, [[dead?]] checks whether its process exited, and
+  [[await-text!]] waits within a positive Duration for text to appear.
+  [[copy-mode!]], [[exit-mode!]] and [[mode!]] manage pane modes; [[pipe-pane!]]
+  and [[stop-piping!]] manage output piping. [[libtmux.control/subscribe!]]
+  observes new output on a control connection, and [[expand!]] evaluates a tmux
+  format at the pane.
 
-  - Read: [[capture!]], [[await-text!]]
+  - Run and read: [[run-in-pane!]], [[capture!]], [[await-text!]], [[dead?]],
+    [[clear-history!]]
+  - Modes and piping: [[copy-mode!]], [[exit-mode!]], [[mode!]], [[pipe-pane!]],
+    [[stop-piping!]]
   - Observe: [[libtmux.control/subscribe!]]
   - Formats: [[expand!]]
 
