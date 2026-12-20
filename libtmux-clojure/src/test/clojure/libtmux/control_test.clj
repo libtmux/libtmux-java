@@ -6,50 +6,53 @@
             [libtmux.data :as data])
   (:import [io.github.libtmux PaneId]
            [io.github.libtmux.batch OperationOutcome]
-           [io.github.libtmux.control ControlReply EventSubscription PaneOutput PaneOutputDecoder]
+           [io.github.libtmux.control ControlEvent ControlReply ControlTestSupport EventSubscription PaneOutput PaneOutputDecoder]
            [java.io IOException]
            [java.lang AutoCloseable]
            [java.nio ByteBuffer]
            [java.time Duration]
+           [java.util Optional]
            [java.util.concurrent CountDownLatch TimeUnit]
-           [java.util.concurrent.locks ReentrantLock]
-           [java.util.function Consumer ToLongFunction]))
+           [java.util.concurrent.locks ReentrantLock]))
 
 (defn- test-stream
   ([encoding capacity] (test-stream encoding capacity 16777216))
   ([encoding capacity max-bytes]
-  (let [constructor (.getDeclaredConstructor EventSubscription
-                                             (into-array Class [Integer/TYPE Long/TYPE ToLongFunction Consumer]))
-        _ (.setAccessible constructor true)
-        subscription (.newInstance constructor
-                                   (object-array [(int capacity) (long max-bytes)
-                                                  (reify ToLongFunction
-                                                    (applyAsLong [_ output]
-                                                      (.remaining (.bytes ^PaneOutput output))))
-                                                  (reify Consumer (accept [_ _]))]))]
-    (libtmux.control.OutputStream.
-     subscription {:tmux/endpoint :test} {:encoding encoding :capacity capacity}
-     (atom (cond-> {:sequence 0}
-             (= encoding :utf-8) (assoc :decoder (PaneOutputDecoder. 1)))) (ReentrantLock.)))))
+   (libtmux.control.OutputStream.
+    (ControlTestSupport/outputSubscription (int capacity) (long max-bytes))
+    {:tmux/endpoint :test} {:encoding encoding :capacity capacity}
+    (atom (cond-> {:sequence 0}
+            (= encoding :utf-8) (assoc :decoder (PaneOutputDecoder. 1))))
+    (ReentrantLock.))))
+
+(defn- test-event-stream [capacity]
+  (libtmux.control.EventStream.
+   (ControlTestSupport/eventSubscription (int capacity))
+   {:tmux/endpoint :test} {:capacity capacity}
+   (atom {:sequence 0})
+   (ReentrantLock.)))
 
 (defn- offer-bytes! [^libtmux.control.OutputStream stream pane octets]
-  (let [method (.getDeclaredMethod EventSubscription "offer" (into-array Class [Object]))]
-    (.setAccessible method true)
-    (.invoke method (.-subscription stream)
-             (object-array [(PaneOutput. (PaneId. pane) "unrelated predecoded text"
-                                         (ByteBuffer/wrap (byte-array (map unchecked-byte octets))))]))))
+  (ControlTestSupport/offer
+   (.-subscription stream)
+   (PaneOutput. (PaneId. pane) "unrelated predecoded text"
+                (ByteBuffer/wrap (byte-array (map unchecked-byte octets))))))
 
 (defn- offer! [^libtmux.control.OutputStream stream pane text]
-  (let [method (.getDeclaredMethod EventSubscription "offer" (into-array Class [Object]))]
-    (.setAccessible method true)
-    (.invoke method (.-subscription stream)
-             (object-array [(PaneOutput. (PaneId. pane) text
-                                         (ByteBuffer/wrap (.getBytes ^String text "UTF-8")))]))))
+  (ControlTestSupport/offer
+   (.-subscription stream)
+   (PaneOutput. (PaneId. pane) text
+                (ByteBuffer/wrap (.getBytes ^String text "UTF-8")))))
 
-(defn- end! [^libtmux.control.OutputStream stream cause]
-  (let [method (.getDeclaredMethod EventSubscription "end" (into-array Class [Throwable]))]
-    (.setAccessible method true)
-    (.invoke method (.-subscription stream) (object-array [cause]))))
+(defn- offer-event! [^libtmux.control.EventStream stream ^ControlEvent event]
+  (ControlTestSupport/offer (.-subscription stream) event))
+
+(defn- end! [stream cause]
+  (ControlTestSupport/end
+   (if (instance? libtmux.control.OutputStream stream)
+     (.-subscription ^libtmux.control.OutputStream stream)
+     (.-subscription ^libtmux.control.EventStream stream))
+   cause))
 
 (deftest local-close-remains-available-during-cancellation
   (with-open [^libtmux.control.OutputStream stream (test-stream :bytes 1)]
@@ -300,3 +303,43 @@
         (is (= op (:tmux/operation data)))
         (is (= expected-dispatch (:tmux/dispatch data)))
         (is (= expected-effects (:tmux/effects data)))))))
+
+(deftest event-stream-delivers-maps-gaps-timeouts-and-terminal
+  (with-open [^libtmux.control.EventStream stream (test-event-stream 2)]
+    (is (= {:stream/status :timeout} (control/next! stream Duration/ZERO)))
+    (offer-event! stream (ControlEvent. "window-renamed" ["@1" "first"] (Optional/empty)))
+    (offer-event! stream (ControlEvent. "window-renamed" ["@2" "second"] (Optional/empty)))
+    (offer-event! stream (ControlEvent. "sessions-changed" [] (Optional/empty)))
+    (let [gap (control/next! stream Duration/ZERO)]
+      (is (= :gap (:stream/status gap)))
+      (is (= 1 (:gap/events gap)))
+      (is (= 1 (get-in gap [:loss :upstream/events]))))
+    (let [first-ev (control/next! stream Duration/ZERO)
+          second-ev (control/next! stream Duration/ZERO)]
+      (is (= :event (:stream/status first-ev)))
+      (is (= 1 (:event/sequence first-ev)))
+      (is (= :window-renamed (get-in first-ev [:event :event/type])))
+      (is (= "@2" (get-in first-ev [:event :window/id])))
+      (is (= "second" (get-in first-ev [:event :window/name])))
+      (is (= :sessions-changed (get-in second-ev [:event :event/type]))))
+    (let [cause (IOException. "control dropped")]
+      (end! stream cause)
+      (let [ended (control/next! stream Duration/ZERO)]
+        (is (= :terminal (:stream/status ended)))
+        (is (identical? cause (get-in ended [:stream/terminal :cause])))
+        (is (identical? (:stream/terminal ended) (control/terminal stream)))))))
+
+(deftest event-stream-close-remains-available-during-cancellation
+  (with-open [^libtmux.control.EventStream stream (test-event-stream 4)]
+    (let [result (binding [core/*execution-check* (fn [_] (throw (ex-info "cancelled" {:tmux/error :cancelled})))]
+                   (control/close! stream)
+                   :closed)]
+      (is (= :closed result))
+      (is (.isClosed ^EventSubscription (.-subscription stream))))))
+
+(deftest subscribe-events-and-terminal-validate-arguments
+  (doseq [action [#(control/subscribe-events! nil)
+                  #(control/terminal :not-a-stream)]]
+    (let [failure (try (action) nil (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :tmux/validation (:tmux/error (ex-data failure))))
+      (is (= :not-dispatched (:tmux/dispatch (ex-data failure)))))))
