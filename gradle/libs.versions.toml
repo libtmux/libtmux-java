@@ -19,6 +19,7 @@ palantir-format = "2.97.0"
 cyclonedx-plugin = "3.6.1"
 japicmp = "0.28.0"
 clojure = "1.12.8"
+clj-kondo = "2026.12.07"
 core-async = "1.9.865"
 manifold = "0.5.0"
 picocli = "4.7.7"
@@ -59,6 +60,7 @@ errorprone-core = { module = "com.google.errorprone:error_prone_core", version.r
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 japicmp = { module = "com.github.siom79.japicmp:japicmp", version.ref = "japicmp" }
 clojure = { module = "org.clojure:clojure", version.ref = "clojure" }
+clj-kondo = { module = "clj-kondo:clj-kondo", version.ref = "clj-kondo" }
 core-async = { module = "org.clojure:core.async", version.ref = "core-async" }
 manifold = { module = "manifold:manifold", version.ref = "manifold" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }

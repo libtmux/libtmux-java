@@ -237,6 +237,54 @@ listOf(checkClojureApiReference to "check", updateClojureApiReference to "write"
     }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository { maven("https://repo.clojars.org") }
+        filter {
+            includeGroup("clj-kondo")
+            includeGroup("org.replikativ")
+            includeGroup("org.babashka")
+            includeGroup("babashka")
+            includeGroup("borkdude")
+            includeGroup("nrepl")
+            includeGroup("cheshire")
+            includeGroup("tigris")
+        }
+    }
+}
+
+val clojureLintConfig = configurations.create("clojureLint") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies { add(clojureLintConfig.name, clojureLibraries.findLibrary("clj-kondo").orElseThrow()) }
+val clojureLint = tasks.register<JavaExec>("clojureLint") {
+    group = "verification"
+    description = "Runs clj-kondo over the module's Clojure main and test sources."
+    classpath = clojureLintConfig
+    mainClass.set("clojure.main")
+    workingDir = rootProject.projectDir
+    val moduleDirs = listOf("src/main/clojure", "src/test/clojure")
+        .map { layout.projectDirectory.dir(it).asFile }
+        .filter { it.exists() }
+    args(buildList {
+        add("-m")
+        add("clj-kondo.main")
+        add("--lint")
+        addAll(moduleDirs.map { it.relativeTo(rootProject.projectDir).invariantSeparatorsPath })
+        add("--fail-level")
+        add("warning")
+    })
+    inputs.files(fileTree("src/main/clojure"), fileTree("src/test/clojure"))
+    val kondoConfig = rootProject.file(".clj-kondo/config.edn")
+    if (kondoConfig.exists()) {
+        inputs.file(kondoConfig)
+    }
+    javaLauncher.set(clojureJavaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(clojureJavaVersion))
+    })
+}
+
 val clojureApiJar = tasks.register<Jar>("clojureApiJar") {
     group = "documentation"
     description = "Packages the native reference as the Maven javadoc classifier."
@@ -247,7 +295,7 @@ the<PublishingExtension>().publications.withType<MavenPublication>().configureEa
 
 tasks.named("check") {
     dependsOn(clojureNamespaceLoad, clojureNamespaceGuardTest, clojureTest, clojureTestInventory,
-        checkClojureApiReference, clojureApiJar)
+        checkClojureApiReference, clojureApiJar, clojureLint)
 }
 
 tasks.withType<AbstractArchiveTask>().configureEach {
