@@ -395,12 +395,14 @@
         (is (data/same-entity? win renamed-win))))))
 
 (defn mock-server-with-graph
-  (^Server [calls] (mock-server-with-graph calls "4242"))
-  (^Server [calls pid]
+  (^Server [calls] (mock-server-with-graph calls "4242" nil))
+  (^Server [calls pid] (mock-server-with-graph calls pid nil))
+  (^Server [calls pid override]
    (let [sep (.separator (io.github.libtmux.format.RowFormat/of (into-array String ["x"])))
          row (fn [& xs] (str/join sep xs))
          answer (fn [argv]
-                  (case (first argv)
+                  (or (when override (override argv))
+                      (case (first argv)
                     "new-session" (CommandResult. 0 ["$0"] [])
                     "new-window" (CommandResult. 0 [(row "$0" "@1" "1")] [])
                     "split-window" (CommandResult. 0 ["%1"] [])
@@ -415,7 +417,7 @@
                                                    (row "$0" "@1" "1" "%2" "0" "1" "sh" "80" "24" "0" "0" "t" "/tmp" "13" "1" "1" "1" "1" "0")] [])
                    "list-clients" (CommandResult. 0 [(row "/dev/pts/1" "$0")] [])
                    "show-environment" (CommandResult. 0 ["FOO=\"bar\"; export FOO;" "unset OLD;"] [])
-                   (CommandResult. 0 [] [])))
+                   (CommandResult. 0 [] []))))
         run-cmd (fn [cmd]
                   (swap! calls conj (vec cmd))
                   (if (and (= "display-message" (first cmd))
@@ -493,6 +495,9 @@
                  ["pane link" #(tmux/split-pane! (assoc-in pane [:tmux/link :session/id] "$99"))]
                  ["pane identity" #(tmux/split-pane! (assoc-in pane [:tmux/identity :tmux/id] "%99"))]
                  ["client name" #(tmux/detach-client! (assoc client :client/name "/dev/pts/9"))]
+                 ["client identity" #(tmux/detach-client! (assoc-in client [:tmux/identity :tmux/id] "/dev/pts/9"))]
+                 ["client identity realm" #(tmux/detach-client! (assoc-in client [:tmux/identity :tmux/realm] "other"))]
+                 ["client identity non-map" #(tmux/detach-client! (assoc client :tmux/identity "bad"))]
                  ["client link added" #(tmux/detach-client! (assoc client :tmux/link {:session/id "$0"}))]
                  ["snapshot link added" #(tmux/snapshot! (assoc snap :tmux/link {:session/id "$0"}))]]]
           (let [err (failure f)]
@@ -588,3 +593,24 @@
           (is (= :tmux/validation (:tmux/error (ex-data spec-err))))
           (is (= :not-dispatched (:tmux/dispatch (ex-data spec-err))))
           (is (= :none (:tmux/effects (ex-data spec-err)))))))))
+
+(deftest run-in-pane-wraps-synchronized-precondition-as-validation
+  (let [override (fn [argv]
+                   (when (and (= "display-message" (first argv))
+                              (some #(.contains ^String % "pane_synchronized") argv))
+                     (CommandResult.
+                      0
+                      [(-> ^String (last argv)
+                           (.replace "#{pane_current_command}" "sh")
+                           (.replace "#{socket_path}" "/tmp/s")
+                           (.replace "#{pane_synchronized}" "1"))]
+                      [])))]
+    (with-open [server (mock-server-with-graph (atom []) "4242" override)]
+      (let [pane (first (tmux/panes! server))
+            err (failure #(tmux/run-in-pane! pane "echo hi"))]
+        (is (some? err))
+        (is (= :tmux/validation (:tmux/error (ex-data err))))
+        (is (= :run-in-pane (:tmux/operation (ex-data err))))
+        (is (= :validation (:tmux/phase (ex-data err))))
+        (is (= :not-dispatched (:tmux/dispatch (ex-data err))))
+        (is (= :none (:tmux/effects (ex-data err))))))))

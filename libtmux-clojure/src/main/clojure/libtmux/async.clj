@@ -93,6 +93,8 @@
         (throw (IllegalArgumentException. "max-running must be at least 2")))
       (when-not (and (integer? queue-limit) (<= 1 queue-limit Integer/MAX_VALUE))
         (throw (IllegalArgumentException. "queue-limit must be positive")))
+      (when (> (+ (long max-running) (long queue-limit)) Integer/MAX_VALUE)
+        (throw (IllegalArgumentException. "max-running plus queue-limit must fit in int")))
       (when-not (core/positive-duration? close-timeout)
         (throw (IllegalArgumentException. "close-timeout must be a positive Duration")))
       (AsyncRuntime. (executor (dec max-running) queue-limit "libtmux-work")
