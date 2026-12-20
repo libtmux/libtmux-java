@@ -394,17 +394,19 @@
         (is (= 4242 (get-in renamed-win [:tmux/identity :tmux/pid])))
         (is (data/same-entity? win renamed-win))))))
 
-(defn mock-server-with-graph ^Server [calls]
-  (let [sep (.separator (io.github.libtmux.format.RowFormat/of (into-array String ["x"])))
-        row (fn [& xs] (str/join sep xs))
-        answer (fn [argv]
-                 (case (first argv)
-                   "new-session" (CommandResult. 0 ["$0"] [])
-                   "new-window" (CommandResult. 0 [(row "$0" "@1" "1")] [])
-                   "split-window" (CommandResult. 0 ["%1"] [])
-                   "rename-session" (CommandResult. 0 [] [])
-                   "rename-window" (CommandResult. 0 [] [])
-                   "display-message" (CommandResult. 0 [(row "4242" "3.7c" "10")] [])
+(defn mock-server-with-graph
+  (^Server [calls] (mock-server-with-graph calls "4242"))
+  (^Server [calls pid]
+   (let [sep (.separator (io.github.libtmux.format.RowFormat/of (into-array String ["x"])))
+         row (fn [& xs] (str/join sep xs))
+         answer (fn [argv]
+                  (case (first argv)
+                    "new-session" (CommandResult. 0 ["$0"] [])
+                    "new-window" (CommandResult. 0 [(row "$0" "@1" "1")] [])
+                    "split-window" (CommandResult. 0 ["%1"] [])
+                    "rename-session" (CommandResult. 0 [] [])
+                    "rename-window" (CommandResult. 0 [] [])
+                    "display-message" (CommandResult. 0 [(row pid "3.7c" "10")] [])
                    "list-sessions" (CommandResult. 0 [(row "$0" "demo" "0" "2")] [])
                    "list-windows" (CommandResult. 0 [(row "$0" "@0" "0" "main" "1" "2" "1" "80" "24" "layout")
                                                      (row "$0" "@1" "1" "logs" "0" "1" "0" "80" "24" "layout")] [])
@@ -439,7 +441,7 @@
                                                  (str/split branch #" ; " -1)))))
                                    (run-cmd v))))
                              commands)]
-             (CommandResult. 0 (vec out) []))))))))
+             (CommandResult. 0 (vec out) [])))))))))
 
 (deftest unedited-captured-maps-work-and-edited-or-detached-are-refused
   (let [calls (atom [])]
@@ -508,3 +510,58 @@
       (is (= {:command/exit-code 0 :command/stdout ["hello"] :command/stderr ["warn"]} res)))
     (let [env (tmux/environment! server)]
       (is (= {:environment/values {"FOO" "bar"} :environment/removed #{"OLD"}} env)))))
+
+(deftest swap-panes-cross-server-translates-to-validation
+  (let [calls-a (atom [])
+        calls-b (atom [])]
+    (with-open [a (mock-server-with-graph calls-a "4242")
+                b (mock-server-with-graph calls-b "9999")]
+      (let [pane-a (first (tmux/panes! a))
+            pane-b (first (tmux/panes! b))
+            err (try (tmux/swap-panes! pane-a pane-b)
+                     nil
+                     (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :tmux/validation (:tmux/error (ex-data err))))
+        (is (= :swap-panes (:tmux/operation (ex-data err))))
+        (is (= :not-dispatched (:tmux/dispatch (ex-data err))))
+        (is (= :none (:tmux/effects (ex-data err))))))))
+
+(deftest respawn-wraps-single-element-argv-and-nul-is-rejected
+  (let [calls (atom [])]
+    (with-open [server (mock-server-with-graph calls)]
+      (let [pane (first (tmux/panes! server))]
+        (reset! calls [])
+        (tmux/respawn! pane ["echo $(touch /tmp/never)"])
+        (let [respawn-cmd (first (filter #(= "respawn-pane" (first %)) @calls))]
+          (is (some? respawn-cmd))
+          (is (= ["/bin/sh" "-c" "exec \"$@\"" "libtmux-clojure" "echo $(touch /tmp/never)"]
+                 (vec (drop (inc (.indexOf ^java.util.List respawn-cmd "--")) respawn-cmd)))))
+        (doseq [[label f]
+                [["send-line! NUL" #(tmux/send-line! pane "a\u0000b")]
+                 ["paste! NUL" #(tmux/paste! pane "a\u0000b")]
+                 ["retitle! NUL" #(tmux/retitle! pane "a\u0000b")]]]
+          (let [err (try (f) nil (catch clojure.lang.ExceptionInfo e e))]
+            (is (= :tmux/validation (:tmux/error (ex-data err))) label)
+            (is (= :not-dispatched (:tmux/dispatch (ex-data err))) label)
+            (is (= :none (:tmux/effects (ex-data err))) label)))))))
+
+(deftest mode-and-dead-rejections-report-complete-and-no-effects
+  (let [translate #'tmux/translate]
+    (doseq [op [:mode :dead?]]
+      (let [err (translate op false (CommandRejectedException. "rejected" "display-message" 1 ["can't find pane: %1"]))]
+        (is (= :tmux/not-found (:tmux/error (ex-data err))) (str op))
+        (is (= :complete (:tmux/dispatch (ex-data err))) (str op))
+        (is (= :none (:tmux/effects (ex-data err))) (str op))))))
+
+(deftest capture-forwards-all-spec-options
+  (let [calls (atom [])]
+    (with-open [server (mock-server-with-graph calls)]
+      (let [pane (first (tmux/panes! server))]
+        (reset! calls [])
+        (tmux/capture! pane {:from :history :to 0 :join-wrapped? true
+                             :escape-sequences? true :escape-non-printable? true
+                             :preserve-trailing-space? true :alternate-screen? true
+                             :pending-only? true})
+        (let [cmd (set (first (filter #(= "capture-pane" (first %)) @calls)))]
+          (doseq [flag ["-p" "-S" "-" "-E" "0" "-J" "-e" "-C" "-N" "-a" "-P"]]
+            (is (contains? cmd flag) flag)))))))

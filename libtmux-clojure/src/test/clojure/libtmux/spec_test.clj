@@ -1,22 +1,41 @@
 (ns libtmux.spec-test
   (:require [clojure.spec.alpha :as s]
             [clojure.test :refer [deftest is]]
+            [libtmux.control :as control]
             [libtmux.core :as core]
             [libtmux.data :as data]
             [libtmux.spec :as spec])
-  (:import [java.time Duration]))
+  (:import [io.github.libtmux Session_]
+           [java.time Duration]
+           [java.util ArrayList]))
 
 (deftest specs-validate-core-shapes-and-instrument
+  (is (true? (spec/conforms? :tmux/open-options {:socket-name "demo"})))
+  (is (false? (spec/conforms? :tmux/open-options {:socket-name "demo" :socket-path "/tmp/x"})))
+  (is (false? (spec/conforms? :tmux/open-options {:socket-name "demo" :bogus true})))
   (is (true? (spec/conforms? :tmux/new-session-options {:name "demo" :command ["/bin/sh"]})))
   (is (false? (spec/conforms? :tmux/new-session-options {:name 42})))
+  (is (false? (spec/conforms? :tmux/new-session-options {:name "demo" :extra 1})))
   (is (true? (spec/conforms? :tmux/split-pane-options {:direction :right :percent 30})))
   (is (false? (spec/conforms? :tmux/split-pane-options {:direction :sideways})))
+  (is (false? (spec/conforms? :tmux/split-pane-options {:cells 10 :percent 30})))
+  (is (false? (spec/conforms? :tmux/split-pane-options {:empty? true :command ["/bin/cat"]})))
   (is (true? (spec/conforms? :tmux/capture-options {:from :history :to 0 :hyperlinks? true})))
   (is (false? (spec/conforms? :tmux/capture-options {:from :bogus})))
+  (is (false? (spec/conforms? :tmux/capture-options {:unknown true})))
   (is (true? (spec/conforms? :tmux/run-in-pane-options {:timeout (Duration/ofSeconds 5)})))
   (is (false? (spec/conforms? :tmux/run-in-pane-options {:timeout Duration/ZERO})))
-  (is (true? (spec/conforms? :tmux/watch-options {:attach-timeout (Duration/ofSeconds 2)})))
+  (is (true? (spec/conforms? :tmux/watch-options {:attach-timeout (Duration/ofSeconds 2)
+                                                  :refresh-every Duration/ZERO})))
+  (is (false? (spec/conforms? :tmux/watch-options {:refresh-timeout (Duration/ofSeconds 2)})))
   (is (false? (spec/conforms? :tmux/watch-options {:attach-timeout 500})))
+  (is (true? (spec/conforms? :tmux/subscribe-options {:encoding :utf-8 :capacity 16 :max-bytes 1024})))
+  (is (false? (spec/conforms? :tmux/subscribe-options {:encoding :latin1})))
+  (is (true? (spec/conforms? :stream/delivery {:stream/status :event})))
+  (is (true? (spec/conforms? :stream/delivery {:stream/status :terminal :stream/terminal {:reason :closed}})))
+  (is (false? (spec/conforms? :stream/delivery {:stream/status :terminal})))
+  (is (true? (spec/conforms? :tmux/environment {"FOO" "bar"})))
+  (is (false? (spec/conforms? :tmux/environment {"FOO=BAR" "baz"})))
   (is (true? (spec/conforms? :tmux/run-result
                              {:run/outcome :finished :run/exit-status 3
                               :run/output ["built"] :run/exact? true :run/succeeded? false})))
@@ -33,10 +52,21 @@
   (spec/instrument)
   (try
     (is (= :only (data/one-or-none [:only])))
-    (is (= :only (data/exactly-one [:only])))
+    (is (= :only (data/one-or-none #{:only})))
+    (is (= :only (data/one-or-none (doto (ArrayList.) (.add :only)))))
+    (is (= :only (data/exactly-one #{:only})))
+    (let [expr (.is (Session_/name) "demo")]
+      (is (fn? (data/matching expr)))
+      (is (= [] (vec (data/matching expr [])))))
     (is (map? (core/error-summary (ex-info "e" {:tmux/error :tmux/not-found}))))
+    (let [err (try (core/capture! nil {:from :bogus}) nil (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
+    (let [err (try (control/watch! nil {:refresh-timeout (Duration/ofSeconds 1)})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
     #_{:clj-kondo/ignore [:type-mismatch]}
-    (is (thrown? clojure.lang.ExceptionInfo (data/one-or-none :not-sequential)))
-    (is (thrown? clojure.lang.ExceptionInfo (core/capture! nil {:from :bogus})))
+    (let [err (try (data/one-or-none 42) nil (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
     (finally
       (spec/unstrument))))
