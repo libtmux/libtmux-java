@@ -599,6 +599,7 @@ public final class Pane {
      *
      * @param command a line of shell, run as {@code eval} would run it
      * @param timeout how long to wait for it to end
+     * @return the command's outcome, exit status, and captured output
      * @throws IllegalArgumentException if {@code timeout} is zero or negative
      * @throws IllegalStateException if the pane is not running an idle POSIX shell, {@code
      *     synchronize-panes} is enabled, or synchronization state is unavailable
@@ -1113,6 +1114,12 @@ public final class Pane {
      * one server-side guard before running {@code split-window}, then confirms the returned pane
      * exists at the same {@link WindowContext}.
      *
+     * <p>A {@link TargetGoneException} raised before {@code split-window} runs means no pane was
+     * created, so retrying after re-reading state is safe. If confirmation throws {@link
+     * TargetGoneException} after {@code split-window} returned a pane id, tmux already created that
+     * pane and the exception message names its id; inspect the server before retrying.
+     *
+     * @param spec split configuration
      * @return the pane that appeared at the captured link
      * @throws UnsupportedFeatureException if the spec asks for something this server does not have
      * @throws TargetGoneException if the placement moved or disappeared before splitting, or the new

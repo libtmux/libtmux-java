@@ -3,8 +3,19 @@
             [clojure.edn :as edn]
             [clojure.test :refer [deftest is]]
             [libtmux.data :as data])
-  (:import [io.github.libtmux.query FilterExpr]
-           [java.time Instant]))
+  (:import [io.github.libtmux PaneId SessionId WindowId WindowLayout]
+           [io.github.libtmux.control ControlEvent Notification
+            Notification$ClientDetached Notification$ClientSessionChanged Notification$ConfigError
+            Notification$Continue Notification$Exit Notification$LayoutChanged Notification$Message
+            Notification$PaneModeChanged Notification$PasteBufferChanged
+            Notification$PasteBufferDeleted Notification$Pause Notification$SessionChanged
+            Notification$SessionRenamed Notification$SessionWindowChanged
+            Notification$SessionsChanged Notification$SubscriptionChanged Notification$Unknown
+            Notification$WindowAdded Notification$WindowClosed Notification$WindowPaneChanged
+            Notification$WindowRenamed]
+           [io.github.libtmux.query FilterExpr]
+           [java.time Instant]
+           [java.util Optional]))
 
 (deftest cardinality-is-strict-and-bounded
   (is (nil? (data/one-or-none [])))
@@ -164,5 +175,69 @@
                io.github.libtmux.Session
                io.github.libtmux.Window
                io.github.libtmux.Pane
-               io.github.libtmux.Client]]
+               io.github.libtmux.Client
+               ControlEvent]]
     (is (true? (extends? p/Datafiable cls)) (str cls))))
+
+(deftest from-control-event-covers-every-notification-and-round-trips-edn
+  (let [samples {Notification$WindowAdded (ControlEvent. "window-add" ["@1"] (Optional/empty)
+                                                         (Notification$WindowAdded. (WindowId. "@1") true))
+                 Notification$WindowClosed (ControlEvent. "unlinked-window-close" ["@2"] (Optional/empty)
+                                                          (Notification$WindowClosed. (WindowId. "@2") false))
+                 Notification$WindowRenamed (ControlEvent. "window-renamed" ["@3" "dev"] (Optional/empty)
+                                                           (Notification$WindowRenamed. (WindowId. "@3") "dev" true))
+                 Notification$WindowPaneChanged (ControlEvent. "window-pane-changed" ["@1" "%4"] (Optional/empty)
+                                                               (Notification$WindowPaneChanged. (WindowId. "@1") (PaneId. "%4")))
+                 Notification$LayoutChanged (ControlEvent. "layout-change" ["@1" "c3a4,80x24,0,0,1"] (Optional/empty)
+                                                           (Notification$LayoutChanged. (WindowId. "@1") (WindowLayout/of "c3a4,80x24,0,0,1")))
+                 Notification$SessionChanged (ControlEvent. "session-changed" ["$1" "main"] (Optional/empty)
+                                                            (Notification$SessionChanged. (SessionId. "$1") "main"))
+                 Notification$SessionRenamed (ControlEvent. "session-renamed" ["$1" "work"] (Optional/empty)
+                                                            (Notification$SessionRenamed. (SessionId. "$1") "work"))
+                 Notification$SessionsChanged (ControlEvent. "sessions-changed" [] (Optional/empty)
+                                                             (Notification$SessionsChanged.))
+                 Notification$SessionWindowChanged (ControlEvent. "session-window-changed" ["$1" "@2"] (Optional/empty)
+                                                                  (Notification$SessionWindowChanged. (SessionId. "$1") (WindowId. "@2")))
+                 Notification$ClientSessionChanged (ControlEvent. "client-session-changed" ["/dev/pts/1" "$1" "main"] (Optional/empty)
+                                                                  (Notification$ClientSessionChanged. "/dev/pts/1" (SessionId. "$1") "main"))
+                 Notification$ClientDetached (ControlEvent. "client-detached" ["/dev/pts/1"] (Optional/empty)
+                                                            (Notification$ClientDetached. "/dev/pts/1"))
+                 Notification$PaneModeChanged (ControlEvent. "pane-mode-changed" ["%2"] (Optional/empty)
+                                                             (Notification$PaneModeChanged. (PaneId. "%2")))
+                 Notification$PasteBufferChanged (ControlEvent. "paste-buffer-changed" ["buf0"] (Optional/empty)
+                                                                (Notification$PasteBufferChanged. "buf0"))
+                 Notification$PasteBufferDeleted (ControlEvent. "paste-buffer-deleted" ["buf0"] (Optional/empty)
+                                                                (Notification$PasteBufferDeleted. "buf0"))
+                 Notification$SubscriptionChanged (ControlEvent. "subscription-changed" ["sub" "$1" "@2" "0" "%3"] (Optional/of "ok")
+                                                                 (Notification$SubscriptionChanged. "sub" "ok"
+                                                                                                    (Optional/of (SessionId. "$1"))
+                                                                                                    (Optional/of (WindowId. "@2"))
+                                                                                                    (Optional/of (PaneId. "%3"))))
+                 Notification$Pause (ControlEvent. "pause" ["%5"] (Optional/empty)
+                                                   (Notification$Pause. (PaneId. "%5")))
+                 Notification$Continue (ControlEvent. "continue" ["%5"] (Optional/empty)
+                                                      (Notification$Continue. (PaneId. "%5")))
+                 Notification$Message (ControlEvent. "message" ["hello"] (Optional/empty)
+                                                     (Notification$Message. "hello"))
+                 Notification$ConfigError (ControlEvent. "config-error" ["bad line"] (Optional/empty)
+                                                         (Notification$ConfigError. "bad line"))
+                 Notification$Exit (ControlEvent. "exit" ["bye"] (Optional/empty)
+                                                  (Notification$Exit. (Optional/of "bye")))
+                 Notification$Unknown (ControlEvent. "future-event" ["x"] (Optional/empty)
+                                                     (Notification$Unknown. "future-event"))}
+        permitted (set (.getPermittedSubclasses Notification))]
+    (is (= permitted (set (keys samples))) "sample map must cover every sealed Notification subtype")
+    (let [decoded (into {} (map (fn [[cls ev]] [cls (data/from-control-event ev)])) samples)
+          types (map :event/type (vals decoded))]
+      (is (= (count permitted) (count (set types))) "each Notification subtype must map to a distinct :event/type")
+      (doseq [[cls m] decoded]
+        (if (= cls Notification$Unknown)
+          (is (= :unknown (:event/type m)))
+          (is (not= :unknown (:event/type m)) (str "unmapped Notification subtype: " cls)))
+        (is (= m (edn/read-string (pr-str m))) (str "must round-trip through EDN: " cls))))
+    (is (= (data/from-control-event (get samples Notification$WindowRenamed))
+           (p/datafy (get samples Notification$WindowRenamed))))
+    (is (= :json (:window/layout-format
+                  (data/from-control-event
+                   (ControlEvent. "layout-change" ["@1" "{}"] (Optional/empty)
+                                  (Notification$LayoutChanged. (WindowId. "@1") (WindowLayout/of "{}")))))))))

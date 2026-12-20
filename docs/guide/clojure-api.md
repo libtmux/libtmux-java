@@ -1378,6 +1378,15 @@ window links and pane occurrences retain their captured order and placement.
 [`libtmux.core/snapshot!`][api:libtmux.core/snapshot!] acquires this Java
 capture and projects it for callers.
 
+### [`libtmux.data/from-control-event`][libtmux.data]
+
+`(from-control-event event)`
+
+Converts a Java `ControlEvent` into an EDN-safe Clojure map.
+Always carries `:event/kind`, `:event/type`, `:event/fields`, and
+`:event/value`,
+plus variant-specific namespaced keys for each typed `Notification`.
+
 ### [`libtmux.data/link-key`][libtmux.data]
 
 `(link-key entry)`
@@ -1669,10 +1678,14 @@ Readers compete; create separate subscriptions for independent fan-out.
 
 `(subscribe-events! connection options)`
 
-Creates an owned raw control-event subscription returning a Java
-`EventSubscription<ControlEvent>` (`AutoCloseable`) for low-level interop.
-`:capacity` bounds queued events (default 256).
-Use [`subscribe!`][api:libtmux.control/subscribe!] for Clojure output maps and
+Creates a closeable control-event subscription borrowing its connection.
+`:capacity` bounds queued events (default 256). Read decoded Clojure event maps
+from [`next!`][api:libtmux.control/next!] (`:stream/status :event`,
+`:event/sequence`, `:event`, `:loss`),
+alongside `:gap`, `:timeout`, and `:terminal` maps.
+Each `:event` is produced by
+[`libtmux.data/from-control-event`][api:libtmux.data/from-control-event].
+Use [`subscribe!`][api:libtmux.control/subscribe!] for pane output and
 [`watch!`][api:libtmux.control/watch!] for mirrored snapshots.
 
 ### [`libtmux.control/terminal`][libtmux.control]
@@ -1941,6 +1954,8 @@ Removes instrumentation installed by
   #libtmuxdataentity-key
 [api:libtmux.data/exactly-one]:
   #libtmuxdataexactly-one
+[api:libtmux.data/from-control-event]:
+  #libtmuxdatafrom-control-event
 [api:libtmux.data/link-key]:
   #libtmuxdatalink-key
 [api:libtmux.data/matching]:

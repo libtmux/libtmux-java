@@ -6,7 +6,7 @@
   (:require [libtmux.core :as tmux]
             [libtmux.data :as data])
   (:import [io.github.libtmux PaneId Session Server]
-           [io.github.libtmux.control ControlClient ControlReply Delivery$Event Delivery$Gap
+           [io.github.libtmux.control ControlClient ControlEvent ControlReply Delivery$Event Delivery$Gap
             EventSubscription EventSubscription$Termination PaneOutput PaneOutputDecoder]
            [io.github.libtmux.snapshot ServerMirror ServerMirror$Capture]
            [io.github.libtmux.exception CommandRejectedException ControlEndedException
@@ -39,9 +39,6 @@
 
 (defn- positive? [value limit]
   (and (integer? value) (<= 1 value limit)))
-
-(defn- duration? [value]
-  (and (instance? Duration value) (not (.isNegative ^Duration value))))
 
 (defn- perform! [operation f]
   (io!
@@ -98,7 +95,7 @@
   (^java.lang.AutoCloseable [session] (attach! session (Duration/ofSeconds 10)))
   (^java.lang.AutoCloseable [session timeout]
    (let [^Session session (tmux/ref! :control/attach session [Session])]
-     (when-not (and (duration? timeout) (not (.isZero ^Duration timeout)))
+     (when-not (tmux/positive-duration? timeout)
        (invalid! :control/attach))
      (perform! :control/attach
                #(let [captured (tmux/refresh! session)
@@ -128,7 +125,7 @@
   ([connection argv timeout]
    (when-not (and (instance? Connection connection)
                   (vector? argv) (seq argv) (every? string? argv)
-                  (duration? timeout) (not (.isZero ^Duration timeout)))
+                  (tmux/positive-duration? timeout))
      (invalid! :control/send))
    (perform! :control/send
              #(reply-data (.send ^ControlClient (.-client ^Connection connection)
@@ -140,6 +137,34 @@
   AutoCloseable
   (close [_] (io! (.close subscription))))
 (alter-meta! #'->OutputStream assoc :private true)
+
+(deftype ^:private EventStream [^EventSubscription subscription identity options state read-lock]
+  AutoCloseable
+  (close [_] (io! (.close subscription))))
+(alter-meta! #'->EventStream assoc :private true)
+
+(defn- stream? [x]
+  (or (instance? OutputStream x) (instance? EventStream x)))
+
+(defn- stream-subscription ^EventSubscription [stream]
+  (if (instance? OutputStream stream)
+    (.-subscription ^OutputStream stream)
+    (.-subscription ^EventStream stream)))
+
+(defn- stream-identity [stream]
+  (if (instance? OutputStream stream)
+    (.-identity ^OutputStream stream)
+    (.-identity ^EventStream stream)))
+
+(defn- stream-state [stream]
+  (if (instance? OutputStream stream)
+    (.-state ^OutputStream stream)
+    (.-state ^EventStream stream)))
+
+(defn- stream-lock ^ReentrantLock [stream]
+  (if (instance? OutputStream stream)
+    (.-read-lock ^OutputStream stream)
+    (.-read-lock ^EventStream stream)))
 
 (defn subscribe!
   "Creates a closeable output subscription borrowing its connection.
@@ -155,16 +180,16 @@
   [[next!]] reads deliveries; [[terminal]] reports the drained end; [[close!]] stops locally."
   (^java.lang.AutoCloseable [connection] (subscribe! connection {}))
   (^java.lang.AutoCloseable [connection options]
-   (when-not (and (instance? Connection connection) (map? options)
-                  (every? #{:encoding :capacity :max-bytes :decoder-capacity} (keys options)))
+   (when-not (instance? Connection connection)
      (invalid! :control/subscribe))
+   (tmux/closed! :control/subscribe options
+                 {:encoding #{:bytes :utf-8}
+                  :capacity #(positive? % Integer/MAX_VALUE)
+                  :max-bytes #(positive? % Long/MAX_VALUE)
+                  :decoder-capacity #(positive? % Integer/MAX_VALUE)})
    (let [options (merge {:encoding :bytes :capacity 256 :max-bytes 16777216
                          :decoder-capacity 1024} options)
          {:keys [encoding capacity max-bytes decoder-capacity]} options]
-     (when-not (and (#{:bytes :utf-8} encoding) (positive? capacity Integer/MAX_VALUE)
-                    (positive? max-bytes Long/MAX_VALUE)
-                    (positive? decoder-capacity Integer/MAX_VALUE))
-       (invalid! :control/subscribe))
      (perform! :control/subscribe
                #(OutputStream.
                  (.subscribeOutput ^ControlClient (.-client ^Connection connection) (int capacity) (long max-bytes))
@@ -185,27 +210,30 @@
   Text streams include `:trailing-text` keyed by pane ID for
   incomplete final bytes rendered as \\xHH.
   [[next!]] records this outcome after buffered deliveries have drained."
-  [^OutputStream stream]
-  (:terminal @(.-state stream)))
+  [stream]
+  (when-not (stream? stream)
+    (invalid! :control/terminal :wrong-target))
+  (:terminal @(stream-state stream)))
 
-(defn- end! [^OutputStream stream]
-  (let [^EventSubscription subscription (.-subscription stream)
+(defn- end! [stream]
+  (let [^EventSubscription subscription (stream-subscription stream)
         ^EventSubscription$Termination ended (.orElseThrow (.termination subscription))
         cause (.orElse (.cause ended) nil)
-        ^PaneOutputDecoder decoder (:decoder @(.-state stream))
+        state (stream-state stream)
+        ^PaneOutputDecoder decoder (:decoder @state)
         outcome (cond-> {:reason (case (.name (.reason ended))
-                                  "CLOSED" :closed "COMPLETED" :completed
-                                  "CONTROL_EXIT" :control-exit
-                                  "TRANSPORT_FAILURE" :transport-failure
-                                  "PROTOCOL_FAILURE" :protocol-failure
-                                  :unknown)
+                                   "CLOSED" :closed "COMPLETED" :completed
+                                   "CONTROL_EXIT" :control-exit
+                                   "TRANSPORT_FAILURE" :transport-failure
+                                   "PROTOCOL_FAILURE" :protocol-failure
+                                   :unknown)
                          :loss (loss-data subscription)}
                   decoder (assoc :trailing-text
                                  (into {} (map (fn [[pane text]] [(.value ^PaneId pane) text]))
                                        (.finish decoder))
                                  :decoder/resets (.resetCount decoder))
                   cause (assoc :cause cause))]
-    (:terminal (swap! (.-state stream)
+    (:terminal (swap! state
                       #(if (:terminal %) % (assoc % :terminal outcome))))))
 
 (defn- bytes-of [^PaneOutput output]
@@ -214,9 +242,9 @@
     (.get buffer octets)
     octets))
 
-(defn- delivery-data [^OutputStream stream delivery]
-  (let [state (.-state stream)
-        ^EventSubscription subscription (.-subscription stream)
+(defn- delivery-data [stream delivery]
+  (let [state (stream-state stream)
+        ^EventSubscription subscription (stream-subscription stream)
         ^PaneOutputDecoder decoder (:decoder @state)]
     (if (instance? Delivery$Gap delivery)
       (do
@@ -225,18 +253,26 @@
                  :gap/events (.missed ^Delivery$Gap delivery)
                  :loss (loss-data subscription)}
           decoder (assoc :decoder/reset :gap :decoder/resets (.resetCount decoder))))
-      (let [^PaneOutput output (.value ^Delivery$Event delivery)
-            before (when decoder (.resetCount decoder))
-            payload (if decoder (.decode decoder output) (bytes-of output))
-            current (swap! state update :sequence inc)]
-        (cond-> {:stream/status :event
-                 :event/sequence (:sequence current)
-                 :tmux/identity (assoc (.-identity stream) :tmux/kind :pane :tmux/id (.value (.pane output)))
-                 :pane/id (.value (.pane output))
-                 (if decoder :output/text :output/bytes) payload
-                 :loss (loss-data subscription)}
-          decoder (assoc :decoder/resets (.resetCount decoder))
-          (and decoder (> (.resetCount decoder) before)) (assoc :decoder/reset :capacity))))))
+      (if (instance? EventStream stream)
+        (let [^ControlEvent event (.value ^Delivery$Event delivery)
+              current (swap! state update :sequence inc)]
+          {:stream/status :event
+           :event/sequence (:sequence current)
+           :tmux/identity (stream-identity stream)
+           :event (data/from-control-event event)
+           :loss (loss-data subscription)})
+        (let [^PaneOutput output (.value ^Delivery$Event delivery)
+              before (when decoder (.resetCount decoder))
+              payload (if decoder (.decode decoder output) (bytes-of output))
+              current (swap! state update :sequence inc)]
+          (cond-> {:stream/status :event
+                   :event/sequence (:sequence current)
+                   :tmux/identity (assoc (stream-identity stream) :tmux/kind :pane :tmux/id (.value (.pane output)))
+                   :pane/id (.value (.pane output))
+                   (if decoder :output/text :output/bytes) payload
+                   :loss (loss-data subscription)}
+            decoder (assoc :decoder/resets (.resetCount decoder))
+            (and decoder (> (.resetCount decoder) before)) (assoc :decoder/reset :capacity)))))))
 
 (defn- read-delivery! ^Optional [^EventSubscription subscription ^Duration timeout]
   (if timeout (.next subscription timeout) (.next subscription)))
@@ -251,37 +287,36 @@
   [[subscribe!]] sets bounds; [[close!]] wakes a blocked reader."
   ([stream] (next! stream nil))
   ([stream timeout]
-   (when-not (and (instance? OutputStream stream) (or (nil? timeout) (duration? timeout)))
+   (when-not (and (stream? stream) (or (nil? timeout) (tmux/nonnegative-duration? timeout)))
      (invalid! :control/next))
-   (let [^OutputStream stream stream]
-     (perform! :control/next
-               #(let [^ReentrantLock lock (.-read-lock stream)
-                      started (System/nanoTime)
-                      budget (when timeout
-                               (try (.toNanos ^Duration timeout)
-                                    (catch ArithmeticException _ Long/MAX_VALUE)))
-                      acquired (if budget (.tryLock lock budget TimeUnit/NANOSECONDS)
-                                   (do (.lockInterruptibly lock) true))]
-                  (if-not acquired
-                    {:stream/status :timeout}
-                    (try
-                      (if-let [outcome (terminal stream)]
-                        {:stream/status :terminal :stream/terminal outcome}
-                        (let [^EventSubscription subscription (.-subscription stream)
-                              ^Optional delivery (read-delivery!
-                                                  subscription
-                                                  (when budget
-                                                    (Duration/ofNanos
-                                                     (max 0 (- budget (- (System/nanoTime) started))))))]
-                          (cond
-                            (.isPresent delivery) (delivery-data stream (.get delivery))
-                            (.isClosed subscription)
-                            (let [^Optional pending (.poll subscription)]
-                              (if (.isPresent pending)
-                                (delivery-data stream (.get pending))
-                                {:stream/status :terminal :stream/terminal (end! stream)}))
-                            :else {:stream/status :timeout})))
-                      (finally (.unlock lock)))))))))
+   (perform! :control/next
+             #(let [^ReentrantLock lock (stream-lock stream)
+                    started (System/nanoTime)
+                    budget (when timeout
+                             (try (.toNanos ^Duration timeout)
+                                  (catch ArithmeticException _ Long/MAX_VALUE)))
+                    acquired (if budget (.tryLock lock budget TimeUnit/NANOSECONDS)
+                                 (do (.lockInterruptibly lock) true))]
+                (if-not acquired
+                  {:stream/status :timeout}
+                  (try
+                    (if-let [outcome (terminal stream)]
+                      {:stream/status :terminal :stream/terminal outcome}
+                      (let [^EventSubscription subscription (stream-subscription stream)
+                            ^Optional delivery (read-delivery!
+                                                subscription
+                                                (when budget
+                                                  (Duration/ofNanos
+                                                   (max 0 (- budget (- (System/nanoTime) started))))))]
+                        (cond
+                          (.isPresent delivery) (delivery-data stream (.get delivery))
+                          (.isClosed subscription)
+                          (let [^Optional pending (.poll subscription)]
+                            (if (.isPresent pending)
+                              (delivery-data stream (.get pending))
+                              {:stream/status :terminal :stream/terminal (end! stream)}))
+                          :else {:stream/status :timeout})))
+                    (finally (.unlock lock))))))))
 
 (deftype ^:private Watch [^ServerMirror mirror]
   AutoCloseable
@@ -295,7 +330,7 @@
   [[terminal]] inspects a drained subscription; [[attach!]] opens another connection."
   [resource]
   (when-not (or (instance? Connection resource)
-                (instance? OutputStream resource)
+                (stream? resource)
                 (instance? Watch resource))
     (invalid! :control/close))
   (perform! :control/close #(.close ^AutoCloseable resource)))
@@ -315,19 +350,14 @@
   leaving zero clients. Close with `with-open` or [[close!]]."
   (^AutoCloseable [session] (watch! session {}))
   (^AutoCloseable [session options]
-   (when-not (map? options)
-     (invalid! :control/watch :invalid-value))
-   (when-not (every? #{:attach-timeout :refresh-every} (keys options))
-     (invalid! :control/watch :unknown-key))
+   (tmux/closed! :control/watch options
+                 {:attach-timeout tmux/positive-duration?
+                  :refresh-every tmux/nonnegative-duration?})
    (let [attach-timeout (get options :attach-timeout (Duration/ofSeconds 10))
-         refresh-every (get options :refresh-every Duration/ZERO)]
-     (when-not (and (duration? attach-timeout) (not (.isZero ^Duration attach-timeout)))
-       (invalid! :control/watch :invalid-value :attach-timeout))
-     (when-not (duration? refresh-every)
-       (invalid! :control/watch :invalid-value :refresh-every))
-     (let [^Session ref (tmux/ref! :control/watch session [Session])]
-       (perform! :control/watch
-                 #(Watch. (ServerMirror/open ref attach-timeout refresh-every)))))))
+         refresh-every (get options :refresh-every Duration/ZERO)
+         ^Session ref (tmux/ref! :control/watch session [Session])]
+     (perform! :control/watch
+               #(Watch. (ServerMirror/open ref attach-timeout refresh-every))))))
 
 (defn current
   "Returns `{:epoch n :snapshot snap}` for the latest published capture without I/O.
@@ -349,7 +379,7 @@
     (invalid! :control/await-newer :wrong-target))
   (when-not (and (integer? epoch) (<= 0 epoch))
     (invalid! :control/await-newer :invalid-value))
-  (when-not (duration? timeout)
+  (when-not (tmux/nonnegative-duration? timeout)
     (invalid! :control/await-newer :invalid-value))
   (let [^ServerMirror mirror (.-mirror ^Watch watch)]
     (perform! :control/await-newer
@@ -374,17 +404,23 @@
                      {:stream/status :timeout}))))))
 
 (defn subscribe-events!
-  "Creates an owned raw control-event subscription returning a Java
-  `EventSubscription<ControlEvent>` (`AutoCloseable`) for low-level interop.
-  `:capacity` bounds queued events (default 256).
-  Use [[subscribe!]] for Clojure output maps and [[watch!]] for mirrored snapshots."
-  (^AutoCloseable [connection] (subscribe-events! connection {}))
-  (^AutoCloseable [connection options]
-   (when-not (and (instance? Connection connection) (map? options)
-                  (every? #{:capacity} (keys options)))
+  "Creates a closeable control-event subscription borrowing its connection.
+  `:capacity` bounds queued events (default 256). Read decoded Clojure event maps
+  from [[next!]] (`:stream/status :event`, `:event/sequence`, `:event`, `:loss`),
+  alongside `:gap`, `:timeout`, and `:terminal` maps.
+  Each `:event` is produced by [[libtmux.data/from-control-event]].
+  Use [[subscribe!]] for pane output and [[watch!]] for mirrored snapshots."
+  (^java.lang.AutoCloseable [connection] (subscribe-events! connection {}))
+  (^java.lang.AutoCloseable [connection options]
+   (when-not (instance? Connection connection)
      (invalid! :control/subscribe-events))
+   (tmux/closed! :control/subscribe-events options
+                 {:capacity #(positive? % Integer/MAX_VALUE)})
    (let [capacity (get options :capacity 256)]
-     (when-not (positive? capacity Integer/MAX_VALUE)
-       (invalid! :control/subscribe-events :invalid-value :capacity))
      (perform! :control/subscribe-events
-               #(.subscribeEvents ^ControlClient (.-client ^Connection connection) (int capacity))))))
+               #(EventStream.
+                 (.subscribeEvents ^ControlClient (.-client ^Connection connection) (int capacity))
+                 (.-identity ^Connection connection)
+                 {:capacity capacity}
+                 (atom {:sequence 0})
+                 (ReentrantLock.))))))

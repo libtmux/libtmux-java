@@ -14,6 +14,12 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`Pane.splitAtLink` adds the generated suspend wrapper for exact
+  linked-window splits.** Matches `Pane.splitAtLink` in `libtmux` and updates
+  the Kotlin ABI dump. (#339)
+
 ## 0.1.3 — 2026-12-19
 
 ### Added
