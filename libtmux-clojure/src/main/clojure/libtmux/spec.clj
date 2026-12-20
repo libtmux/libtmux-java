@@ -35,7 +35,8 @@
 (s/def :tmux/kind #{:server :session :window :pane :client})
 (s/def :tmux/id string?)
 (s/def :tmux/identity
-  (s/keys :req [:tmux/realm :tmux/server :tmux/pid :tmux/kind :tmux/id]))
+  (s/keys :req [:tmux/realm :tmux/server :tmux/pid]
+          :opt [:tmux/kind :tmux/id]))
 
 (s/def :session/id string?)
 (s/def :session/name string?)
@@ -191,17 +192,25 @@
 (s/def :stream/status #{:event :gap :timeout :terminal})
 (s/def :stream/terminal map?)
 (s/def :event/sequence integer?)
+(s/def :gap/events integer?)
+(s/def :output/text string?)
+(s/def :output/bytes bytes?)
+(s/def :decoder/reset keyword?)
+(s/def :decoder/resets integer?)
+(s/def :stream/event map?)
 (s/def :stream/loss map?)
 (s/def :stream/epoch integer?)
 (s/def :stream/snapshot map?)
 (s/def :stream/skipped-epochs integer?)
 (s/def :stream/delivery
   (s/or :event (s/and (s/keys :req [:stream/status]
-                              :opt [:event/sequence :pane/id]
-                              :opt-un [:stream/loss :stream/epoch :stream/snapshot :stream/skipped-epochs])
+                              :opt [:event/sequence :pane/id :tmux/identity
+                                    :output/text :output/bytes :decoder/reset :decoder/resets]
+                              :opt-un [:stream/event :stream/loss :stream/epoch
+                                       :stream/snapshot :stream/skipped-epochs])
                       #(= :event (:stream/status %)))
         :gap (s/and (s/keys :req [:stream/status]
-                            :opt [:event/sequence]
+                            :opt [:gap/events :decoder/reset :decoder/resets]
                             :opt-un [:stream/loss])
                     #(= :gap (:stream/status %)))
         :timeout (s/and (s/keys :req [:stream/status])
@@ -217,12 +226,19 @@
 (s/def :tmux/run-result
   (s/keys :req [:run/outcome :run/exit-status :run/output :run/exact? :run/succeeded?]))
 
+(s/def :tmux/subscribe-events-options
+  (s/and (closed-keys? #{:capacity})
+         (s/keys :opt-un [:subscribe/capacity])))
+
 (s/def :async/max-running (s/and integer? #(<= 2 % Integer/MAX_VALUE)))
 (s/def :async/queue-limit :tmux/positive-int)
 (s/def :async/close-timeout :tmux/positive-duration)
 (s/def :tmux/runtime-options
   (s/and (closed-keys? #{:max-running :queue-limit :close-timeout})
-         (s/keys :opt-un [:async/max-running :async/queue-limit :async/close-timeout])))
+         (s/keys :opt-un [:async/max-running :async/queue-limit :async/close-timeout])
+         #(<= (+ (long (get % :max-running 4))
+                 (long (get % :queue-limit 64)))
+              Integer/MAX_VALUE)))
 
 (s/def :submit/kind #{:ordinary :wait})
 (s/def :submit/timeout :tmux/positive-duration)
@@ -271,6 +287,13 @@
 (s/fdef control/subscribe!
   :args (s/cat :connection any? :options (s/? :tmux/subscribe-options)))
 
+(s/fdef control/subscribe-events!
+  :args (s/cat :connection any? :options (s/? :tmux/subscribe-events-options)))
+
+(s/fdef data/from-control-event
+  :args (s/cat :event any?)
+  :ret map?)
+
 (s/fdef data/diff
   :args (s/cat :before map? :after map?)
   :ret :tmux/diff)
@@ -306,6 +329,8 @@
    `async/submit!
    `control/watch!
    `control/subscribe!
+   `control/subscribe-events!
+   `data/from-control-event
    `data/diff
    `data/one-or-none
    `data/exactly-one

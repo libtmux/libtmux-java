@@ -537,3 +537,7 @@
         (catch Throwable t
           (try (async/close-runtime! runtime) (catch Throwable _ nil))
           (throw t))))))
+
+(deftest runtime-rejects-int-overflow-capacity
+  (is (thrown? IllegalArgumentException
+               (async/runtime! {:max-running Integer/MAX_VALUE :queue-limit 1}))))
