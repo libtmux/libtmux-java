@@ -1531,6 +1531,17 @@ public final class Server implements AutoCloseable {
         return fence.run(snapshot, expected, argv);
     }
 
+    CommandResult runAtLink(
+            ServerSnapshot snapshot, WindowContext expected, PaneId paneId, List<List<String>> commands) {
+        return fence.runAtLink(snapshot, expected, paneId, commands, TmuxFeatures.Intent.literal(commands));
+    }
+
+    CommandResult runAtLinkUnsynchronized(
+            ServerSnapshot snapshot, WindowContext expected, PaneId paneId, List<List<String>> commands) {
+        return fence.runAtLinkUnsynchronized(
+                snapshot, expected, paneId, commands, TmuxFeatures.Intent.literal(commands));
+    }
+
     ServerSnapshot refresh(ServerSnapshot previous) {
         ServerSnapshot fresh = snapshot();
         if (!identity(previous).equals(identity(fresh))) {

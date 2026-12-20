@@ -8,9 +8,9 @@
   (with-open [server (tm/start!)]
     (let [one (tm/new-session! server {:name "work-one" :window-name "editor"
                                        :command ["/bin/cat"]})]
-      (tm/split-pane! (:tmux/ref (data/exactly-one (data/panes one)))
+      (tm/split-pane! (data/exactly-one (data/panes one))
                       {:direction :right :command ["/bin/cat"]})
-      (tm/new-window! (:tmux/ref one) {:name "logs" :detached? true :command ["/bin/cat"]})
+      (tm/new-window! one {:name "logs" :detached? true :command ["/bin/cat"]})
       (tm/new-session! server {:name "work-two" :window-name "editor"
                                :command ["/bin/cat"]}))
     (let [snapshot (tm/snapshot! server)

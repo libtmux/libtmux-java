@@ -1,6 +1,8 @@
 package io.github.libtmux.snapshot;
 
+import io.github.libtmux.CapturedServer;
 import io.github.libtmux.Server;
+import io.github.libtmux.ServerIdentity;
 import io.github.libtmux.Session;
 import io.github.libtmux.SessionId;
 import io.github.libtmux.catalog.Kind;
@@ -52,10 +54,23 @@ public final class ServerMirror implements AutoCloseable {
         }
     }
 
+    /**
+     * One published authenticated capture of the server.
+     *
+     * @param epoch how many views this mirror published before this one
+     * @param capture the server capture as the rebuild acquired it
+     */
+    public record Capture(long epoch, CapturedServer capture) {
+        public Capture {
+            Objects.requireNonNull(capture, "capture");
+        }
+    }
+
     private static final int EVENTS = 256;
 
     private final Server server;
     private final SessionId anchor;
+    private final ServerIdentity anchorIdentity;
     private final @Nullable Duration attachTimeout;
     private final Duration refreshEvery;
     private final ReentrantLock lock = new ReentrantLock();
@@ -64,6 +79,7 @@ public final class ServerMirror implements AutoCloseable {
 
     // Guarded by lock.
     private View view;
+    private Capture capture;
     private boolean ended;
     private @Nullable Throwable cause;
     private @Nullable Runnable waiter;
@@ -77,11 +93,14 @@ public final class ServerMirror implements AutoCloseable {
     private ServerMirror(Session anchor, @Nullable Duration attachTimeout, Duration refreshEvery) {
         this.server = anchor.server();
         this.anchor = anchor.id();
+        this.anchorIdentity = anchor.serverIdentity();
         this.attachTimeout = attachTimeout;
         this.refreshEvery = refreshEvery;
         attach(anchor);
         try {
-            this.view = new View(0, server.snapshot());
+            CapturedServer initial = server.captureServer();
+            this.capture = new Capture(0, initial);
+            this.view = new View(0, initial.snapshot());
         } catch (RuntimeException failure) {
             detach();
             throw failure;
@@ -148,6 +167,17 @@ public final class ServerMirror implements AutoCloseable {
         lock.lock();
         try {
             return view;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** The latest published epoch paired with its authenticated capture. */
+    @Operation(Kind.CAPTURED)
+    public Capture currentCapture() {
+        lock.lock();
+        try {
+            return capture;
         } finally {
             lock.unlock();
         }
@@ -266,7 +296,7 @@ public final class ServerMirror implements AutoCloseable {
                 }
                 // What else is already waiting is covered by the same rebuild.
                 while (heard.poll().isPresent()) {}
-                publish(server.snapshot());
+                publish(checkedCapture());
             }
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
@@ -278,14 +308,30 @@ public final class ServerMirror implements AutoCloseable {
         }
     }
 
+    /** Verifies the server incarnation and anchor session survived on every rebuild. */
+    private CapturedServer checkedCapture() {
+        CapturedServer fresh = server.captureServer();
+        if (!anchorIdentity.equals(fresh.identity())) {
+            throw new TargetGoneException("the tmux server this mirror watched has been replaced");
+        }
+        if (fresh.snapshot().session(anchor).isEmpty()) {
+            throw new TargetGoneException(
+                    "session " + anchor.value() + ", which this mirror listened through, has gone");
+        }
+        return fresh;
+    }
+
     /** The control client ended; tmux has forgotten what it announced, so start from a new capture. */
     private void reattach() {
         detach();
-        Session session = server.session(anchor)
+        CapturedServer fresh = checkedCapture();
+        Session session = fresh.sessions().stream()
+                .filter(candidate -> candidate.id().equals(anchor))
+                .findFirst()
                 .orElseThrow(() -> new TargetGoneException(
                         "session " + anchor.value() + ", which this mirror listened through, has gone"));
         attach(session);
-        publish(server.snapshot());
+        publish(checkedCapture());
     }
 
     private void attach(Session session) {
@@ -311,14 +357,17 @@ public final class ServerMirror implements AutoCloseable {
         }
     }
 
-    private void publish(ServerSnapshot fresh) {
+    private void publish(CapturedServer fresh) {
+        ServerSnapshot next = fresh.snapshot();
         @Nullable Runnable wake = null;
         lock.lock();
         try {
-            if (ended || sameState(view.snapshot(), fresh)) {
+            if (ended || sameState(view.snapshot(), next)) {
                 return;
             }
-            view = new View(view.epoch() + 1, fresh);
+            long epoch = view.epoch() + 1;
+            capture = new Capture(epoch, fresh);
+            view = new View(epoch, next);
             published.signalAll();
             if (waiter != null && view.epoch() > waiterEpoch) {
                 wake = waiter;

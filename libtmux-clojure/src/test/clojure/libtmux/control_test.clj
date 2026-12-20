@@ -1,7 +1,9 @@
 (ns libtmux.control-test
   (:require [clojure.test :refer [deftest is]]
             [libtmux.control :as control]
-            [libtmux.core :as core])
+            [libtmux.core :as core]
+            [libtmux.core-test :as core-test]
+            [libtmux.data :as data])
   (:import [io.github.libtmux PaneId]
            [io.github.libtmux.batch OperationOutcome]
            [io.github.libtmux.control ControlReply EventSubscription PaneOutput PaneOutputDecoder]
@@ -93,7 +95,32 @@
                   #(control/subscribe! nil {:max-bytes 1})]]
     (let [failure (try (action) (catch clojure.lang.ExceptionInfo error error))]
       (is (= :tmux/validation (:tmux/error (ex-data failure))))
-      (is (= :not-dispatched (:tmux/dispatch (ex-data failure)))))))
+      (is (= :not-dispatched (:tmux/dispatch (ex-data failure))))))
+  (let [failure (try (control/attach! {}) (catch clojure.lang.ExceptionInfo error error))]
+    (is (= :missing-ref (:tmux/reason (ex-data failure))))))
+
+(deftest attach-accepts-unedited-session-map-and-refuses-edited-or-detached
+  (let [calls (atom [])]
+    (with-open [server (core-test/mock-server-with-graph calls)]
+      (let [session (first (core/sessions! server))
+            before @calls
+            detached-err (try (control/attach! (data/data session))
+                              nil
+                              (catch clojure.lang.ExceptionInfo e e))
+            edited-err (try (control/attach! (assoc session :session/name "tampered"))
+                            nil
+                            (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :missing-ref (:tmux/reason (ex-data detached-err))))
+        (is (= :edited-observation (:tmux/reason (ex-data edited-err))))
+        (is (= before @calls) "detached and edited session maps must fail before dispatch")
+        ;; Unedited session map passes validation and reaches refresh!/control attachment
+        (let [seen (atom nil)]
+          (with-redefs [core/refresh! (fn [s] (reset! seen s) nil)]
+            (let [err (try (control/attach! session)
+                           nil
+                           (catch clojure.lang.ExceptionInfo e e))]
+              (is (identical? (:tmux/ref session) @seen))
+              (is (= :tmux/not-found (:tmux/error (ex-data err)))))))))))
 
 (deftest events-carry-bytes-or-text-by-encoding
   (with-open [^AutoCloseable raw (test-stream :bytes 4)
@@ -239,3 +266,37 @@
           (.countDown release)
           (control/close! stream)
           (doseq [^Thread worker workers] (.join worker 900)))))))
+
+(deftest termination-reason-mapping-is-exhaustive
+  (doseq [^io.github.libtmux.control.EventSubscription$EndReason reason
+          (io.github.libtmux.control.EventSubscription$EndReason/values)]
+    (is (keyword? (case (.name reason)
+                    "CLOSED" :closed "COMPLETED" :completed
+                    "CONTROL_EXIT" :control-exit
+                    "TRANSPORT_FAILURE" :transport-failure
+                    "PROTOCOL_FAILURE" :protocol-failure
+                    "UNKNOWN" :unknown))
+        (str "unmapped EndReason: " reason))))
+
+(deftest perform-classifies-server-errors-and-includes-effects
+  (let [perform! #'control/perform!]
+    (doseq [[op cause expected-error expected-dispatch expected-effects]
+            [[:control/await-newer
+              (io.github.libtmux.exception.ServerUnavailableException. "down")
+              :tmux/server-unavailable :unknown :none]
+             [:control/await-newer
+              (io.github.libtmux.exception.ServerClosedException.
+               "closed" io.github.libtmux.transport.DispatchOutcome/NOT_DISPATCHED)
+              :tmux/closed :not-dispatched :none]
+             [:control/send
+              (io.github.libtmux.exception.CommandRejectedException.
+               "rejected" "send-keys" 1 ["can't find pane: %1"])
+              :tmux/not-found :unknown :possible]]]
+      (let [err (try (perform! op #(throw cause))
+                     nil
+                     (catch clojure.lang.ExceptionInfo e e))
+            data (ex-data err)]
+        (is (= expected-error (:tmux/error data)))
+        (is (= op (:tmux/operation data)))
+        (is (= expected-dispatch (:tmux/dispatch data)))
+        (is (= expected-effects (:tmux/effects data)))))))

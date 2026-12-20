@@ -12,6 +12,17 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Changed
+
+- **`libtmux.core-async/observe!` compiles reflection-free inside
+  `with-open`.** Callers no longer need an explicit type hint when closing an
+  observation resource. (#339)
+
+### Fixed
+
+- **`:adapter/events` accurately counts events discarded when `stop!` or
+  `close!` interrupts delivery.** (#339)
+
 ## 0.1.3 — 2026-12-19
 
 First release.

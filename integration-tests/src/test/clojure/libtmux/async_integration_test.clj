@@ -39,10 +39,13 @@
                (let [queued (async/submit! runtime {:kind :wait}
                                            #(group shared [["display-message" "-p" "queued-result"]]
                                                    {:kind :wait}))
-                     excess (async/submit! runtime {:kind :wait}
-                                           #(throw (AssertionError. "excess waiting work ran")))]
+                     excess (try (async/submit! runtime {:kind :wait}
+                                                #(throw (AssertionError. "excess waiting work ran")))
+                                 nil
+                                 (catch clojure.lang.ExceptionInfo e (ex-data e)))]
                  (is (= :queued (async/task-state queued)))
-                 (is (= {:status :busy :kind :wait} excess))
+                 (is (= :tmux/busy (:tmux/error excess)))
+                 (is (= :wait (:kind excess)))
                  (let [release (async/submit! runtime #(core/signal-channel! shared channel))]
                    (is (not (map? release)) "ordinary release lost its reserved admission")
                    (when-not (map? release)
@@ -76,7 +79,7 @@
              (is (= :signalled (core/await-channel! server ready (Duration/ofMillis 800))))
              (is (true? (async/cancel! waiting)))
              (let [failure (try (deref waiting 800 ::timeout) (catch Exception e e))]
-               (is (= :cancelled (:tmux/error (ex-data failure))))
+               (is (= :tmux/cancelled (:tmux/error (ex-data failure))))
                (is (= :unknown (:tmux/dispatch (ex-data failure))))
                (is (= [:unknown :unknown :unknown :unknown]
                       (mapv :operation/outcome (:tmux/results (ex-data failure)))))

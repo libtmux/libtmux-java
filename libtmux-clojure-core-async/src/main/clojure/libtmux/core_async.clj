@@ -60,16 +60,16 @@
      (control/close! (.-subscription ^Adapter adapter)))
    nil))
 
-(defn- stopped-outcome [upstream]
+(defn- stopped-outcome [upstream dropped]
   {:reason :adapter-stopped
    :cause nil
    :upstream/terminal upstream
-   :loss (assoc (:loss upstream) :adapter/events 0)})
+   :loss (assoc (:loss upstream) :adapter/events dropped)})
 
-(defn- terminal-outcome [stopped result]
+(defn- terminal-outcome [stopped result dropped]
   (if @stopped
-    (stopped-outcome (:stream/terminal result))
-    (update (:stream/terminal result) :loss assoc :adapter/events 0)))
+    (stopped-outcome (:stream/terminal result) dropped)
+    (update (:stream/terminal result) :loss assoc :adapter/events dropped)))
 
 (defn- closed-terminal! [subscription]
   (let [step (control/next! subscription Duration/ZERO)
@@ -90,10 +90,11 @@
   [[libtmux.control/subscribe!]] when supplied. Closing the events channel or
   adapter stops blocked reads and puts. A stopped outcome retains the final
   `:upstream/terminal`, including loss, cause and trailing text. Adapter loss
-  stays separate under `:adapter/events`. The borrowed connection remains open.
+  stays separate under `:adapter/events` (counting each discarded `:event` or
+  `:gap` delivery). The borrowed connection remains open.
   Borrow a connection from [[libtmux.control/attach!]]; read [[events]] and [[terminal]]."
-  ([connection] (observe! connection {}))
-  ([connection options]
+  (^java.lang.AutoCloseable [connection] (observe! connection {}))
+  (^java.lang.AutoCloseable [connection options]
    (when-not (map? options)
      (throw (IllegalArgumentException. "adapter options must be a map")))
    (let [allowed #{:event-capacity :upstream-capacity :encoding
@@ -129,6 +130,7 @@
                        (control/close! subscription))
             public-events (EventsPort. raw-events stop-fn)
             outcome (atom nil)
+            dropped (atom 0)
             worker (.start
                     (Thread/ofVirtual)
                     ^Runnable
@@ -138,28 +140,29 @@
                           (let [result (control/next! subscription)]
                             (case (:stream/status result)
                               :timeout (recur)
-                              :terminal (reset! outcome (terminal-outcome stopped result))
+                              :terminal (reset! outcome (terminal-outcome stopped result @dropped))
                               (:event :gap) (let [[accepted port]
-                                           (async/alts!! [[raw-events result] stop-channel]
-                                                         :priority true)]
-                                       (when (and (identical? port raw-events) accepted)
-                                         (recur))))))
+                                                  (async/alts!! [[raw-events result] stop-channel]
+                                                                :priority true)]
+                                              (if (and (identical? port raw-events) accepted)
+                                                (recur)
+                                                (swap! dropped inc))))))
                         (catch Throwable failure
                           (reset! outcome
                                   {:reason :adapter-failure :cause failure
-                                   :loss {:adapter/events 0}}))
+                                   :loss {:adapter/events @dropped}}))
                         (finally
                           (try
                             (control/close! subscription)
                             (when-not @outcome
-                              (reset! outcome (terminal-outcome stopped (closed-terminal! subscription))))
+                              (reset! outcome (terminal-outcome stopped (closed-terminal! subscription) @dropped)))
                             (catch Throwable cleanup
                               (if-let [existing @outcome]
                                 (if-let [^Throwable failure (:cause existing)]
                                   (.addSuppressed failure cleanup)
                                   (swap! outcome assoc :cleanup/cause cleanup))
                                 (reset! outcome {:reason :cleanup-failure :cause cleanup
-                                                 :loss {:adapter/events 0}}))))
+                                                 :loss {:adapter/events @dropped}}))))
                           (async/close! raw-events)
                           (async/>!! terminal-channel @outcome)
                           (async/close! terminal-channel)))))]
