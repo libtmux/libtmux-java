@@ -6,8 +6,7 @@
             [libtmux.core :as tm]
             [libtmux.core-async :as adapter]
             [libtmux.data :as data])
-  (:import [java.lang AutoCloseable]
-           [java.time Duration]))
+  (:import [java.time Duration]))
 
 (defn -main [& _]
   (with-open [server (tm/start!)]
@@ -15,13 +14,13 @@
           pane (data/exactly-one (data/panes session))
           marker "channel-ready"]
       (try
-        (with-open [^AutoCloseable connection (control/attach! (:tmux/ref session) (Duration/ofMillis 900))]
+        (with-open [connection (control/attach! session (Duration/ofMillis 900))]
           ;; Retain the default upstream bound for fragmented terminal output.
-          (with-open [^AutoCloseable owner (adapter/observe! connection
-                                                            {:event-capacity 1 :encoding :utf-8})]
+          (with-open [owner (adapter/observe! connection
+                                              {:event-capacity 1 :encoding :utf-8})]
             (let [deadline (channel/timeout 900)]
-              (tm/send-literal! (:tmux/ref pane) "printf 'channel-%s\\n' ready")
-              (tm/send-keys! (:tmux/ref pane) ["Enter"])
+              (tm/send-literal! pane "printf 'channel-%s\\n' ready")
+              (tm/send-keys! pane ["Enter"])
               (loop [suffix ""]
                 (let [[step port] (channel/alts!! [(adapter/events owner) deadline] :priority true)]
                   (when (or (identical? port deadline) (not= :event (:stream/status step)))

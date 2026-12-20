@@ -53,7 +53,8 @@ owns its server. Do not return `(map #(tm/capture! (:tmux/ref %)) panes)` from
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))
       {:keys [lazy-names captures]}
-      (with-open [server (tm/open! {:socket-path socket-path})]
+      (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
         (let [session (tm/new-session! server {:name "docs-lazy"})
               pane (first (data/panes (first (data/windows session))))]
           {:lazy-names (->> (tm/sessions! server)
@@ -73,7 +74,8 @@ owns its server. Do not return `(map #(tm/capture! (:tmux/ref %)) panes)` from
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})]
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (let [session (tm/new-session! server {:name "docs-projection"})]
       (data/data (select-keys session [:tmux/ref :session/name])))))
 ;; => {:session/name "docs-projection"}
@@ -97,7 +99,8 @@ not fields edited in a Clojure map.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})]
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (tm/new-session! server {:name "docs-query"})
     (->> (tm/sessions! server)
          (data/matching (.is (Session_/name) "docs-query"))
@@ -140,7 +143,8 @@ submission does not add another tmux transport or alter the captured values.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})
               runtime (tm-async/runtime! {:max-running 3})]
     (tm/new-session! server {:name "docs-parallel"})
     (let [tasks (mapv (fn [_] (tm-async/submit! runtime #(tm/snapshot! server)))
@@ -165,7 +169,8 @@ started. Use a separate `:wait` task for operations that wait for a release.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})
               runtime (tm-async/runtime! {})]
     (let [started (promise)
           task (tm-async/submit! runtime {:kind :wait}
@@ -179,7 +184,7 @@ started. Use a separate `:wait` task for operations that wait for a release.
         (catch clojure.lang.ExceptionInfo failure
           [(:tmux/error (ex-data failure))
            (:tmux/dispatch (ex-data failure))])))))
-;; => [:cancelled :unknown]
+;; => [:tmux/cancelled :unknown]
 ```
 
 ### Layouts and literal input
@@ -198,7 +203,8 @@ the program in the pane has finished processing input.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})]
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (let [session (tm/new-session! server {:name "docs-layout"})
           window (tm/new-window! (:tmux/ref session)
                                  {:name "docs-layout-window" :detached? true})
@@ -219,7 +225,8 @@ the program in the pane has finished processing input.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})]
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (let [session (tm/new-session! server {:name "docs-literal"})
           pane (first (data/panes (first (data/windows session))))]
       (tm/send-literal! (:tmux/ref pane) "printf docs-literal")
@@ -243,7 +250,8 @@ does not silently target a remaining link in another session.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})]
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})]
     (let [first-session (tm/new-session! server {:name "docs-link-first"})
           second-session (tm/new-session! server {:name "docs-link-second"})
           window (first (data/windows first-session))]
@@ -378,7 +386,8 @@ explicitly when ownership requires it.
 (let [socket-path (java.nio.file.Path/of
                    (System/getProperty "libtmux.docs.socket")
                    (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})
+  (with-open [server (tm/open! {:socket-path socket-path
+           :binary (System/getProperty "libtmux.docs.binary" "tmux")})
               runtime (tm-async/runtime! {})]
     (tm/new-session! server {:name "docs-manifold"})
     (let [task (tm-async/submit! runtime #(tm/snapshot! server))
@@ -419,3 +428,36 @@ changes its acquisition pattern, but it is not a Clojure façade benchmark.
 There is no published façade throughput or allocation claim. Measure the
 application's capture count, filtering/projection allocation, and any owned
 runtime queue under its real tmux workload before setting a capacity.
+
+## Failure reference
+
+Every structured failure thrown by `libtmux.core`, `libtmux.control`, and
+`libtmux.async` is an `ExceptionInfo` carrying `:tmux/error`, `:tmux/operation`,
+`:tmux/phase`, `:tmux/dispatch`, and `:tmux/effects`. Inspect the sanitized
+subset with `core/error-summary`.
+
+- `:tmux/validation` — argument, option, target, or edited-map error before
+  dispatch (`:tmux/dispatch :not-dispatched`, `:tmux/effects :none`). Fixed
+  `:tmux/reason` values: `:unknown-key`, `:invalid-value`, `:missing`,
+  `:conflict`, `:missing-ref`, `:edited-observation`, `:wrong-target`.
+- `:tmux/not-found` — target session, window, pane, link, or buffer is gone.
+- `:tmux/server-unavailable` — no running tmux server answered at the endpoint.
+- `:tmux/unsupported-feature` — daemon predates a required capability (e.g.
+  control mode requires tmux 3.7+).
+- `:tmux/command-rejected` — server completed the command and refused it.
+- `:tmux/malformed-response` — tmux reply could not be parsed safely.
+- `:tmux/unencodable-text` — text cannot be passed intact in the JVM locale.
+- `:tmux/control-ended` — control client ended before completing the operation.
+- `:tmux/busy` — `libtmux.async/submit!` or `then!` admission is full
+  (`:tmux/dispatch :not-dispatched`).
+- `:tmux/timeout` / `:tmux/cancelled` — deadline or cancellation won; inspect
+  `:tmux/dispatch` before retrying.
+- `:tmux/cleanup-pending` — `close-runtime!` budget expired before worker
+  cleanup finished.
+
+## Startup time and AOT
+
+For short-lived CLI processes, AOT-compiling the application entrypoint with
+`libtmux.core` lowers cold JVM load time compared to compiling Clojure sources
+at startup. Keep `libtmux-clojure` itself source-only on Maven Central so
+consumers control their own AOT classpath.

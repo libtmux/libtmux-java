@@ -13,6 +13,7 @@ Functions ending in `!` may cross the external-state boundary.
 - [`libtmux.data`](#libtmuxdata)
 - [`libtmux.async`](#libtmuxasync)
 - [`libtmux.control`](#libtmuxcontrol)
+- [`libtmux.spec`](#libtmuxspec)
 
 ## [`libtmux.core`][libtmux.core]
 
@@ -353,6 +354,14 @@ an override and
 [`append-hook!`][api:libtmux.core/append-hook!],
 [`unset-hook!`][api:libtmux.core/unset-hook!]
 
+### [`libtmux.core/alive?`][libtmux.core]
+
+`(alive? server)`
+
+`(alive? server timeout)`
+
+Returns true if the server answers; accepts optional positive Duration timeout.
+
 ### [`libtmux.core/append-hook!`][libtmux.core]
 
 `(append-hook! value event argv)`
@@ -397,6 +406,15 @@ including blocking shell commands. No rollback or retry safety is promised.
 [`chain!`][api:libtmux.core/chain!] carries an implicit target between dependent
 commands.
 
+### [`libtmux.core/break-pane!`][libtmux.core]
+
+`(break-pane! pane)`
+
+`(break-pane! pane window-name)`
+
+Breaks a pane out into its own window, optionally named, and returns the new
+window map.
+
 ### [`libtmux.core/buffers!`][libtmux.core]
 
 `(buffers! server)`
@@ -411,6 +429,12 @@ Lists captured buffer names and byte sizes.
 `(capture! pane options)`
 
 Captures pane lines; `:from` `:history` includes scrollback.
+Options: `:from` (`:history` or int), `:to` (`:history` or int),
+`:join-wrapped?`,
+`:escape-sequences?`, `:escape-non-printable?`, `:preserve-trailing-space?`,
+`:trim-trailing-space?`, `:alternate-screen?`, `:mode-screen?`,
+`:pending-only?`,
+`:hyperlinks?`, and `:line-numbers?`.
 [`await-text!`][api:libtmux.core/await-text!] waits for text;
 [`libtmux.control/subscribe!`][api:libtmux.control/subscribe!] observes new
 output.
@@ -428,6 +452,12 @@ release, including blocking shell commands. No rollback or retry safety is
 promised.
 [`batch!`][api:libtmux.core/batch!] runs commands with explicit independent
 targets.
+
+### [`libtmux.core/clear-history!`][libtmux.core]
+
+`(clear-history! pane)`
+
+Clears a pane's scrollback history.
 
 ### [`libtmux.core/clients!`][libtmux.core]
 
@@ -448,6 +478,18 @@ server it owns.
 Local closure remains available after
 [`libtmux.async/cancel!`][api:libtmux.async/cancel!].
 [`open!`][api:libtmux.core/open!] creates another client.
+
+### [`libtmux.core/copy-mode!`][libtmux.core]
+
+`(copy-mode! pane)`
+
+Enters copy mode in a pane.
+
+### [`libtmux.core/dead?`][libtmux.core]
+
+`(dead? pane)`
+
+Queries whether a pane's process has exited.
 
 ### [`libtmux.core/delete-buffer!`][libtmux.core]
 
@@ -470,7 +512,8 @@ Detaches the explicit client.
 
 `(environment! value scope)`
 
-Returns values and explicitly removed names, preserving removal versus absence.
+Returns `:environment/values` and `:environment/removed`, preserving removal
+versus absence.
 [`unset-environment!`][api:libtmux.core/unset-environment!] allows inheritance;
 [`remove-environment!`][api:libtmux.core/remove-environment!] masks a name.
 
@@ -484,6 +527,12 @@ Use this summary when handling failures from
 [`new-session!`][api:libtmux.core/new-session!] or
 [`batch!`][api:libtmux.core/batch!].
 
+### [`libtmux.core/exit-mode!`][libtmux.core]
+
+`(exit-mode! pane)`
+
+Exits the active mode in a pane.
+
 ### [`libtmux.core/expand!`][libtmux.core]
 
 `(expand! value format)`
@@ -496,9 +545,17 @@ evaluating a tmux format.
 
 `(find-session! server name)`
 
-Finds a session by exact name; absence returns `nil`.
+Finds a session by exact raw name; absence returns `nil`.
+Projects only the matched session from a single server capture without tmux name
+normalization.
 Use [`sessions!`][api:libtmux.core/sessions!] when the selection needs ordinary
 Clojure predicates.
+
+### [`libtmux.core/has-session?`][libtmux.core]
+
+`(has-session? server name)`
+
+Returns true if a session with exact name `name` exists on the server.
 
 ### [`libtmux.core/hooks!`][libtmux.core]
 
@@ -531,6 +588,12 @@ Kills the explicitly supplied session, window, or pane.
 Kills the explicit tmux server; [`close!`][api:libtmux.core/close!] only
 releases local resources.
 
+### [`libtmux.core/last-window!`][libtmux.core]
+
+`(last-window! session)`
+
+Selects the previously active window in a session.
+
 ### [`libtmux.core/link-window!`][libtmux.core]
 
 `(link-window! window session)`
@@ -538,6 +601,12 @@ releases local resources.
 Links a window into a session.
 [`unlink-window!`][api:libtmux.core/unlink-window!] removes a placement;
 [`move-window!`][api:libtmux.core/move-window!] relocates one.
+
+### [`libtmux.core/mode!`][libtmux.core]
+
+`(mode! pane)`
+
+Returns the pane's current mode keyword, or `nil` when not in a mode.
 
 ### [`libtmux.core/move-window!`][libtmux.core]
 
@@ -548,6 +617,8 @@ Use [`snapshot!`][api:libtmux.core/snapshot!] to find the new placement after
 moving.
 
 ### [`libtmux.core/new-session!`][libtmux.core]
+
+`(new-session! server)`
 
 `(new-session! server options)`
 
@@ -561,18 +632,32 @@ retrying a mutation.
 
 ### [`libtmux.core/new-window!`][libtmux.core]
 
+`(new-window! session)`
+
 `(new-window! session options)`
 
 Creates a window and returns a fresh captured window occurrence.
-Takes a Session ref and `:name`, `:command` (argv), `:directory`,
-`:environment`,
-`:index` (nonnegative integer), and `:detached?` options.
+Takes a Session ref or unedited captured map and `:name`, `:command` (argv),
+`:directory`, `:environment`, `:index` (nonnegative integer), and `:detached?`
+options.
 Use [`split-pane!`][api:libtmux.core/split-pane!] to add panes within the new
 window.
 
+### [`libtmux.core/next-layout!`][libtmux.core]
+
+`(next-layout! window)`
+
+Cycles a window to its next tmux layout.
+
+### [`libtmux.core/next-window!`][libtmux.core]
+
+`(next-window! session)`
+
+Selects the next window in a session.
+
 ### [`libtmux.core/open!`][libtmux.core]
 
-`(open! options)`
+`(open! {:keys [socket-path socket-name binary config-file timeout], :as options})`
 
 Opens local resources for an explicit `:socket-path` or `:socket-name` endpoint.
 Supply exactly one endpoint. Paths accept String or java.nio.file.Path.
@@ -598,7 +683,12 @@ separate control connection
 to a captured session.
 
 - Open and close: [`open!`][api:libtmux.core/open!],
-[`start!`][api:libtmux.core/start!], [`close!`][api:libtmux.core/close!]
+[`start!`][api:libtmux.core/start!], [`close!`][api:libtmux.core/close!],
+[`within`][api:libtmux.core/within]
+- Inspect server: [`alive?`][api:libtmux.core/alive?],
+[`version!`][api:libtmux.core/version!],
+[`has-session?`][api:libtmux.core/has-session?],
+[`source-file!`][api:libtmux.core/source-file!]
 - Control: [`libtmux.control/attach!`][api:libtmux.control/attach!]
 
 **Listing everything.** [`snapshot!`][api:libtmux.core/snapshot!] acquires every
@@ -672,13 +762,30 @@ applies a tmux layout string.
 a client from [`clients!`][api:libtmux.core/clients!].
 
 - Rename and select: [`rename!`][api:libtmux.core/rename!],
-[`select!`][api:libtmux.core/select!]
+[`select!`][api:libtmux.core/select!], [`retitle!`][api:libtmux.core/retitle!],
+[`next-window!`][api:libtmux.core/next-window!],
+[`previous-window!`][api:libtmux.core/previous-window!],
+[`last-window!`][api:libtmux.core/last-window!],
+[`set-history-limit!`][api:libtmux.core/set-history-limit!]
 - Windows and panes: [`link-window!`][api:libtmux.core/link-window!],
 [`unlink-window!`][api:libtmux.core/unlink-window!],
 [`move-window!`][api:libtmux.core/move-window!],
-[`join-pane!`][api:libtmux.core/join-pane!]
+[`join-pane!`][api:libtmux.core/join-pane!],
+[`break-pane!`][api:libtmux.core/break-pane!],
+[`swap-panes!`][api:libtmux.core/swap-panes!],
+[`respawn!`][api:libtmux.core/respawn!],
+[`clear-history!`][api:libtmux.core/clear-history!],
+[`copy-mode!`][api:libtmux.core/copy-mode!],
+[`exit-mode!`][api:libtmux.core/exit-mode!], [`mode!`][api:libtmux.core/mode!],
+[`pipe-pane!`][api:libtmux.core/pipe-pane!],
+[`stop-piping!`][api:libtmux.core/stop-piping!]
 - Size and layout: [`resize!`][api:libtmux.core/resize!],
-[`apply-layout!`][api:libtmux.core/apply-layout!]
+[`apply-layout!`][api:libtmux.core/apply-layout!],
+[`select-layout!`][api:libtmux.core/select-layout!],
+[`next-layout!`][api:libtmux.core/next-layout!],
+[`previous-layout!`][api:libtmux.core/previous-layout!],
+[`rotate!`][api:libtmux.core/rotate!],
+[`synchronize-panes!`][api:libtmux.core/synchronize-panes!]
 - Clients: [`detach-client!`][api:libtmux.core/detach-client!],
 [`switch-client!`][api:libtmux.core/switch-client!]
 
@@ -695,9 +802,10 @@ evaluates a tmux format at
 the scope of the value it is given.
 
 - Type: [`send-literal!`][api:libtmux.core/send-literal!],
-[`send-keys!`][api:libtmux.core/send-keys!]
+[`send-keys!`][api:libtmux.core/send-keys!],
+[`send-line!`][api:libtmux.core/send-line!], [`paste!`][api:libtmux.core/paste!]
 - Read: [`capture!`][api:libtmux.core/capture!],
-[`await-text!`][api:libtmux.core/await-text!]
+[`await-text!`][api:libtmux.core/await-text!], [`dead?`][api:libtmux.core/dead?]
 - Formats: [`expand!`][api:libtmux.core/expand!]
 
 **Options, hooks, and environment.** [`options!`][api:libtmux.core/options!]
@@ -763,7 +871,8 @@ failure to fixed metadata, without
 arguments or cause messages.
 
 - One command: [`raw!`][api:libtmux.core/raw!],
-[`run-shell!`][api:libtmux.core/run-shell!]
+[`run-shell!`][api:libtmux.core/run-shell!],
+[`run-in-pane!`][api:libtmux.core/run-in-pane!]
 - Several commands: [`batch!`][api:libtmux.core/batch!],
 [`chain!`][api:libtmux.core/chain!]
 - Failures: [`error-summary`][api:libtmux.core/error-summary]
@@ -774,7 +883,8 @@ arguments or cause messages.
 
 `(options! value scope)`
 
-Reads `:local` options by default, or `:effective` inherited options.
+Reads `:local` options by default, `:effective` inherited options, or `:global`
+server options (server target only).
 [`set-option!`][api:libtmux.core/set-option!] sets an override;
 [`unset-option!`][api:libtmux.core/unset-option!] restores inheritance.
 
@@ -786,6 +896,12 @@ Acquires captured pane occurrences.
 Use [`capture!`][api:libtmux.core/capture!] for terminal contents or
 [`libtmux.data/data`][api:libtmux.data/data] for detached EDN.
 
+### [`libtmux.core/paste!`][libtmux.core]
+
+`(paste! pane text)`
+
+Pastes literal text into a pane through a temporary buffer.
+
 ### [`libtmux.core/paste-buffer!`][libtmux.core]
 
 `(paste-buffer! pane name)`
@@ -794,11 +910,30 @@ Pastes an explicit buffer into a pane.
 [`set-buffer!`][api:libtmux.core/set-buffer!] supplies contents;
 [`await-text!`][api:libtmux.core/await-text!] observes pane output.
 
+### [`libtmux.core/pipe-pane!`][libtmux.core]
+
+`(pipe-pane! pane shell-command)`
+
+Pipes a pane's output to a shell command.
+
+### [`libtmux.core/previous-layout!`][libtmux.core]
+
+`(previous-layout! window)`
+
+Cycles a window to its previous tmux layout.
+
+### [`libtmux.core/previous-window!`][libtmux.core]
+
+`(previous-window! session)`
+
+Selects the previous window in a session.
+
 ### [`libtmux.core/raw!`][libtmux.core]
 
 `(raw! server argv)`
 
-Runs explicit tmux argv and returns exit status and streams; no shell.
+Runs explicit tmux argv and returns `:command/exit-code`, `:command/stdout`, and
+`:command/stderr`; no shell.
 Use [`batch!`][api:libtmux.core/batch!] for independent commands or
 [`chain!`][api:libtmux.core/chain!] for dependent targets.
 
@@ -828,11 +963,49 @@ Renames a session or window and captures its current data.
 
 ### [`libtmux.core/resize!`][libtmux.core]
 
-`(resize! value width height)`
+`(resize! value a b)`
 
-Resizes a window or pane to positive cell dimensions.
+Resizes a window or pane to positive cell dimensions
+`(resize! target width height)`,
+or resizes a pane relatively by `(resize! pane direction cells)` where
+`direction`
+is `:up`, `:down`, `:left`, or `:right`.
 [`apply-layout!`][api:libtmux.core/apply-layout!] arranges all panes in a
 window.
+
+### [`libtmux.core/respawn!`][libtmux.core]
+
+`(respawn! value)`
+
+`(respawn! pane argv)`
+
+Restarts a pane's command (or a window's command). Optional `argv` replaces the
+command.
+
+### [`libtmux.core/retitle!`][libtmux.core]
+
+`(retitle! pane title)`
+
+Sets a pane's title and returns a fresh captured pane map.
+
+### [`libtmux.core/rotate!`][libtmux.core]
+
+`(rotate! window)`
+
+Rotates panes inside a window.
+
+### [`libtmux.core/run-in-pane!`][libtmux.core]
+
+`(run-in-pane! pane command)`
+
+`(run-in-pane! pane command options)`
+
+Runs `command` in a pane's idle POSIX shell at its exact captured link while
+`synchronize-panes` is off, using Java `Pane.runHere`. Options accept `:timeout`
+(positive Duration, default 30s). Returns a map with `:run/outcome`
+(`:finished`,
+`:timed-out`, or `:server-gone`), `:run/exit-status` (int or nil), `:run/output`
+(vector of lines), `:run/exact?`, and `:run/succeeded?`.
 
 ### [`libtmux.core/run-shell!`][libtmux.core]
 
@@ -850,6 +1023,14 @@ completion signal.
 Selects the preserved window or pane occurrence.
 [`refresh!`][api:libtmux.core/refresh!] acquires the resulting selection state.
 
+### [`libtmux.core/select-layout!`][libtmux.core]
+
+`(select-layout! window layout)`
+
+Applies a named built-in layout keyword (`:even-horizontal`, `:even-vertical`,
+`:main-horizontal`, `:main-vertical`, `:tiled`, `:main-horizontal-mirrored`,
+`:main-vertical-mirrored`) to a window.
+
 ### [`libtmux.core/send-keys!`][libtmux.core]
 
 `(send-keys! pane keys)`
@@ -857,6 +1038,12 @@ Selects the preserved window or pane occurrence.
 Sends an explicit vector of tmux key names.
 Use [`send-literal!`][api:libtmux.core/send-literal!] for text and
 [`await-text!`][api:libtmux.core/await-text!] for observed output.
+
+### [`libtmux.core/send-line!`][libtmux.core]
+
+`(send-line! pane line)`
+
+Sends a line of text followed by Enter to a pane.
 
 ### [`libtmux.core/send-literal!`][libtmux.core]
 
@@ -889,6 +1076,12 @@ Stores literal buffer contents.
 Sets a literal environment value.
 [`environment!`][api:libtmux.core/environment!] reads values and explicitly
 removed names.
+
+### [`libtmux.core/set-history-limit!`][libtmux.core]
+
+`(set-history-limit! session lines)`
+
+Sets a session's scrollback history limit.
 
 ### [`libtmux.core/set-hook!`][libtmux.core]
 
@@ -930,11 +1123,20 @@ Acquires an eager captured graph from an explicit server.
 Traverse one observation with [`libtmux.data/windows`][api:libtmux.data/windows]
 and [`libtmux.data/panes`][api:libtmux.data/panes].
 
+### [`libtmux.core/source-file!`][libtmux.core]
+
+`(source-file! server file)`
+
+Loads a tmux configuration file on the server.
+
 ### [`libtmux.core/split-pane!`][libtmux.core]
+
+`(split-pane! pane)`
 
 `(split-pane! pane options)`
 
-Splits a Pane ref and returns a fresh captured pane occurrence.
+Splits a Pane ref or unedited captured map and returns a fresh captured pane
+occurrence.
 Options are `:command` (argv), `:directory`, `:environment`, `:direction`
 (`:below`, `:above`, `:right`, `:left`), `:cells` or `:percent` (mutually
 exclusive),
@@ -963,6 +1165,18 @@ and
 throws if the server still answers or a program left another one in it.
 Unlike [`open!`][api:libtmux.core/open!], which owns only a client.
 
+### [`libtmux.core/stop-piping!`][libtmux.core]
+
+`(stop-piping! pane)`
+
+Stops piping a pane's output.
+
+### [`libtmux.core/swap-panes!`][libtmux.core]
+
+`(swap-panes! pane other)`
+
+Swaps two panes on the same server.
+
 ### [`libtmux.core/switch-client!`][libtmux.core]
 
 `(switch-client! client session)`
@@ -970,6 +1184,12 @@ Unlike [`open!`][api:libtmux.core/open!], which owns only a client.
 Switches an explicit client to a session.
 [`detach-client!`][api:libtmux.core/detach-client!] disconnects a client instead
 of switching its session.
+
+### [`libtmux.core/synchronize-panes!`][libtmux.core]
+
+`(synchronize-panes! window enabled?)`
+
+Enables or disables `synchronize-panes` on a window.
 
 ### [`libtmux.core/unlink-window!`][libtmux.core]
 
@@ -1001,6 +1221,12 @@ Removes an explicit hook.
 Removes a local option override.
 [`options!`][api:libtmux.core/options!] can read the resulting effective value.
 
+### [`libtmux.core/version!`][libtmux.core]
+
+`(version! server)`
+
+Returns the running tmux server's version string.
+
 ### [`libtmux.core/windows!`][libtmux.core]
 
 `(windows! server)`
@@ -1008,6 +1234,13 @@ Removes a local option override.
 Acquires captured window occurrences.
 [`libtmux.data/panes`][api:libtmux.data/panes] traverses these occurrences
 without another acquisition.
+
+### [`libtmux.core/within`][libtmux.core]
+
+`(within server timeout)`
+
+Returns a derived Server sharing transport with default timeout `timeout`
+(positive Duration).
 
 ## [`libtmux.data`][libtmux.data]
 
@@ -1043,6 +1276,16 @@ Instants become ISO-8601 strings; sequences and Java lists become vectors.
 Unsupported JVM objects throw rather than producing unreadable EDN.
 Detached results cannot be used by [`predicate`][api:libtmux.data/predicate];
 [`entity-key`][api:libtmux.data/entity-key] remains explicit data.
+
+### [`libtmux.data/diff`][libtmux.data]
+
+`(diff before after)`
+
+Computes a pure, deterministic vector of changes between two snapshots.
+Accepts full or detached EDN snapshots. Rejects malformed snapshots, unrelated
+endpoints, missing PID/start-time, and inconsistent duplicate observations with
+`:tmux/error` `:tmux/invalid-data`. Emits a single `:server-replaced` change
+when the same endpoint changed PID or `:tmux/server-start-time`.
 
 ### [`libtmux.data/entity-key`][libtmux.data]
 
@@ -1168,9 +1411,9 @@ terminal; dereference only settles after cleanup.
 `(close-runtime! runtime)`
 
 Cancels owned tasks and callbacks and shuts down the runtime's executors.
-Waits within `:close-timeout-ms`. Interruption-resistant work can outlive that
+Waits within `:close-timeout`. Interruption-resistant work can outlive that
 budget; it cannot be forcibly stopped. Pending cleanup throws `ex-info` with
-`:tmux/error` `:cleanup-pending`. Safe to call again; returns `nil` after
+`:tmux/error` `:tmux/cleanup-pending`. Safe to call again; returns `nil` after
 cleanup.
 [`task-state`][api:libtmux.async/task-state] keeps incomplete cleanup
 observable; [`cancel!`][api:libtmux.async/cancel!] targets one task.
@@ -1194,12 +1437,12 @@ follow Java stage scheduling.
 
 Creates a closeable runtime owning bounded work, wait and callback lanes.
 Options are `:max-running` (default 4, minimum 2), `:queue-limit` (default 64,
-positive), and `:close-timeout-ms` (default 900, positive). One running slot is
-reserved for waits so ordinary work can release them. Closing cancels owned
-work and waits within the close budget; it never closes borrowed servers.
-Submit with [`submit!`][api:libtmux.async/submit!];
-[`close-runtime!`][api:libtmux.async/close-runtime!] documents incomplete
-cleanup.
+positive), and `:close-timeout` (positive `java.time.Duration`, default 900ms).
+One running slot is reserved for waits so ordinary work can release them.
+Closing cancels owned work and waits within the close budget; it never closes
+borrowed servers. Submit with [`submit!`][api:libtmux.async/submit!];
+[`close-runtime!`][api:libtmux.async/close-runtime!] documents
+incomplete cleanup.
 
 ### [`libtmux.async/submit!`][libtmux.async]
 
@@ -1209,11 +1452,14 @@ cleanup.
 
 Submits a zero-argument function with the caller's dynamic bindings.
 Options are `:kind` (`:ordinary` by default, or `:wait`) and a positive
-`:timeout-ms` deadline including queue time. Returns a dereferenceable Task
-or `{:status :busy :kind kind}` when admission is full. Timed deref does not
-cancel a task; [`cancel!`][api:libtmux.async/cancel!] or its deadline interrupts
-owned work. Effects that
-wait require `:wait`. Exceptions retain dispatch certainty and partial results.
+`:timeout` `java.time.Duration` deadline including queue time. Always returns
+a dereferenceable Task on success, or throws `ex-info` with `:tmux/error`
+`:tmux/busy` when admission is full. Timed deref does not cancel a task;
+[`cancel!`][api:libtmux.async/cancel!] or its deadline interrupts owned work.
+Effects that wait require
+`:wait`. Exceptions retain dispatch certainty and partial results.
+Task admission returns when the worker finishes cleanup; publication admission
+remains held until synchronous `CompletionStage` callbacks finish.
 
 ### [`libtmux.async/task-kind`][libtmux.async]
 
@@ -1239,7 +1485,8 @@ or `:terminal`. A cancellation request is not proof cleanup has finished.
 
 Returns a read-only CompletionStage applying `f` after successful task cleanup.
 Runs on the runtime's bounded callback lane with the caller's dynamic
-bindings. Full callback admission throws `ex-info` with `:tmux/error` `:busy`.
+bindings. Full callback admission throws `ex-info` with `:tmux/error`
+`:tmux/busy`.
 Closing the runtime cancels queued callbacks and interrupts active ones.
 After [`close-runtime!`][api:libtmux.async/close-runtime!], callbacks cannot
 issue later tmux calls.
@@ -1256,29 +1503,56 @@ Explicit control replies through [`attach!`][api:libtmux.control/attach!] and
 Control needs tmux 3.7 or newer; an older daemon is refused before
 any client is attached, with `:tmux/error` `:tmux/unsupported-feature`.
 
+### [`libtmux.control/alive?`][libtmux.control]
+
+`(alive? connection)`
+
+Returns true if this control connection is still open and running.
+
 ### [`libtmux.control/attach!`][libtmux.control]
 
 `(attach! session)`
 
 `(attach! session timeout)`
 
-Attaches an owned control client to an explicit captured Session reference.
+Attaches an owned control client to an explicit Session handle or unedited
+captured map.
 Close releases this client, never its server. Use a dedicated connection
 when cancellation must not affect other requests and subscriptions.
 [`send!`][api:libtmux.control/send!] sends protocol argv;
 [`subscribe!`][api:libtmux.control/subscribe!] observes output on this
 connection.
 
+### [`libtmux.control/await-newer!`][libtmux.control]
+
+`(await-newer! watch epoch timeout)`
+
+Waits for a publication newer than `epoch` within a nonnegative Duration (zero
+polls).
+Always delivers a final unread publication before reporting terminal.
+Returns `{:stream/status :event :epoch n :snapshot snap :skipped-epochs k}`,
+`{:stream/status :timeout}`, or
+`{:stream/status :terminal :stream/terminal {...}}`.
+
 ### [`libtmux.control/close!`][libtmux.control]
 
 `(close! resource)`
 
-Closes a connection or subscription. Closing a subscription leaves its
-borrowed connection open; closing a connection affects all its subscribers.
+Closes a connection, subscription, or watch. Closing a subscription or watch
+leaves its borrowed connection/server open; closing a connection affects all its
+subscribers.
 Local closure remains available after
 [`libtmux.async/cancel!`][api:libtmux.async/cancel!].
 [`terminal`][api:libtmux.control/terminal] inspects a drained subscription;
 [`attach!`][api:libtmux.control/attach!] opens another connection.
+
+### [`libtmux.control/current`][libtmux.control]
+
+`(current watch)`
+
+Returns `{:epoch n :snapshot snap}` for the latest published capture without
+I/O.
+Readable after [`close!`][api:libtmux.control/close!].
 
 ### [`libtmux.control/next!`][libtmux.control]
 
@@ -1328,6 +1602,15 @@ Readers compete; create separate subscriptions for independent fan-out.
 [`terminal`][api:libtmux.control/terminal] reports the drained end;
 [`close!`][api:libtmux.control/close!] stops locally.
 
+### [`libtmux.control/subscribe-events!`][libtmux.control]
+
+`(subscribe-events! connection)`
+
+`(subscribe-events! connection options)`
+
+Creates a closeable raw control-event subscription borrowing its connection.
+`:capacity` bounds queued events (default 256).
+
 ### [`libtmux.control/terminal`][libtmux.control]
 
 `(terminal stream)`
@@ -1341,6 +1624,32 @@ incomplete final bytes rendered as \xHH.
 [`next!`][api:libtmux.control/next!] records this outcome after buffered
 deliveries have drained.
 
+### [`libtmux.control/watch!`][libtmux.control]
+
+`(watch! session)`
+
+`(watch! session options)`
+
+Opens an owned latest-state watcher backed by Java ServerMirror over an anchor
+Session handle or unedited session map. Options are `:attach-timeout` (positive
+Duration, default 10s) and `:refresh-every` (nonnegative Duration, default zero
+which disables periodic rebuilds). Needs tmux 3.7+; older daemons refuse cleanly
+leaving zero clients. Close with `with-open` or
+[`close!`][api:libtmux.control/close!].
+
+## [`libtmux.spec`][libtmux.spec]
+
+Optional zero-dependency `clojure.spec.alpha` specs for `libtmux-clojure` data,
+option maps, error summaries, diffs, and stream deliveries.
+Require explicitly in dev or test to validate shapes or instrument calls with
+`clojure.spec.test.alpha/instrument`.
+
+### [`libtmux.spec/conforms?`][libtmux.spec]
+
+`(conforms? spec-key value)`
+
+Returns true when `value` satisfies the registered spec `spec-key`.
+
 [libtmux.core]:
   ../../libtmux-clojure/src/main/clojure/libtmux/core.clj
 [libtmux.data]:
@@ -1349,6 +1658,8 @@ deliveries have drained.
   ../../libtmux-clojure/src/main/clojure/libtmux/async.clj
 [libtmux.control]:
   ../../libtmux-clojure/src/main/clojure/libtmux/control.clj
+[libtmux.spec]:
+  ../../libtmux-clojure/src/main/clojure/libtmux/spec.clj
 [api:libtmux.async/cancel!]:
   #libtmuxasynccancel
 [api:libtmux.async/close-runtime!]:
@@ -1375,6 +1686,8 @@ deliveries have drained.
   #libtmuxcontrolsubscribe
 [api:libtmux.control/terminal]:
   #libtmuxcontrolterminal
+[api:libtmux.core/alive?]:
+  #libtmuxcorealive
 [api:libtmux.core/append-hook!]:
   #libtmuxcoreappend-hook
 [api:libtmux.core/apply-layout!]:
@@ -1385,16 +1698,24 @@ deliveries have drained.
   #libtmuxcoreawait-text
 [api:libtmux.core/batch!]:
   #libtmuxcorebatch
+[api:libtmux.core/break-pane!]:
+  #libtmuxcorebreak-pane
 [api:libtmux.core/buffers!]:
   #libtmuxcorebuffers
 [api:libtmux.core/capture!]:
   #libtmuxcorecapture
 [api:libtmux.core/chain!]:
   #libtmuxcorechain
+[api:libtmux.core/clear-history!]:
+  #libtmuxcoreclear-history
 [api:libtmux.core/clients!]:
   #libtmuxcoreclients
 [api:libtmux.core/close!]:
   #libtmuxcoreclose
+[api:libtmux.core/copy-mode!]:
+  #libtmuxcorecopy-mode
+[api:libtmux.core/dead?]:
+  #libtmuxcoredead
 [api:libtmux.core/delete-buffer!]:
   #libtmuxcoredelete-buffer
 [api:libtmux.core/detach-client!]:
@@ -1403,10 +1724,14 @@ deliveries have drained.
   #libtmuxcoreenvironment
 [api:libtmux.core/error-summary]:
   #libtmuxcoreerror-summary
+[api:libtmux.core/exit-mode!]:
+  #libtmuxcoreexit-mode
 [api:libtmux.core/expand!]:
   #libtmuxcoreexpand
 [api:libtmux.core/find-session!]:
   #libtmuxcorefind-session
+[api:libtmux.core/has-session?]:
+  #libtmuxcorehas-session
 [api:libtmux.core/hooks!]:
   #libtmuxcorehooks
 [api:libtmux.core/join-pane!]:
@@ -1415,22 +1740,38 @@ deliveries have drained.
   #libtmuxcorekill
 [api:libtmux.core/kill-server!]:
   #libtmuxcorekill-server
+[api:libtmux.core/last-window!]:
+  #libtmuxcorelast-window
 [api:libtmux.core/link-window!]:
   #libtmuxcorelink-window
+[api:libtmux.core/mode!]:
+  #libtmuxcoremode
 [api:libtmux.core/move-window!]:
   #libtmuxcoremove-window
 [api:libtmux.core/new-session!]:
   #libtmuxcorenew-session
 [api:libtmux.core/new-window!]:
   #libtmuxcorenew-window
+[api:libtmux.core/next-layout!]:
+  #libtmuxcorenext-layout
+[api:libtmux.core/next-window!]:
+  #libtmuxcorenext-window
 [api:libtmux.core/open!]:
   #libtmuxcoreopen
 [api:libtmux.core/options!]:
   #libtmuxcoreoptions
 [api:libtmux.core/panes!]:
   #libtmuxcorepanes
+[api:libtmux.core/paste!]:
+  #libtmuxcorepaste
 [api:libtmux.core/paste-buffer!]:
   #libtmuxcorepaste-buffer
+[api:libtmux.core/pipe-pane!]:
+  #libtmuxcorepipe-pane
+[api:libtmux.core/previous-layout!]:
+  #libtmuxcoreprevious-layout
+[api:libtmux.core/previous-window!]:
+  #libtmuxcoreprevious-window
 [api:libtmux.core/raw!]:
   #libtmuxcoreraw
 [api:libtmux.core/refresh!]:
@@ -1441,12 +1782,24 @@ deliveries have drained.
   #libtmuxcorerename
 [api:libtmux.core/resize!]:
   #libtmuxcoreresize
+[api:libtmux.core/respawn!]:
+  #libtmuxcorerespawn
+[api:libtmux.core/retitle!]:
+  #libtmuxcoreretitle
+[api:libtmux.core/rotate!]:
+  #libtmuxcorerotate
+[api:libtmux.core/run-in-pane!]:
+  #libtmuxcorerun-in-pane
 [api:libtmux.core/run-shell!]:
   #libtmuxcorerun-shell
 [api:libtmux.core/select!]:
   #libtmuxcoreselect
+[api:libtmux.core/select-layout!]:
+  #libtmuxcoreselect-layout
 [api:libtmux.core/send-keys!]:
   #libtmuxcoresend-keys
+[api:libtmux.core/send-line!]:
+  #libtmuxcoresend-line
 [api:libtmux.core/send-literal!]:
   #libtmuxcoresend-literal
 [api:libtmux.core/sessions!]:
@@ -1455,6 +1808,8 @@ deliveries have drained.
   #libtmuxcoreset-buffer
 [api:libtmux.core/set-environment!]:
   #libtmuxcoreset-environment
+[api:libtmux.core/set-history-limit!]:
+  #libtmuxcoreset-history-limit
 [api:libtmux.core/set-hook!]:
   #libtmuxcoreset-hook
 [api:libtmux.core/set-option!]:
@@ -1465,12 +1820,20 @@ deliveries have drained.
   #libtmuxcoresignal-channel
 [api:libtmux.core/snapshot!]:
   #libtmuxcoresnapshot
+[api:libtmux.core/source-file!]:
+  #libtmuxcoresource-file
 [api:libtmux.core/split-pane!]:
   #libtmuxcoresplit-pane
 [api:libtmux.core/start!]:
   #libtmuxcorestart
+[api:libtmux.core/stop-piping!]:
+  #libtmuxcorestop-piping
+[api:libtmux.core/swap-panes!]:
+  #libtmuxcoreswap-panes
 [api:libtmux.core/switch-client!]:
   #libtmuxcoreswitch-client
+[api:libtmux.core/synchronize-panes!]:
+  #libtmuxcoresynchronize-panes
 [api:libtmux.core/unlink-window!]:
   #libtmuxcoreunlink-window
 [api:libtmux.core/unset-environment!]:
@@ -1479,8 +1842,12 @@ deliveries have drained.
   #libtmuxcoreunset-hook
 [api:libtmux.core/unset-option!]:
   #libtmuxcoreunset-option
+[api:libtmux.core/version!]:
+  #libtmuxcoreversion
 [api:libtmux.core/windows!]:
   #libtmuxcorewindows
+[api:libtmux.core/within]:
+  #libtmuxcorewithin
 [api:libtmux.data]:
   #libtmuxdata
 [api:libtmux.data/active-pane]:
