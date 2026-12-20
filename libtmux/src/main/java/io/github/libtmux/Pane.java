@@ -1146,7 +1146,8 @@ public final class Pane {
         try {
             fresh = server.refresh(snapshot);
         } catch (TargetGoneException gone) {
-            throw gone;
+            throw new TargetGoneException(
+                    "the pane just created (" + id + ") could not be confirmed: " + gone.getMessage());
         } catch (RuntimeException failure) {
             throw new DispatchException.Failed(
                     "pane split was dispatched, but confirming the new pane failed",

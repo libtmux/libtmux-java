@@ -147,3 +147,20 @@ Java expressions always evaluate the preserved Java ref through
 `data/predicate` or `data/matching`; they never evaluate edited or detached
 maps. `Pane_` has no registered pane-to-window relation, so use captured
 traversal for that direction instead of inventing a canonical Java relation.
+
+## Control event maps
+
+`libtmux.control/subscribe-events!` wraps `EventSubscription` and decodes each
+`ControlEvent` via `libtmux.data/from-control-event`. `next!` returns maps
+tagged by `:stream/status`:
+
+- `:event` — carries `:event/sequence`, `:tmux/identity` (`:tmux/realm`,
+  `:tmux/server`, `:tmux/pid`), `:loss`, and `:event`.
+- `:gap` — carries `:gap/events` and `:loss`.
+- `:timeout` — carries only `:stream/status`.
+- `:terminal` — carries `:stream/terminal`.
+
+Every decoded `:event` map carries `:event/type` (matching each sealed Java
+`Notification` subtype) and EDN-safe fields (`:window/layout-format` is `:json`
+or `:classic` for layout notifications). `clojure.datafy/datafy` delegates
+`ControlEvent` directly to `data/from-control-event`.
