@@ -359,18 +359,20 @@
                     #'spec-environment! #'spec-build #'spec-named! #'spec-detached!]]
   (alter-meta! method-var assoc :private true))
 
+(defn- check-server-scoped-identity! [server operation entry kind id]
+  (when (contains? entry :tmux/identity)
+    (let [expected (select-keys (identity-map (.identity ^Server server) kind id)
+                                [:tmux/realm :tmux/server :tmux/kind :tmux/id])
+          actual (let [v (:tmux/identity entry)]
+                   (when (map? v)
+                     (select-keys v [:tmux/realm :tmux/server :tmux/kind :tmux/id])))]
+      (when (not= expected actual)
+        (invalid! operation :edited-observation :tmux/identity)))))
+
 (extend-type Server
   TmuxObservable
   (verify-observation! [server operation entry]
-    (when (contains? entry :tmux/identity)
-      (let [id (.identity server)
-            expected (select-keys (identity-map id :server (.server id))
-                                  [:tmux/realm :tmux/server :tmux/kind :tmux/id])
-            actual (let [v (:tmux/identity entry)]
-                     (when (map? v)
-                       (select-keys v [:tmux/realm :tmux/server :tmux/kind :tmux/id])))]
-        (when (not= expected actual)
-          (invalid! operation :edited-observation :tmux/identity))))
+    (check-server-scoped-identity! server operation entry :server (.server (.identity server)))
     (when (contains? entry :tmux/link)
       (invalid! operation :edited-observation :tmux/link)))
   TmuxOptionsOwner
@@ -461,6 +463,7 @@
 (extend-type Client
   TmuxObservable
   (verify-observation! [client operation entry]
+    (check-server-scoped-identity! (.server client) operation entry :client (.name client))
     (check-field! operation entry :client/name (.name client))
     (when (contains? entry :tmux/link)
       (invalid! operation :edited-observation :tmux/link)))
@@ -1422,13 +1425,22 @@
    (let [^Pane p (ref! :run-in-pane pane [Pane])
          timeout (get options :timeout (Duration/ofSeconds 30))]
      (execute! :run-in-pane :wait
-               #(let [^PaneRun res (.runHere p command timeout)
-                      exit (.exitStatus res)]
-                  {:run/outcome (pane-run-outcome-keyword (.outcome res))
-                   :run/exit-status (when (.isPresent exit) (.getAsInt exit))
-                   :run/output (vec (.output res))
-                   :run/exact? (.exact res)
-                   :run/succeeded? (.succeeded res)})))))
+               #(try
+                  (let [^PaneRun res (.runHere p command timeout)
+                        exit (.exitStatus res)]
+                    {:run/outcome (pane-run-outcome-keyword (.outcome res))
+                     :run/exit-status (when (.isPresent exit) (.getAsInt exit))
+                     :run/output (vec (.output res))
+                     :run/exact? (.exact res)
+                     :run/succeeded? (.succeeded res)})
+                  (catch IllegalStateException failure
+                    (throw (ex-info "pane precondition refused run-in-pane"
+                                    {:tmux/error :tmux/validation
+                                     :tmux/operation :run-in-pane
+                                     :tmux/phase :validation
+                                     :tmux/dispatch :not-dispatched
+                                     :tmux/effects :none}
+                                    failure))))))))
 
 (defn send-line! "Sends a line of text followed by Enter to a pane." [pane line]
   (require! :send-line (no-nul? line))

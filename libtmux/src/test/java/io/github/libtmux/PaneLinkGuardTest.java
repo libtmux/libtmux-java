@@ -75,6 +75,37 @@ final class PaneLinkGuardTest {
     }
 
     @Test
+    void splitAtLinkNamesCreatedPaneWhenRefreshReportsTargetGone() {
+        AtomicBoolean failRefresh = new AtomicBoolean(false);
+        TmuxTransport transport = new TmuxTransport() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                return GroupedTmux.execute(request, 4242L, argv -> {
+                    if ("if-shell".equals(argv.getFirst())) {
+                        failRefresh.set(true);
+                        return new CommandResult(0, List.of("%1"), List.of());
+                    }
+                    if (failRefresh.get() && "display-message".equals(argv.getFirst())) {
+                        return new CommandResult(
+                                0, List.of(row("9999", "3.8", Long.toString(GroupedTmux.STARTED))), List.of());
+                    }
+                    return baseAnswer(argv);
+                });
+            }
+
+            @Override
+            public void close() {}
+        };
+        try (Server server = Server.using(ServerConfig.builder().build(), transport)) {
+            Pane pane = server.panes().getFirst();
+            TargetGoneException thrown = assertThrows(
+                    TargetGoneException.class,
+                    () -> pane.splitAtLink(SplitSpec.builder().build()));
+            assertTrue(String.valueOf(thrown.getMessage()).contains("%1"));
+        }
+    }
+
+    @Test
     void runHereRefusesSynchronizedPaneBeforeSending() {
         AtomicBoolean sent = new AtomicBoolean(false);
         TmuxTransport transport = new TmuxTransport() {

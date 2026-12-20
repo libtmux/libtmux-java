@@ -45,15 +45,13 @@ The façade requires JDK 25 or newer. The project tests tmux 3.3a through
 
 ## Quick start
 
-`open!` connects to an explicit socket and owns only the local client.
-`snapshot!` acquires one captured graph. The `data/windows` and `data/panes`
-walks below read that graph; they do not issue another tmux command.
+`tm/start!` starts a private tmux server whose `with-open` close stops it and
+removes its directory. `tm/new-session!` creates a detached session and returns
+its captured map; `data/windows` and `data/panes` traverse that capture locally
+without issuing another tmux command.
 
-The example runner supplies `libtmux.docs.socket` for its private server. In a
-REPL, replace that property lookup with the path to your server's socket.
-To have a server of your own instead, `(tm/start!)` starts a private one whose
-`with-open` close stops it and removes its directory; the
-[complete programs][programs] do this.
+To connect to an existing server instead, pass `:socket-path` or `:socket-name`
+to `tm/open!` (see the [complete programs][programs] for examples).
 
 <!-- clojure-snippet: fixture -->
 ```clojure

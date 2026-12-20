@@ -336,6 +336,12 @@ that read times out, the same stream reports output from a new window.
 ;; => [true true]
 ```
 
+For structural control notifications (`:session-renamed`, `:window-add`,
+`:layout-change`, and other `Notification` subtypes), use
+`control/subscribe-events!` instead of `control/subscribe!`; `next!` returns
+EDN-safe maps decoded by `libtmux.data/from-control-event`. See the
+[API reference](clojure-api.md) and [captured-value reference](clojure-reference.md#control-event-maps).
+
 <!-- clojure-snippet: control -->
 ```clojure
 (require '[clojure.core.async :as async]
@@ -436,8 +442,10 @@ Every structured failure thrown by `libtmux.core`, `libtmux.control`, and
 `libtmux.async` is an `ExceptionInfo` carrying `:tmux/error`, `:tmux/operation`,
 `:tmux/phase`, `:tmux/dispatch`, and `:tmux/effects` (basic argument checks in
 `libtmux.async` and `libtmux.core-async` throw `IllegalArgumentException`
-without echoing option values). Inspect the sanitized subset with
-`core/error-summary`.
+without echoing option values). `run-in-pane!` translates pre-dispatch
+`IllegalStateException` from `Pane.runHere` (such as enabled
+`synchronize-panes`) to `:tmux/validation` with `:tmux/dispatch :not-dispatched`
+and `:tmux/effects :none`. Inspect the sanitized subset with `core/error-summary`.
 
 - `:tmux/validation` — argument, option, target, or edited-map error before
   dispatch (`:tmux/dispatch :not-dispatched`, `:tmux/effects :none`). Fixed

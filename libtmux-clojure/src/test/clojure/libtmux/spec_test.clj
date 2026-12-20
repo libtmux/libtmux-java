@@ -33,15 +33,29 @@
   (is (true? (spec/conforms? :tmux/subscribe-options {:encoding :utf-8 :capacity 16 :max-bytes 1024})))
   (is (false? (spec/conforms? :tmux/subscribe-options {:encoding :latin1})))
   (is (true? (spec/conforms? :stream/delivery {:stream/status :event
-                                               :event/sequence 1 :pane/id "%0"
+                                               :event/sequence 1
+                                               :tmux/identity {:tmux/realm "r" :tmux/server "s" :tmux/pid 1}
+                                               :event {:event/type :session-renamed}
                                                :loss {:upstream/events 0}})))
-  (is (true? (spec/conforms? :stream/delivery {:stream/status :gap :event/sequence 2
+  (is (true? (spec/conforms? :stream/delivery {:stream/status :event
+                                               :event/sequence 1 :pane/id "%0"
+                                               :output/text "hi"
+                                               :decoder/reset :capacity
+                                               :decoder/resets 1
+                                               :loss {:upstream/events 0}})))
+  (is (false? (spec/conforms? :stream/delivery {:stream/status :event
+                                                :tmux/identity {:tmux/realm "r"}})))
+  (is (true? (spec/conforms? :stream/delivery {:stream/status :gap :gap/events 3
+                                               :decoder/reset :gap :decoder/resets 1
                                                :loss {:upstream/events 3}})))
   (is (true? (spec/conforms? :stream/delivery {:stream/status :terminal :stream/terminal {:reason :closed}})))
   (is (false? (spec/conforms? :stream/delivery {:stream/status :terminal})))
   (is (true? (spec/conforms? :tmux/runtime-options {:max-running 2 :queue-limit 8
                                                     :close-timeout (Duration/ofSeconds 1)})))
   (is (false? (spec/conforms? :tmux/runtime-options {:max-running 1})))
+  (is (false? (spec/conforms? :tmux/runtime-options {:max-running Integer/MAX_VALUE :queue-limit 1})))
+  (is (true? (spec/conforms? :tmux/subscribe-events-options {:capacity 16})))
+  (is (false? (spec/conforms? :tmux/subscribe-events-options {:capacity 0})))
   (is (true? (spec/conforms? :tmux/submit-options {:kind :wait :timeout (Duration/ofSeconds 1)})))
   (is (false? (spec/conforms? :tmux/submit-options {:kind :unknown})))
   (is (true? (spec/conforms? :tmux/environment {"FOO" "bar"})))
@@ -72,6 +86,10 @@
     (let [err (try (core/capture! nil {:from :bogus}) nil (catch clojure.lang.ExceptionInfo e e))]
       (is (contains? (ex-data err) ::s/problems)))
     (let [err (try (control/watch! nil {:refresh-timeout (Duration/ofSeconds 1)})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
+    (let [err (try (control/subscribe-events! nil {:capacity 0})
                    nil
                    (catch clojure.lang.ExceptionInfo e e))]
       (is (contains? (ex-data err) ::s/problems)))

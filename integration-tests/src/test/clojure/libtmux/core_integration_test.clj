@@ -318,7 +318,7 @@
                         (catch clojure.lang.ExceptionInfo e e))]
            (is (= :tmux/not-found (:tmux/error (ex-data err))))))))))
 
-(deftest round3-everyday-verbs-run-in-pane-and-scoped-find-session
+(deftest everyday-verbs-run-in-pane-and-scoped-find-session
   (fixture/with-owned-server
    (fn [{:keys [server]}]
      (is (true? (tmux/alive? server)))
