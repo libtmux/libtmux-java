@@ -88,13 +88,16 @@
            [title (into [] (mapcat #(map second (re-seq #"\[\[([^\]]+)\]\]" %))) entries)])))))
 
 (deftest server-directory-names-every-core-function
-  (let [rows (directory-rows (:doc (meta #'tmux/open!)))
+  (let [open-meta (meta #'tmux/open!)
+        rows (directory-rows (:libtmux/directory open-meta))
         listed (into #{} (comp (mapcat second)
                                (map #(if (str/includes? % "/") % (str "libtmux.core/" %))))
                      rows)
         public (into #{} (comp (map val) (map meta) (filter :file) (remove :no-doc)
                                (map #(str "libtmux.core/" (:name %))))
                      (ns-publics 'libtmux.core))]
+    (is (<= (count (str/split-lines (:doc open-meta))) 12)
+        "REPL (doc libtmux.core/open!) must stay concise (<= 12 lines)")
     (is (<= 3 (count rows)))
     (is (= #{} (set/difference public listed)) "Every libtmux.core function is in the directory")))
 

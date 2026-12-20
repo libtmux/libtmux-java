@@ -49,6 +49,7 @@ or detect an unseen identical unlink-and-relink replacement.
  :tmux/realm
  :tmux/ref
  :tmux/server
+ :tmux/server-start-time
  :tmux/sessions
  :tmux/version
  :tmux/windows
@@ -80,8 +81,9 @@ or detect an unseen identical unlink-and-relink replacement.
 - `:tmux/id` is always-present physical identity text. Editing it cannot
   retarget an effect, and it has no Java filter field.
 - `:tmux/captured-at` is a root-only `Instant`; `data/data` writes ISO-8601
-  text. `:tmux/version` is root-only text or `nil` when unavailable. Neither
-  has a Java filter field.
+  text. `:tmux/version` is root-only text or `nil` when unavailable.
+  `:tmux/server-start-time` is a root-only epoch-seconds integer or `nil`.
+  None has a Java filter field.
 
 ## Root and sessions
 

@@ -60,18 +60,12 @@ To have a server of your own instead, `(tm/start!)` starts a private one whose
 (require '[libtmux.core :as tm]
          '[libtmux.data :as data])
 
-(let [socket-path (java.nio.file.Path/of
-                   (System/getProperty "libtmux.docs.socket")
-                   (make-array String 0))]
-  (with-open [server (tm/open! {:socket-path socket-path})]
-    (tm/new-session! server {:name "docs-quick-start"})
-    (let [snapshot (tm/snapshot! server)
-          session (first (filter #(= "docs-quick-start" (:session/name %))
-                                 (:tmux/sessions snapshot)))]
-      [(:session/name session)
-       (count (data/windows session))
-       (count (data/panes session))])))
-;; => ["docs-quick-start" 1 1]
+(with-open [server (tm/start!)]
+  (let [session (tm/new-session! server {:name "demo"})]
+    [(:session/name session)
+     (count (data/windows session))
+     (count (data/panes session))]))
+;; => ["demo" 1 1]
 ```
 
 Use `with-open` for every client, runtime, control connection, and
