@@ -5,6 +5,7 @@
   [[instrument]]."
   (:require [clojure.spec.alpha :as s]
             [clojure.spec.test.alpha :as st]
+            [libtmux.async :as async]
             [libtmux.control :as control]
             [libtmux.core :as core]
             [libtmux.data :as data])
@@ -189,10 +190,24 @@
 
 (s/def :stream/status #{:event :gap :timeout :terminal})
 (s/def :stream/terminal map?)
+(s/def :event/sequence integer?)
+(s/def :loss/events integer?)
+(s/def :loss/bytes integer?)
+(s/def :stream/loss map?)
+(s/def :stream/epoch integer?)
+(s/def :stream/snapshot map?)
+(s/def :stream/skipped-epochs integer?)
 (s/def :stream/delivery
-  (s/or :event (s/and (s/keys :req [:stream/status]) #(= :event (:stream/status %)))
-        :gap (s/and (s/keys :req [:stream/status]) #(= :gap (:stream/status %)))
-        :timeout (s/and (s/keys :req [:stream/status]) #(= :timeout (:stream/status %)))
+  (s/or :event (s/and (s/keys :req [:stream/status]
+                              :opt [:event/sequence :pane/id]
+                              :opt-un [:stream/loss :stream/epoch :stream/snapshot :stream/skipped-epochs])
+                      #(= :event (:stream/status %)))
+        :gap (s/and (s/keys :req [:stream/status]
+                            :opt [:event/sequence]
+                            :opt-un [:stream/loss])
+                    #(= :gap (:stream/status %)))
+        :timeout (s/and (s/keys :req [:stream/status])
+                        #(= :timeout (:stream/status %)))
         :terminal (s/and (s/keys :req [:stream/status :stream/terminal])
                          #(= :terminal (:stream/status %)))))
 
@@ -204,8 +219,38 @@
 (s/def :tmux/run-result
   (s/keys :req [:run/outcome :run/exit-status :run/output :run/exact? :run/succeeded?]))
 
+(s/def :async/max-running (s/and integer? #(<= 2 % Integer/MAX_VALUE)))
+(s/def :async/queue-limit :tmux/positive-int)
+(s/def :async/close-timeout :tmux/positive-duration)
+(s/def :tmux/runtime-options
+  (s/and (closed-keys? #{:max-running :queue-limit :close-timeout})
+         (s/keys :opt-un [:async/max-running :async/queue-limit :async/close-timeout])))
+
+(s/def :submit/kind #{:ordinary :wait})
+(s/def :submit/timeout :tmux/positive-duration)
+(s/def :tmux/submit-options
+  (s/and (closed-keys? #{:kind :timeout})
+         (s/keys :opt-un [:submit/kind :submit/timeout])))
+
 (s/fdef core/open!
   :args (s/cat :options :tmux/open-options))
+
+(s/fdef core/new-session!
+  :args (s/cat :server any? :options (s/? :tmux/new-session-options)))
+
+(s/fdef core/new-window!
+  :args (s/cat :session any? :options (s/? :tmux/new-window-options)))
+
+(s/fdef core/split-pane!
+  :args (s/cat :pane any? :options (s/? :tmux/split-pane-options)))
+
+(s/fdef core/rename!
+  :args (s/cat :target any? :name :tmux/no-nul))
+
+(s/fdef core/resize!
+  :args (s/alt :absolute (s/cat :target any? :dimensions any?)
+               :relative (s/cat :pane any? :direction #{:up :down :left :right}
+                                :cells :tmux/positive-int)))
 
 (s/fdef core/capture!
   :args (s/cat :pane any? :options (s/? :tmux/capture-options))
@@ -214,6 +259,13 @@
 (s/fdef core/run-in-pane!
   :args (s/cat :pane any? :command :tmux/no-nul :options (s/? :tmux/run-in-pane-options))
   :ret :tmux/run-result)
+
+(s/fdef async/runtime!
+  :args (s/cat :options (s/? :tmux/runtime-options)))
+
+(s/fdef async/submit!
+  :args (s/alt :default (s/cat :runtime any? :thunk ifn?)
+               :with-opts (s/cat :runtime any? :options :tmux/submit-options :thunk ifn?)))
 
 (s/fdef control/watch!
   :args (s/cat :session any? :options (s/? :tmux/watch-options)))
@@ -244,9 +296,16 @@
 
 (def ^:private fns-with-specs
   [`core/open!
+   `core/new-session!
+   `core/new-window!
+   `core/split-pane!
+   `core/rename!
+   `core/resize!
    `core/capture!
    `core/run-in-pane!
    `core/error-summary
+   `async/runtime!
+   `async/submit!
    `control/watch!
    `control/subscribe!
    `data/diff

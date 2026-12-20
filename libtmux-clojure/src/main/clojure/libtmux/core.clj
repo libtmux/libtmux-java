@@ -257,8 +257,8 @@
    (throw (ex-info (case reason
                      :unknown-key "Unknown option key for tmux operation"
                      :missing-ref "Captured data has no :tmux/ref handle"
-                     :edited-observation "Captured map fields do not match its :tmux/ref handle"
-                     :wrong-target "Unexpected target handle for tmux operation; pass a handle or unedited captured map"
+                     :edited-observation "Captured map identity or placement fields do not match its :tmux/ref handle"
+                     :wrong-target "Unexpected target handle for tmux operation; pass a handle or captured map"
                      :conflict "Conflicting options for tmux operation"
                      :missing "Missing required option for tmux operation"
                      "Invalid tmux operation arguments")
@@ -351,7 +351,16 @@
 
 (extend-type Server
   TmuxObservable
-  (verify-observation! [_ operation entry]
+  (verify-observation! [server operation entry]
+    (when (contains? entry :tmux/identity)
+      (let [id (.identity server)
+            expected (select-keys (identity-map id :server (.server id))
+                                  [:tmux/realm :tmux/server :tmux/kind :tmux/id])
+            actual (let [v (:tmux/identity entry)]
+                     (when (map? v)
+                       (select-keys v [:tmux/realm :tmux/server :tmux/kind :tmux/id])))]
+        (when (not= expected actual)
+          (invalid! operation :edited-observation :tmux/identity))))
     (when (contains? entry :tmux/link)
       (invalid! operation :edited-observation :tmux/link)))
   TmuxOptionsOwner
@@ -846,7 +855,8 @@
     (catch IllegalArgumentException cause
       (throw (ex-info "Invalid tmux specification"
                       {:tmux/error :tmux/validation :tmux/operation operation
-                       :tmux/phase :validation :tmux/dispatch :not-dispatched} cause)))))
+                       :tmux/phase :validation :tmux/dispatch :not-dispatched
+                       :tmux/effects :none} cause)))))
 
 (defn- after-mutation! [operation f]
   (try (f)

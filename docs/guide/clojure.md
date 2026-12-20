@@ -434,8 +434,10 @@ runtime queue under its real tmux workload before setting a capacity.
 
 Every structured failure thrown by `libtmux.core`, `libtmux.control`, and
 `libtmux.async` is an `ExceptionInfo` carrying `:tmux/error`, `:tmux/operation`,
-`:tmux/phase`, `:tmux/dispatch`, and `:tmux/effects`. Inspect the sanitized
-subset with `core/error-summary`.
+`:tmux/phase`, `:tmux/dispatch`, and `:tmux/effects` (basic argument checks in
+`libtmux.async` and `libtmux.core-async` throw `IllegalArgumentException`
+without echoing option values). Inspect the sanitized subset with
+`core/error-summary`.
 
 - `:tmux/validation` — argument, option, target, or edited-map error before
   dispatch (`:tmux/dispatch :not-dispatched`, `:tmux/effects :none`). Fixed

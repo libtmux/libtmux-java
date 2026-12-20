@@ -90,7 +90,8 @@
   [[libtmux.control/subscribe!]] when supplied. Closing the events channel or
   adapter stops blocked reads and puts. A stopped outcome retains the final
   `:upstream/terminal`, including loss, cause and trailing text. Adapter loss
-  stays separate under `:adapter/events`. The borrowed connection remains open.
+  stays separate under `:adapter/events` (counting each discarded `:event` or
+  `:gap` delivery). The borrowed connection remains open.
   Borrow a connection from [[libtmux.control/attach!]]; read [[events]] and [[terminal]]."
   (^java.lang.AutoCloseable [connection] (observe! connection {}))
   (^java.lang.AutoCloseable [connection options]
@@ -141,11 +142,11 @@
                               :timeout (recur)
                               :terminal (reset! outcome (terminal-outcome stopped result @dropped))
                               (:event :gap) (let [[accepted port]
-                                           (async/alts!! [[raw-events result] stop-channel]
-                                                         :priority true)]
-                                       (if (and (identical? port raw-events) accepted)
-                                         (recur)
-                                         (swap! dropped inc))))))
+                                                  (async/alts!! [[raw-events result] stop-channel]
+                                                                :priority true)]
+                                              (if (and (identical? port raw-events) accepted)
+                                                (recur)
+                                                (swap! dropped inc))))))
                         (catch Throwable failure
                           (reset! outcome
                                   {:reason :adapter-failure :cause failure
