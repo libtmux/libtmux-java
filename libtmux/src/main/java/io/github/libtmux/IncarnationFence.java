@@ -114,4 +114,102 @@ final class IncarnationFence {
         }
         return result;
     }
+
+    /** Builds the server-side condition checking daemon incarnation and exact window link placement. */
+    static String linkCondition(long pid, OptionalLong startTime, WindowContext expected) {
+        return "#{&&:"
+                + incarnation(pid, startTime)
+                + ",#{&&:#{==:#{session_id},"
+                + expected.session().value()
+                + "},#{&&:#{==:#{window_index},"
+                + expected.index().value()
+                + "},#{==:#{window_id},"
+                + expected.window().value()
+                + "}}}}";
+    }
+
+    /**
+     * Runs one or more commands atomically only if the server incarnation, exact window link
+     * placement, and pane membership all match {@code expected} and {@code paneId}.
+     */
+    CommandResult runAtLink(
+            ServerSnapshot snapshot,
+            WindowContext expected,
+            PaneId paneId,
+            List<List<String>> commands,
+            TmuxFeatures.Intent intent) {
+        long pid = snapshot.serverPid()
+                .orElseThrow(() -> new IllegalStateException("a live handle has no server process identity"));
+        String target = expected.session().value() + ":" + expected.index().value();
+        String stale = "libtmux-stale-link-" + pid + "-" + expected.window().value() + "-" + paneId.value();
+        String outer = linkCondition(pid, snapshot.serverStartTime(), expected);
+        String inner = "#{==:#{window_id}," + expected.window().value() + "}";
+        String innerCommand = CommandStrings.stringify(
+                List.of("if-shell", "-F", "-t", paneId.value(), inner, CommandStrings.group(commands), stale));
+        CommandResult result = server.cmd(
+                List.of("if-shell", "-F", "-t", target, outer, innerCommand, stale),
+                server.config().defaultTimeout(),
+                "",
+                intent);
+        if (!result.succeeded() && result.stderr().stream().anyMatch(line -> line.contains(stale))) {
+            throw new TargetGoneException(
+                    "pane " + paneId + " is no longer at " + expected.session() + ":" + expected.index());
+        }
+        if (!result.succeeded()) {
+            throw server.failed(commands.getFirst().getFirst(), result);
+        }
+        return result;
+    }
+
+    /**
+     * Runs commands atomically at the captured link only if the pane belongs to {@code expected} and
+     * {@code pane_synchronized} is explicitly off ({@code 0}).
+     */
+    CommandResult runAtLinkUnsynchronized(
+            ServerSnapshot snapshot,
+            WindowContext expected,
+            PaneId paneId,
+            List<List<String>> commands,
+            TmuxFeatures.Intent intent) {
+        long pid = snapshot.serverPid()
+                .orElseThrow(() -> new IllegalStateException("a live handle has no server process identity"));
+        String target = expected.session().value() + ":" + expected.index().value();
+        String stale = "libtmux-stale-link-" + pid + "-" + expected.window().value() + "-" + paneId.value();
+        String synced = "libtmux-pane-synced-" + pid + "-" + paneId.value();
+        String syncUnknown = "libtmux-pane-sync-unknown-" + pid + "-" + paneId.value();
+        String outer = linkCondition(pid, snapshot.serverStartTime(), expected);
+        String paneCheck = "#{==:#{window_id}," + expected.window().value() + "}";
+        String syncOff = CommandStrings.stringify(List.of(
+                "if-shell",
+                "-F",
+                "-t",
+                paneId.value(),
+                "#{==:#{pane_synchronized},0}",
+                CommandStrings.group(commands),
+                CommandStrings.stringify(List.of(
+                        "if-shell", "-F", "-t", paneId.value(), "#{==:#{pane_synchronized},1}", synced, syncUnknown))));
+        String innerCommand =
+                CommandStrings.stringify(List.of("if-shell", "-F", "-t", paneId.value(), paneCheck, syncOff, stale));
+        CommandResult result = server.cmd(
+                List.of("if-shell", "-F", "-t", target, outer, innerCommand, stale),
+                server.config().defaultTimeout(),
+                "",
+                intent);
+        if (!result.succeeded()) {
+            if (result.stderr().stream().anyMatch(line -> line.contains(stale))) {
+                throw new TargetGoneException(
+                        "pane " + paneId + " is no longer at " + expected.session() + ":" + expected.index());
+            }
+            if (result.stderr().stream().anyMatch(line -> line.contains(synced))) {
+                throw new IllegalStateException(
+                        "pane " + paneId + " has synchronize-panes enabled; refusing to run command");
+            }
+            if (result.stderr().stream().anyMatch(line -> line.contains(syncUnknown))) {
+                throw new IllegalStateException(
+                        "pane " + paneId + " did not report pane_synchronized; refusing to run command");
+            }
+            throw server.failed(commands.getFirst().getFirst(), result);
+        }
+        return result;
+    }
 }
