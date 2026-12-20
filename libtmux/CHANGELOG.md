@@ -14,6 +14,14 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`Pane.splitAtLink`, `Pane.runHere`, and `ServerMirror.currentCapture()`
+  guard operations against stale window links and replaced servers.** Callers
+  can split panes, run commands with exit status at an exact linked-window
+  occurrence, and read incarnation-safe mirror snapshots without altering
+  existing `Pane` or `ServerMirror` methods. (#339)
+
 ## 0.1.3 — 2026-12-19
 
 ### Added
