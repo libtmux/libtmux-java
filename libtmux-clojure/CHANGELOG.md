@@ -12,6 +12,41 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`libtmux.core` adds everyday tmux operations for commands, panes, windows,
+  and layouts.** Run commands with exit status via `run-in-pane!`, and manage
+  layouts, piping, history, copy mode, titles, swapping, respawning, window
+  navigation, and global options without dropping to Java interop. (#339)
+
+- **`libtmux.control/watch!` observes a live tmux server with automatic
+  snapshot updates.** Pair it with pure `libtmux.data/diff` to detect session,
+  window, pane, and server-replacement changes. (#339)
+
+- **`libtmux.data` supports `Datafiable` handles, and `libtmux.spec` adds
+  optional validation.** Inspect Java handles in data-oriented tooling and opt
+  into zero-dependency `clojure.spec.alpha` option and function checks with
+  `instrument` and `unstrument`. (#339)
+
+### Changed
+
+- **Effect functions accept captured snapshot maps alongside Java handles.**
+  Passing an unedited map validates its carried identity before running and
+  rejects edited or detached maps with structured, secret-safe error data;
+  vanished targets on a live server now report `:tmux/not-found`. (#339)
+
+- **`libtmux.async` and `libtmux.core` standardize timeouts, overload errors,
+  and namespaced keys.** `libtmux.async` now requires positive `Duration`
+  values (`:timeout`, `:close-timeout`), throws `:tmux/busy` on overload, and
+  uses `:tmux/*` error keys; `raw!` and `environment!` return `:command/*` and
+  `:environment/*` keys. See [MIGRATION.md](../MIGRATION.md) for upgrade
+  steps. (#339)
+
+### Fixed
+
+- **`libtmux.async/submit!` no longer strands timed-out tasks or leaks
+  admission permits under concurrent deadlines.** (#339)
+
 ## 0.1.3 — 2026-12-19
 
 First release.

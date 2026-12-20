@@ -17,6 +17,7 @@ import io.github.libtmux.snapshot.PaneState;
 import io.github.libtmux.snapshot.ServerSnapshot;
 import io.github.libtmux.snapshot.WindowContext;
 import io.github.libtmux.transport.DispatchOutcome;
+import io.github.libtmux.transport.Idempotence;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -588,6 +589,94 @@ public final class Pane {
     }
 
     /**
+     * Runs {@code command} in this pane's shell only while the pane remains at its captured window
+     * link and {@code synchronize-panes} is off.
+     *
+     * <p>The literal command and {@code Enter} are dispatched together behind a server-side guard
+     * checking daemon incarnation, session id, window index, window id, pane membership, and {@code
+     * pane_synchronized}. Once dispatch begins, transport or readback failures are wrapped as
+     * non-idempotent {@link DispatchException.Failed} with {@link DispatchOutcome#UNKNOWN}.
+     *
+     * @param command a line of shell, run as {@code eval} would run it
+     * @param timeout how long to wait for it to end
+     * @throws IllegalArgumentException if {@code timeout} is zero or negative
+     * @throws IllegalStateException if the pane is not running an idle POSIX shell, {@code
+     *     synchronize-panes} is enabled, or synchronization state is unavailable
+     * @throws TargetGoneException if the pane moved, unlinked, or disappeared before dispatch
+     * @throws DispatchException if dispatch or post-send readback fails
+     * @throws InterruptedException if the waiting thread is interrupted
+     */
+    @Operation(Kind.WAIT)
+    public PaneRun runHere(String command, Duration timeout) throws InterruptedException {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout is not positive: " + timeout);
+        }
+        WindowContext expected = window().context();
+        try (PaneInput.Lease input = PaneInput.hold(this)) {
+            Objects.requireNonNull(input, "input");
+            List<String> read = List.of("pane_current_command", "socket_path", "pane_synchronized");
+            Map<String, String> here = variables(read);
+            String running = here.getOrDefault("pane_current_command", "");
+            if (PaneCommand.awaitShellStart(this, running)) {
+                here = variables(read);
+                running = here.getOrDefault("pane_current_command", "");
+            }
+            String sync = here.get("pane_synchronized");
+            if ("1".equals(sync)) {
+                throw new IllegalStateException(
+                        "pane " + state.id() + " has synchronize-panes enabled; refusing to run command");
+            }
+            if (!"0".equals(sync)) {
+                throw new IllegalStateException(
+                        "pane " + state.id() + " did not report pane_synchronized; refusing to run command");
+            }
+            PaneCommand.requirePosixShell(running.isEmpty() ? state.currentCommand() : running);
+            PaneCommand frame = PaneCommand.fresh();
+            List<String> tmux = List.of(server.config().binaryPath(), "-S", here.getOrDefault("socket_path", ""));
+            String typed = frame.typed(tmux, command);
+            List<String> literalArgv = sendKeysArgv(List.of(typed), true);
+            List<String> enterArgv = sendKeysArgv(List.of("Enter"), false);
+            PaneEcho.Recorded recorded = server.echo().recordLiteral(identity(), state.id(), typed);
+            try {
+                server.runAtLinkUnsynchronized(snapshot, expected, state.id(), List.of(literalArgv, enterArgv));
+            } catch (RuntimeException failure) {
+                settleFailure(recorded, failure);
+                throw failure;
+            }
+            recorded.confirm();
+
+            WakeReason woke;
+            try {
+                woke = server.channel(frame.channel()).await(timeout);
+            } catch (RuntimeException failure) {
+                throw new DispatchException.Failed(
+                        "command was sent, but waiting for completion failed",
+                        DispatchOutcome.UNKNOWN,
+                        Idempotence.NOT_IDEMPOTENT,
+                        failure);
+            }
+            if (woke == WakeReason.SERVER_GONE) {
+                return new PaneRun(PaneRun.Outcome.SERVER_GONE, OptionalInt.empty(), List.of(), false);
+            }
+            PaneCommand.Framed framed;
+            try {
+                framed = frame.frame(capture(spec -> spec.fromStartOfHistory().joiningWrappedLines()));
+            } catch (RuntimeException failure) {
+                throw new DispatchException.Failed(
+                        "command was sent, but capturing output failed",
+                        DispatchOutcome.UNKNOWN,
+                        Idempotence.NOT_IDEMPOTENT,
+                        failure);
+            }
+            return woke == WakeReason.SIGNALLED
+                    ? new PaneRun(PaneRun.Outcome.FINISHED, framed.status(), framed.lines(), framed.exact())
+                    : new PaneRun(PaneRun.Outcome.TIMED_OUT, OptionalInt.empty(), framed.lines(), false);
+        }
+    }
+
+    /**
      * Waits until a condition holds for this pane as tmux reports it, and says why the wait ended.
      *
      * <p>The pane is captured again before each test, so the condition reads fresh state rather than
@@ -1014,6 +1103,56 @@ public final class Pane {
     @Operation(Kind.MUTATION)
     public Pane split(SplitSpec spec) {
         return created(server, snapshot, spec.argv(state.id().value(), CREATED.template(), server.version(snapshot)));
+    }
+
+    /**
+     * Splits this pane only while it remains at its captured window link on the same server
+     * incarnation.
+     *
+     * <p>Checks daemon PID, start time, session id, window index, window id, and pane membership in
+     * one server-side guard before running {@code split-window}, then confirms the returned pane
+     * exists at the same {@link WindowContext}.
+     *
+     * @return the pane that appeared at the captured link
+     * @throws UnsupportedFeatureException if the spec asks for something this server does not have
+     * @throws TargetGoneException if the placement moved or disappeared before splitting, or the new
+     *     pane disappeared before confirmation
+     * @throws MalformedResponseException if tmux reported no or unreadable pane id
+     * @throws DispatchException if confirmation fails after the split command was sent
+     */
+    @Operation(Kind.MUTATION)
+    public Pane splitAtLink(SplitSpec spec) {
+        Objects.requireNonNull(spec, "spec");
+        WindowContext expected = window().context();
+        List<String> argv = spec.argv(state.id().value(), CREATED.template(), server.version(snapshot));
+        List<String> reported =
+                server.runAtLink(snapshot, expected, state.id(), List.of(argv)).stdout();
+        if (reported.isEmpty()) {
+            throw new MalformedResponseException("tmux created a pane without reporting which");
+        }
+        String rawId = CREATED.split(reported.getFirst()).getFirst();
+        if (rawId.isEmpty() || !rawId.startsWith("%")) {
+            throw new MalformedResponseException("tmux reported an invalid pane id: " + rawId);
+        }
+        PaneId id = new PaneId(rawId);
+        ServerSnapshot fresh;
+        try {
+            fresh = server.refresh(snapshot);
+        } catch (TargetGoneException gone) {
+            throw gone;
+        } catch (RuntimeException failure) {
+            throw new DispatchException.Failed(
+                    "pane split was dispatched, but confirming the new pane failed",
+                    DispatchOutcome.UNKNOWN,
+                    Idempotence.NOT_IDEMPOTENT,
+                    failure);
+        }
+        return fresh.panes().stream()
+                .filter(pane -> pane.id().equals(id) && pane.context().equals(expected))
+                .findFirst()
+                .map(pane -> new Pane(server, fresh, pane))
+                .orElseThrow(() -> new TargetGoneException("the pane just created (" + id + ") is no longer at "
+                        + expected.session() + ":" + expected.index()));
     }
 
     /**

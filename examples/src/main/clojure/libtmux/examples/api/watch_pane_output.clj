@@ -5,8 +5,7 @@
             [libtmux.control :as control]
             [libtmux.core :as tm]
             [libtmux.data :as data])
-  (:import [java.lang AutoCloseable]
-           [java.time Duration]))
+  (:import [java.time Duration]))
 
 (defn -main [& _]
   (with-open [server (tm/start!)]
@@ -14,13 +13,13 @@
           pane (data/exactly-one (data/panes session))
           marker "stream-ready"]
       (try
-        (with-open [^AutoCloseable runtime (async/runtime! {:max-running 2 :queue-limit 2})
-                    ^AutoCloseable connection (control/attach! (:tmux/ref session) (Duration/ofMillis 900))
+        (with-open [runtime (async/runtime! {:max-running 2 :queue-limit 2})
+                    connection (control/attach! session (Duration/ofMillis 900))
                     ;; One terminal line can arrive as many separate output events.
-                    ^AutoCloseable stream (control/subscribe! connection
-                                                             {:encoding :utf-8 :max-bytes 8192})]
+                    stream (control/subscribe! connection
+                                               {:encoding :utf-8 :max-bytes 8192})]
           (let [observed
-                (async/submit! runtime {:kind :wait :timeout-ms 900}
+                (async/submit! runtime {:kind :wait :timeout (Duration/ofMillis 900)}
                                #(loop [suffix ""]
                                   (let [step (control/next! stream)]
                                     (when-not (= :event (:stream/status step))
@@ -31,8 +30,8 @@
                                           marker
                                           (recur (subs text (max 0 (- (count text) (dec (count marker))))))))
                                       (recur suffix)))))]
-            (tm/send-literal! (:tmux/ref pane) "printf 'stream-%s\\n' ready")
-            (tm/send-keys! (:tmux/ref pane) ["Enter"])
+            (tm/send-literal! pane "printf 'stream-%s\\n' ready")
+            (tm/send-keys! pane ["Enter"])
             (assert (= marker @observed))
             (control/close! stream)
             (let [ended (control/next! stream Duration/ZERO)]

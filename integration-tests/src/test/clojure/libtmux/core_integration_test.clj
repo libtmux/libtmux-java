@@ -5,7 +5,8 @@
             [libtmux.data :as data]
             [libtmux.internal.control-gate :as gate]
             [libtmux.internal.fixture :as fixture])
-  (:import [java.lang AutoCloseable]))
+  (:import [io.github.libtmux Server TmuxVersion]
+           [java.lang AutoCloseable]))
 
 (deftest typed-effects-preserve-captured-data-and-explicit-reference
   (fixture/with-owned-server
@@ -24,11 +25,11 @@
        (tmux/unset-option! (:tmux/ref session) "@clj")
        (is (nil? (get (tmux/options! (:tmux/ref session)) "@clj")))
        (tmux/set-environment! (:tmux/ref session) "CLJ_TEST" "literal")
-       (is (= "literal" (get-in (tmux/environment! (:tmux/ref session)) [:values "CLJ_TEST"])))
+       (is (= "literal" (get-in (tmux/environment! (:tmux/ref session)) [:environment/values "CLJ_TEST"])))
        (tmux/remove-environment! (:tmux/ref session) "CLJ_TEST")
-       (is (contains? (:removed (tmux/environment! (:tmux/ref session))) "CLJ_TEST"))
+       (is (contains? (:environment/removed (tmux/environment! (:tmux/ref session))) "CLJ_TEST"))
        (tmux/unset-environment! (:tmux/ref session) "CLJ_TEST")
-       (is (not (contains? (:removed (tmux/environment! (:tmux/ref session))) "CLJ_TEST")))
+       (is (not (contains? (:environment/removed (tmux/environment! (:tmux/ref session))) "CLJ_TEST")))
        (tmux/set-hook! (:tmux/ref session) "after-new-window" ["display-message" "first"])
        (tmux/append-hook! (:tmux/ref session) "after-new-window" ["display-message" "second"])
        (is (= 2 (count (get (tmux/hooks! (:tmux/ref session)) "after-new-window"))))
@@ -141,7 +142,7 @@
      (let [session (tmux/new-session! server {:name "split-links"})
            window (first (data/windows session))
            target (str (:session/id session) ":9")]
-       (is (zero? (:exit-code (tmux/raw! server ["link-window" "-s" (:window/id window) "-t" target]))))
+       (is (zero? (:command/exit-code (tmux/raw! server ["link-window" "-s" (:window/id window) "-t" target]))))
        (let [linked (first (filter #(= 9 (:window/index %)) (tmux/windows! server)))
              pane (first (data/panes linked))
              created (tmux/split-pane! (:tmux/ref pane) {:direction :right})]
@@ -150,7 +151,7 @@
          (tmux/unlink-window! (:tmux/ref linked))
          (is (nil? (tmux/refresh! (:tmux/ref pane))))
          (is (nil? (tmux/refresh! (:tmux/ref created))))
-         (is (zero? (:exit-code (tmux/raw! server ["link-window" "-s" (:window/id window) "-t" target]))))
+         (is (zero? (:command/exit-code (tmux/raw! server ["link-window" "-s" (:window/id window) "-t" target]))))
          (let [restored (tmux/refresh! (:tmux/ref created))]
            (is (data/same-link? created restored))))))))
 
@@ -275,3 +276,166 @@
            (.interrupt worker)
            (.join worker 800)
            (is (not (.isAlive worker)))))))))
+
+(deftest link-guarded-split-and-run-here-against-real-tmux
+  (fixture/with-owned-server
+   (fn [{:keys [server]}]
+     (let [source (tmux/new-session! server {:name "guard-src" :command ["/bin/sh"]})
+           dest (tmux/new-session! server {:name "guard-dst" :command ["/bin/cat"]})
+           win (first (data/windows source))
+           pane (first (data/panes win))
+           ^io.github.libtmux.Pane pane-ref (:tmux/ref pane)]
+       ;; Normal runHere returns exit status 3 and exact output
+       (let [res (.runHere pane-ref "printf 'guarded\\n'; exit 3" (java.time.Duration/ofSeconds 3))]
+         (is (= io.github.libtmux.PaneRun$Outcome/FINISHED (.outcome res)))
+         (is (= 3 (.orElseThrow (.exitStatus res))))
+         (is (= ["guarded"] (vec (.output res))))
+         (is (true? (.exact res))))
+       ;; Normal link-guarded split succeeds at the same link
+       (let [split (tmux/split-pane! pane-ref {:direction :right :command ["/bin/sh"]})]
+         (is (= (:tmux/link pane) (:tmux/link split)))
+         ;; Synchronized pane must be refused before sending
+         (tmux/set-option! (:tmux/ref win) "synchronize-panes" "on")
+         (try
+           (is (thrown? IllegalStateException
+                        (.runHere pane-ref "printf 'should-not-run\\n'" (java.time.Duration/ofSeconds 2))))
+           (finally
+             (tmux/set-option! (:tmux/ref win) "synchronize-panes" "off"))))
+       ;; Moving the window invalidates the stale link for split-pane! and runHere
+       (tmux/move-window! (:tmux/ref win) (:tmux/ref dest) 5)
+       (let [stale-split (try (tmux/split-pane! pane-ref {:direction :below :command ["/bin/cat"]})
+                              nil
+                              (catch clojure.lang.ExceptionInfo e e))]
+         (is (= :tmux/not-found (:tmux/error (ex-data stale-split)))))
+       (is (thrown? io.github.libtmux.exception.TargetGoneException
+                    (.runHere pane-ref "printf 'stale\\n'" (java.time.Duration/ofSeconds 2))))
+       ;; Vanished pane on a live server classifies as :tmux/not-found
+       (let [ephemeral (tmux/new-window! (:tmux/ref dest) {:name "ephemeral" :command ["/bin/cat"]})
+             e-pane (:tmux/ref (first (data/panes ephemeral)))]
+         (tmux/kill! e-pane)
+         (let [err (try (tmux/send-literal! e-pane "nope")
+                        nil
+                        (catch clojure.lang.ExceptionInfo e e))]
+           (is (= :tmux/not-found (:tmux/error (ex-data err))))))))))
+
+(deftest round3-everyday-verbs-run-in-pane-and-scoped-find-session
+  (fixture/with-owned-server
+   (fn [{:keys [server]}]
+     (is (true? (tmux/alive? server)))
+     (is (string? (tmux/version! server)))
+     (let [session (tmux/new-session! server {:name "r3-exact" :command ["/bin/sh"]})
+           win (first (data/windows session))
+           pane (first (data/panes win))]
+       (is (true? (tmux/has-session? server "r3-exact")))
+       (is (false? (tmux/has-session? server "missing\u0000name")))
+       (is (= "r3-exact" (:session/name (tmux/find-session! server "r3-exact"))))
+       (is (nil? (tmux/find-session! server "missing\u0000name")))
+       (is (nil? (tmux/find-session! server "r3_exact")))
+       (is (nil? (tmux/find-session! server "r3.punct")))
+       ;; Native run-in-pane! returns pure EDN map with exit status 3
+       (let [res (tmux/run-in-pane! pane "printf 'r3-ok\\n'; exit 3" {:timeout (java.time.Duration/ofSeconds 3)})]
+         (is (= :finished (:run/outcome res)))
+         (is (= 3 (:run/exit-status res)))
+         (is (= ["r3-ok"] (:run/output res)))
+         (is (true? (:run/exact? res)))
+         (is (false? (:run/succeeded? res))))
+       ;; Everyday pane/window/session verbs using unedited captured maps (no :tmux/ref!)
+       (tmux/retitle! pane "my-pane")
+       (if (.atLeast (.version ^Server server) (TmuxVersion/parse "3.4"))
+         (do
+           (tmux/paste! pane "echo pasted-val")
+           (tmux/send-keys! pane ["Enter"])
+           (is (some #(.contains ^String % "pasted-val") (tmux/capture! pane {:from :history :to :history}))))
+         (let [err (try (tmux/paste! pane "echo pasted-val")
+                        nil
+                        (catch clojure.lang.ExceptionInfo e e))]
+           (is (= :tmux/unsupported-feature (:tmux/error (ex-data err))))
+           (is (= :not-dispatched (:tmux/dispatch (ex-data err))))
+           (is (= :none (:tmux/effects (ex-data err))))
+           (tmux/send-line! pane "echo pasted-val")
+           (is (some #(.contains ^String % "pasted-val") (tmux/capture! pane {:from :history :to :history})))))
+       (tmux/copy-mode! pane)
+       (is (= :copy (tmux/mode! pane)))
+       (tmux/exit-mode! pane)
+       (is (nil? (tmux/mode! pane)))
+       (tmux/clear-history! pane)
+       (tmux/synchronize-panes! win true)
+       (tmux/synchronize-panes! win false)
+       (let [split (tmux/split-pane! pane {:direction :right :command ["/bin/cat"]})]
+         (tmux/select-layout! win :even-horizontal)
+         (tmux/next-layout! win)
+         (tmux/previous-layout! win)
+         (tmux/rotate! win)
+         (tmux/swap-panes! pane split)
+         (let [broken (tmux/break-pane! split "broken-win")]
+           (is (= "broken-win" (:window/name broken)))))
+       (tmux/new-window! session {:name "second" :command ["/bin/cat"]})
+       (tmux/next-window! session)
+       (tmux/previous-window! session)
+       (tmux/last-window! session)
+       (tmux/set-history-limit! session 5000)
+       (is (map? (tmux/options! server :global)))
+       ;; Additional verbs: source-file!, within, dead?, relative resize!, pipe-pane!/stop-piping!, respawn!
+       (let [cfg (java.nio.file.Files/createTempFile "libtmux-clj-src-" ".conf"
+                                                     (make-array java.nio.file.attribute.FileAttribute 0))]
+         (try
+           (spit (.toFile cfg) "set-option -g @clj_sourced yes\n")
+           (tmux/source-file! server cfg)
+           (is (= "yes" (get (tmux/options! server :global) "@clj_sourced")))
+           (finally
+             (java.nio.file.Files/deleteIfExists cfg))))
+       (let [bounded (tmux/within server (java.time.Duration/ofSeconds 2))]
+         (is (true? (tmux/alive? bounded))))
+       (is (false? (tmux/dead? pane)))
+       (tmux/resize! pane :up 1)
+       (let [pipe-out (java.nio.file.Files/createTempFile "libtmux-clj-pipe-" ".log"
+                                                          (make-array java.nio.file.attribute.FileAttribute 0))]
+         (try
+           (tmux/pipe-pane! pane (str "cat >> " (.toString pipe-out)))
+           (tmux/send-line! pane "printf 'pipe-%s\\n' proof")
+           (is (#{:appeared :present-at-entry}
+                (tmux/await-text! pane "pipe-proof" (java.time.Duration/ofSeconds 3))))
+           (tmux/stop-piping! pane)
+           (let [deadline (+ (System/nanoTime) (.toNanos (java.time.Duration/ofSeconds 2)))]
+             (loop []
+               (let [text (slurp (.toFile pipe-out))]
+                 (when (and (not (.contains ^String text "pipe-proof"))
+                            (< (System/nanoTime) deadline))
+                   (Thread/sleep 25)
+                   (recur))))
+             (is (.contains ^String (slurp (.toFile pipe-out)) "pipe-proof")))
+           (finally
+             (tmux/stop-piping! pane)
+             (java.nio.file.Files/deleteIfExists pipe-out))))
+       (tmux/respawn! pane ["/bin/cat"])
+       (is (false? (tmux/dead? pane)))))))
+
+(deftest control-watch-observes-rename-on-37-plus-or-refuses-cleanly
+  (fixture/with-owned-server
+   (fn [{:keys [server]}]
+     (let [session (tmux/new-session! server {:name "watch-me" :command ["/bin/cat"]})]
+       (if-not (libtmux.internal.control-gate/supported? server)
+         (let [err (try (with-open [w (libtmux.control/watch! session)] w)
+                        nil
+                        (catch clojure.lang.ExceptionInfo e e))]
+           (is (= :tmux/unsupported-feature (:tmux/error (ex-data err))))
+           (is (= :not-dispatched (:tmux/dispatch (ex-data err))))
+           (is (empty? (tmux/clients! server))))
+         (with-open [w (libtmux.control/watch! session {:attach-timeout (java.time.Duration/ofSeconds 5)})]
+           (let [{:keys [epoch snapshot]} (libtmux.control/current w)]
+             (is (= 0 epoch))
+             (is (some #(= "watch-me" (:session/name %)) (:tmux/sessions snapshot)))
+             (tmux/rename! session "watched-renamed")
+             (let [next-ev (libtmux.control/await-newer! w epoch (java.time.Duration/ofSeconds 5))]
+               (is (= :event (:stream/status next-ev)))
+               (is (> (:epoch next-ev) epoch))
+               (is (some #(= "watched-renamed" (:session/name %))
+                         (get-in next-ev [:snapshot :tmux/sessions])))))
+           (libtmux.control/close! w)
+           (let [ended (libtmux.control/await-newer! w 999999 (java.time.Duration/ZERO))]
+             (is (= :terminal (:stream/status ended)))
+             (is (= :closed (get-in ended [:stream/terminal :reason]))))
+           (with-open [^AutoCloseable conn (libtmux.control/attach! session (java.time.Duration/ofSeconds 5))
+                       ^AutoCloseable events (libtmux.control/subscribe-events! conn {:capacity 16})]
+             (is (true? (libtmux.control/alive? conn)))
+             (is (some? events)))))))))

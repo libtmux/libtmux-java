@@ -306,6 +306,7 @@ public final class io/github/libtmux/kotlin/PaneOperationsKt {
 	public static final fun sendLiteral (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun split (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun splitAtLink (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/SplitSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun stopPiping (Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun swapWith (Lio/github/libtmux/kotlin/Pane;Lio/github/libtmux/kotlin/Pane;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun variables (Lio/github/libtmux/kotlin/Pane;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

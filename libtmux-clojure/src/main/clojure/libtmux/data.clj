@@ -1,6 +1,7 @@
 (ns libtmux.data
   "Pure captured values from [[libtmux.core/snapshot!]].
   Traverse with [[windows]] and [[panes]], select with [[matching]], or detach with [[data]]."
+  (:require [clojure.core.protocols :as p])
   (:import [io.github.libtmux CapturedServer Client Pane ServerIdentity Session Window]
            [io.github.libtmux.query FilterExpr]
            [io.github.libtmux.snapshot WindowContext]
@@ -249,6 +250,26 @@
         by-session (group-by (comp :session/id :tmux/link) ws)]
     (session-entry server by-session session)))
 
+(defn ^:no-doc from-client
+  "Converts a captured Java Client handle to a persistent client map without tmux I/O."
+  [^Client client]
+  (let [^Session session (.orElse (.session client) nil)
+        server (server-map (.identity (.server client)))
+        entry (when session (from-session session))]
+    {:tmux/ref client
+     :tmux/identity (physical server :client (.name client))
+     :client/name (.name client)
+     :client/session entry
+     :client/active-window (when entry (active-window entry))
+     :client/active-pane (when entry (active-pane entry))}))
+
+(defn ^:no-doc from-session-named
+  "Projects only the session whose exact raw name equals `session-name` from a
+  CapturedServer, avoiding full-graph projection and tmux name normalization."
+  [^CapturedServer capture session-name]
+  (let [matches (filter #(= session-name (.name ^Session %)) (.sessions capture))]
+    (some-> (one-or-none matches) from-session)))
+
 (defn from-capture
   "Converts an authenticated Java CapturedServer to eager persistent values.
   Reads no live getters and issues no commands. Relations share these values;
@@ -258,6 +279,7 @@
   (let [^ServerIdentity server-identity (.identity capture)
         server (server-map server-identity)
         snapshot (.snapshot capture)
+        start-time (.serverStartTime snapshot)
         ps (mapv #(pane-entry server %) (.panes capture))
         by-link (group-by :tmux/link ps)
         ws (mapv #(window-entry server by-link %) (.windows capture))
@@ -266,9 +288,145 @@
         by-id (into {} (map (juxt :session/id identity)) ss)]
     {:tmux/ref (.server capture)
      :tmux/identity (physical server :server (.server server-identity))
+     :tmux/server-start-time (when (.isPresent start-time) (.getAsLong start-time))
      :tmux/captured-at (.capturedAt snapshot)
      :tmux/version (some-> (.orElse (.serverVersion snapshot) nil) str)
      :tmux/sessions ss
      :tmux/windows ws
      :tmux/panes ps
      :tmux/clients (mapv #(client-entry server by-id %) (.clients capture))}))
+
+(extend-protocol p/Datafiable
+  CapturedServer
+  (datafy [capture] (from-capture capture))
+  Session
+  (datafy [session] (from-session session))
+  Window
+  (datafy [window] (from-window window))
+  Pane
+  (datafy [pane] (from-pane pane))
+  Client
+  (datafy [client] (from-client client)))
+
+(defn- invalid-diff! [message reason]
+  (throw (ex-info message
+                  {:tmux/error :tmux/invalid-data
+                   :tmux/operation :diff
+                   :tmux/phase :validation
+                   :tmux/dispatch :not-dispatched
+                   :tmux/reason reason})))
+
+(defn- validate-snapshot! [snap]
+  (when-not (map? snap)
+    (invalid-diff! "Expected a snapshot map" :invalid-value))
+  (let [ident (:tmux/identity snap)
+        start-time (:tmux/server-start-time snap)]
+    (when-not (and (map? ident)
+                   (string? (:tmux/realm ident))
+                   (string? (:tmux/server ident))
+                   (integer? (:tmux/pid ident))
+                   (integer? start-time))
+      (invalid-diff! "Snapshot is missing required server identity or start time" :missing-identity))
+    (doseq [k [:tmux/sessions :tmux/windows :tmux/panes :tmux/clients]]
+      (when-not (sequential? (get snap k))
+        (invalid-diff! (str "Snapshot is missing collection " k) :invalid-value))))
+  ;; Validate row shapes and detect inconsistent duplicates BEFORE checking server replacement.
+  (let [check-dups (fn [kind rows key-fn proj-fn]
+                     (reduce (fn [acc row]
+                               (when-not (map? row)
+                                 (invalid-diff! (str "Malformed " kind " row") :invalid-value))
+                               (let [k (key-fn row)
+                                     p (proj-fn row)]
+                                 (when (nil? k)
+                                   (invalid-diff! (str "Malformed " kind " key") :invalid-value))
+                                 (when (and (contains? acc k) (not= (get acc k) p))
+                                   (invalid-diff! (str "Inconsistent duplicate " kind " observation") :inconsistent-duplicate))
+                                 (assoc acc k p)))
+                             {}
+                             rows))
+        sessions (check-dups :session (:tmux/sessions snap) :session/id
+                             #(do (when-not (and (string? (:session/id %))
+                                                 (string? (:session/name %))
+                                                 (boolean? (:session/attached? %)))
+                                    (invalid-diff! "Malformed session row" :invalid-value))
+                                  (select-keys % [:session/name :session/attached?])))
+        windows (check-dups :window (:tmux/windows snap) :window/id
+                            #(do (when-not (and (string? (:window/id %))
+                                                (string? (:window/name %))
+                                                (integer? (:window/width %))
+                                                (integer? (:window/height %))
+                                                (string? (:window/layout %)))
+                                   (invalid-diff! "Malformed window row" :invalid-value))
+                                 (select-keys % [:window/name :window/width :window/height :window/layout])))
+        links (check-dups :link (:tmux/windows snap)
+                          #(let [l (:tmux/link %)]
+                             (when-not (and (map? l) (string? (:session/id l)) (integer? (:window/index l)))
+                               (invalid-diff! "Malformed window link" :invalid-value))
+                             [(:session/id l) (:window/index l)])
+                          #(do (when-not (and (string? (:window/id %)) (boolean? (:window/active? %)))
+                                 (invalid-diff! "Malformed link projection" :invalid-value))
+                               (select-keys % [:window/id :window/active?])))
+        panes (check-dups :pane (:tmux/panes snap) :pane/id
+                          #(let [l (:tmux/link %)]
+                             (when-not (and (string? (:pane/id %))
+                                            (map? l) (string? (:window/id l))
+                                            (integer? (:pane/index %))
+                                            (boolean? (:pane/active? %))
+                                            (string? (:pane/current-command %))
+                                            (or (nil? (:pane/floating? %)) (boolean? (:pane/floating? %)))
+                                            (integer? (:pane/width %))
+                                            (integer? (:pane/height %))
+                                            (integer? (:pane/left %))
+                                            (integer? (:pane/top %))
+                                            (string? (:pane/title %))
+                                            (string? (:pane/current-path %))
+                                            (or (nil? (:pane/pid %)) (integer? (:pane/pid %)))
+                                            (map? (:pane/edges %)))
+                               (invalid-diff! "Malformed pane row" :invalid-value))
+                             (assoc (select-keys % [:pane/index :pane/active? :pane/current-command
+                                                    :pane/floating? :pane/width :pane/height
+                                                    :pane/left :pane/top :pane/title
+                                                    :pane/current-path :pane/pid :pane/edges])
+                                    :window/id (:window/id l))))
+        clients (check-dups :client (:tmux/clients snap) :client/name
+                            #(do (when-not (and (string? (:client/name %))
+                                                (or (nil? (:client/session %))
+                                                    (and (map? (:client/session %))
+                                                         (string? (:session/id (:client/session %))))))
+                                   (invalid-diff! "Malformed client row" :invalid-value))
+                                 {:client/session-id (some-> (:client/session %) :session/id)}))]
+    {:realm (get-in snap [:tmux/identity :tmux/realm])
+     :server (get-in snap [:tmux/identity :tmux/server])
+     :pid (get-in snap [:tmux/identity :tmux/pid])
+     :start-time (:tmux/server-start-time snap)
+     :session sessions :window windows :link links :pane panes :client clients}))
+
+(defn- diff-kind [kind before-map after-map]
+  (let [all-keys (sort (into (set (keys before-map)) (keys after-map)))]
+    (keep (fn [k]
+            (let [b (get before-map k)
+                  a (get after-map k)]
+              (when (not= b a)
+                {:change/kind kind :change/key k :change/before b :change/after a})))
+          all-keys)))
+
+(defn diff
+  "Computes a pure, deterministic vector of changes between two snapshots.
+  Accepts full or detached EDN snapshots. Rejects malformed snapshots, unrelated
+  endpoints, missing PID/start-time, and inconsistent duplicate observations with
+  `:tmux/error` `:tmux/invalid-data`. Emits a single `:server-replaced` change
+  when the same endpoint changed PID or `:tmux/server-start-time`."
+  [before after]
+  (let [b (validate-snapshot! before)
+        a (validate-snapshot! after)]
+    (when-not (and (= (:realm b) (:realm a))
+                   (= (:server b) (:server a)))
+      (invalid-diff! "Snapshots belong to different tmux endpoints" :different-endpoint))
+    (if (or (not= (:pid b) (:pid a))
+            (not= (:start-time b) (:start-time a)))
+      [{:change/kind :server-replaced
+        :change/key [(:realm a) (:server a)]
+        :change/before {:tmux/pid (:pid b) :tmux/server-start-time (:start-time b)}
+        :change/after {:tmux/pid (:pid a) :tmux/server-start-time (:start-time a)}}]
+      (vec (mapcat #(diff-kind % (get b %) (get a %))
+                   [:session :window :link :pane :client])))))

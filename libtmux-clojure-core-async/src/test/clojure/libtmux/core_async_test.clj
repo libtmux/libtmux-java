@@ -1,9 +1,11 @@
 (ns libtmux.core-async-test
   (:require [clojure.core.async :as async]
             [clojure.test :refer [deftest is]]
+            [libtmux.async :as tasync]
             [libtmux.control :as control]
             [libtmux.core-async :as adapter])
-  (:import [java.util.concurrent CountDownLatch TimeUnit]))
+  (:import [java.io StringWriter]
+           [java.util.concurrent CountDownLatch TimeUnit]))
 
 (defn- take-within [channel]
   (let [timeout (async/timeout 500)
@@ -122,7 +124,7 @@
         (adapter/stop! owner)
         (let [outcome (take-within (adapter/terminal owner))]
           (is (= :adapter-stopped (:reason outcome)))
-          (is (= {:upstream/events 3 :upstream/bytes 14 :adapter/events 0} (:loss outcome)))
+          (is (= {:upstream/events 3 :upstream/bytes 14 :adapter/events 1} (:loss outcome)))
           (is (= upstream (:upstream/terminal outcome)))))))))
 
 (deftest worker-failure-is-terminal-and-does-not-close-borrowed-connection
@@ -187,7 +189,7 @@
         (let [terminal (take-within (adapter/terminal owner))]
           (is (= :cleanup-failure (:reason terminal)))
           (is (identical? cleanup (:cause terminal)))
-          (is (= {:adapter/events 0} (:loss terminal))))))))
+          (is (= {:adapter/events 1} (:loss terminal))))))))
 
 (deftest cleanup-failure-preserves-recorded-terminal-outcome
   (let [cleanup (ex-info "close failed" {:source :cleanup-test})
@@ -206,3 +208,47 @@
                (:loss terminal)))
         (is (= {"%1" "\\xc3"} (:trailing-text terminal)))
         (is (identical? cleanup (:cleanup/cause terminal)))))))
+
+(deftest adapter-loss-counts-discarded-event-on-stop
+  (let [offered (CountDownLatch. 1)
+        closed (atom false)]
+    (with-redefs [control/subscribe! (fn [_ _] ::subscription)
+                  control/next! (fn [_ & _]
+                                  (if @closed
+                                    {:stream/status :terminal
+                                     :stream/terminal {:reason :closed
+                                                       :loss {:upstream/events 0 :upstream/bytes 0}}}
+                                    (do (.countDown offered)
+                                        {:stream/status :event :output/bytes (byte-array [1])
+                                         :loss {:upstream/events 0 :upstream/bytes 0}})))
+                  control/close! (fn [_] (reset! closed true))]
+      (let [owner (adapter/observe! ::connection)]
+        (is (.await offered 500 TimeUnit/MILLISECONDS))
+        ;; Stop without reading the unbuffered event: alts!! picks stop-channel and discards it.
+        (adapter/stop! owner)
+        (let [outcome (take-within (adapter/terminal owner))]
+          (is (= :adapter-stopped (:reason outcome)))
+          (is (= 1 (get-in outcome [:loss :adapter/events]))))))))
+
+(deftest with-open-compiles-reflection-free-without-autoclosable-hints
+  (let [warnings (StringWriter.)]
+    (binding [*err* warnings
+              *warn-on-reflection* true]
+      (eval '(fn [s]
+               (with-open [r (libtmux.async/runtime!)
+                           c (libtmux.control/attach! s)
+                           st (libtmux.control/subscribe! c)
+                           a (libtmux.core-async/observe! c)]
+                 [r c st a]))))
+    (is (= "" (str warnings)) (str "Unexpected reflection warnings: " warnings)))
+  (with-redefs [control/attach! (fn [_] (reify java.lang.AutoCloseable (close [_])))
+                control/subscribe! (fn [_] (reify java.lang.AutoCloseable (close [_])))
+                adapter/observe! (fn [_] (reify java.lang.AutoCloseable (close [_])))]
+    (with-open [r (tasync/runtime!)
+                c (control/attach! :s)
+                st (control/subscribe! c)
+                a (adapter/observe! c)]
+      (is (instance? java.lang.AutoCloseable r))
+      (is (instance? java.lang.AutoCloseable c))
+      (is (instance? java.lang.AutoCloseable st))
+      (is (instance? java.lang.AutoCloseable a)))))

@@ -1,18 +1,17 @@
 (ns libtmux.examples.api.run-a-command
-  "Use the preserved Java Pane ref to observe a command's real exit status."
-  (:require [clojure.string :as str]
-            [libtmux.core :as tm]
+  "Run a shell command at a pane's captured link and read its exit status."
+  (:require [libtmux.core :as tm]
             [libtmux.data :as data])
-  (:import [io.github.libtmux Pane PaneRun PaneRun$Outcome]
-           [java.time Duration]))
+  (:import [java.time Duration]))
 
 (defn -main [& _]
   (with-open [server (tm/start!)]
     (let [session (tm/new-session! server {:name "command-example" :command ["/bin/sh"]})
-          ^Pane pane (:tmux/ref (data/exactly-one (data/panes session)))
-          ^PaneRun result (.run pane "printf 'built\\n'; exit 3" (Duration/ofMillis 900))]
-      (assert (= PaneRun$Outcome/FINISHED (.outcome result)))
-      (assert (= 3 (.orElseThrow (.exitStatus result))))
-      (assert (= ["built"] (vec (.output result))))
-      (println (str "exit=" (.orElseThrow (.exitStatus result))
-                    " output=" (str/join " / " (.output result)))))))
+          pane (data/exactly-one (data/panes session))
+          result (tm/run-in-pane! pane "printf 'built\\n'; exit 3"
+                                  {:timeout (Duration/ofMillis 900)})]
+      (assert (= :finished (:run/outcome result)))
+      (assert (= 3 (:run/exit-status result)))
+      (assert (= ["built"] (:run/output result)))
+      (println (str "exit=" (:run/exit-status result)
+                    " output=" (first (:run/output result)))))))

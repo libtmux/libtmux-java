@@ -8,27 +8,30 @@
   ### What is on here: sessions
 
   A session is a captured map with `:session/` keys whose `:tmux/ref` is the Java
-  Session. Functions that act on a session take that reference, and functions
-  that read a capture take the map. They fall into a few groups:
+  Session. Functions that act on a session accept either that reference or an
+  unedited captured map, and functions that read a capture take the map. They
+  fall into a few groups:
 
   **Finding sessions.** [[sessions!]] takes a fresh snapshot and returns every
-  captured session, and [[find-session!]] looks one up by exact name and returns
-  `nil` when tmux has none. [[snapshot!]] captures sessions with their windows and
-  panes, and [[refresh!]] reacquires one session from its reference.
+  captured session, [[find-session!]] looks one up by exact name and returns
+  `nil` when tmux has none, and [[has-session?]] checks existence. [[snapshot!]]
+  captures sessions with their windows and panes, and [[refresh!]] reacquires
+  one session from its reference or map.
 
-  - Acquire: [[sessions!]], [[find-session!]], [[snapshot!]]
+  - Acquire: [[sessions!]], [[find-session!]], [[has-session?]], [[snapshot!]]
   - Refresh: [[refresh!]]
 
   **Selecting and comparing.** Filter captured sessions with an ordinary Clojure
   predicate or with [[libtmux.data/matching]], then take the result with
   [[libtmux.data/exactly-one]] or [[libtmux.data/one-or-none]].
   [[libtmux.data/entity-key]] and [[libtmux.data/same-entity?]] compare identities
-  without asking tmux, and [[libtmux.data/data]] strips the references to leave
-  plain EDN.
+  without asking tmux, [[libtmux.data/diff]] compares two snapshots, and
+  [[libtmux.data/data]] strips references to leave plain EDN.
 
   - Filter: [[libtmux.data/matching]], [[libtmux.data/predicate]]
   - Take one: [[libtmux.data/exactly-one]], [[libtmux.data/one-or-none]]
-  - Compare: [[libtmux.data/entity-key]], [[libtmux.data/same-entity?]]
+  - Compare: [[libtmux.data/entity-key]], [[libtmux.data/same-entity?]],
+    [[libtmux.data/diff]]
   - Plain EDN: [[libtmux.data/data]]
 
   **Creating, renaming and removing.** [[new-session!]] creates a detached session
@@ -45,17 +48,21 @@
   [[libtmux.data/active-window]] and [[libtmux.data/active-pane]] pick the active
   ones. [[new-window!]] adds a window, [[link-window!]] links an existing window
   into the session, and [[move-window!]] moves one to it at an index.
+  [[next-window!]], [[previous-window!]] and [[last-window!]] switch active
+  windows, and [[set-history-limit!]] sets scrollback depth.
 
   - Read a capture: [[libtmux.data/windows]], [[libtmux.data/panes]],
     [[libtmux.data/active-window]], [[libtmux.data/active-pane]]
   - Add windows: [[new-window!]], [[link-window!]], [[move-window!]]
+  - Navigate and history: [[next-window!]], [[previous-window!]],
+    [[last-window!]], [[set-history-limit!]]
 
   **Clients.** [[switch-client!]] points a client from [[clients!]] at a session.
-  [[libtmux.control/attach!]] attaches a control connection to a captured session;
-  it needs tmux 3.7 or newer.
+  [[libtmux.control/attach!]] attaches a control connection to a session, and
+  [[libtmux.control/watch!]] mirrors snapshots; both need tmux 3.7 or newer.
 
   - Switch: [[switch-client!]], [[clients!]]
-  - Control: [[libtmux.control/attach!]]
+  - Control: [[libtmux.control/attach!]], [[libtmux.control/watch!]]
 
   **Options, hooks, and environment.** [[options!]] reads the options set locally
   on a session, or the effective inherited ones; [[set-option!]] sets an override
@@ -76,8 +83,9 @@
 
   A window is a captured map with `:window/` keys, one for each session that
   holds it, so a window linked into two sessions appears twice. Its `:tmux/ref` is
-  the Java Window. Functions that act on a window take that reference, and
-  functions that read a capture take the map. They fall into a few groups:
+  the Java Window. Functions that act on a window accept either that reference or
+  an unedited captured map, and functions that read a capture take the map. They
+  fall into a few groups:
 
   **Finding windows.** [[windows!]] takes a fresh snapshot and returns every
   captured window occurrence. [[libtmux.data/windows]] reads a snapshot's or a
@@ -119,18 +127,22 @@
   - Move: [[move-window!]]
 
   **Selecting, sizing and arranging.** [[select!]] selects a window or pane.
-  [[resize!]] sets the cell dimensions of a window or pane, and [[apply-layout!]]
-  applies a tmux layout string to a window.
+  [[resize!]] sets cell dimensions or resizes a pane relatively, [[apply-layout!]]
+  applies a layout string, [[select-layout!]] applies a named layout,
+  [[next-layout!]] and [[previous-layout!]] cycle layouts, [[rotate!]] rotates
+  panes, and [[synchronize-panes!]] toggles synchronized input.
 
   - Select: [[select!]]
-  - Size and layout: [[resize!]], [[apply-layout!]]
+  - Size and layout: [[resize!]], [[apply-layout!]], [[select-layout!]],
+    [[next-layout!]], [[previous-layout!]], [[rotate!]], [[synchronize-panes!]]
 
   **Panes in a window.** [[libtmux.data/panes]] reads a window's panes from a
   capture without asking tmux again, and [[libtmux.data/active-pane]] picks its
-  active one. [[join-pane!]] moves an existing pane into the window.
+  active one. [[join-pane!]] moves an existing pane into the window, and
+  [[respawn!]] restarts the window's command.
 
   - Read a capture: [[libtmux.data/panes]], [[libtmux.data/active-pane]]
-  - Move a pane in: [[join-pane!]]
+  - Move and restart: [[join-pane!]], [[respawn!]]
 
   **Options and hooks.** [[options!]] reads the options set locally on a window,
   or the effective inherited ones; [[set-option!]] sets an override and
@@ -145,9 +157,9 @@
   ### What is on here: panes
 
   A pane is a captured map with `:pane/` keys, one for each window that holds it.
-  Its `:tmux/ref` is the Java Pane. Functions that act on a pane take that
-  reference, and functions that read a capture take the map. They fall into a few
-  groups:
+  Its `:tmux/ref` is the Java Pane. Functions that act on a pane accept either
+  that reference or an unedited captured map, and functions that read a capture
+  take the map. They fall into a few groups:
 
   **Finding panes.** [[panes!]] takes a fresh snapshot and returns every captured
   pane occurrence. [[libtmux.data/panes]] reads the panes of a snapshot, session
@@ -174,34 +186,44 @@
 
   **Splitting, moving and removing.** [[split-pane!]] splits a pane from an options
   map that picks the direction and size, and returns a fresh capture of the new
-  pane. [[join-pane!]] moves an existing pane into a window, and [[kill!]] removes
-  a pane.
+  pane. [[join-pane!]] moves an existing pane into a window, [[break-pane!]]
+  breaks one out into its own window, [[swap-panes!]] swaps two panes,
+  [[respawn!]] restarts a pane's command, and [[kill!]] removes a pane.
 
   - Split: [[split-pane!]]
-  - Move: [[join-pane!]]
-  - Remove: [[kill!]]
+  - Move and swap: [[join-pane!]], [[break-pane!]], [[swap-panes!]]
+  - Restart and remove: [[respawn!]], [[kill!]]
 
-  **Selecting and resizing.** [[select!]] selects a pane or window, and
-  [[resize!]] sets the cell dimensions of a pane or window.
+  **Selecting, titling and resizing.** [[select!]] selects a pane or window,
+  [[retitle!]] sets a pane's title, and [[resize!]] sets cell dimensions or
+  resizes a pane relatively.
 
-  - Select: [[select!]]
+  - Select and title: [[select!]], [[retitle!]]
   - Size: [[resize!]]
 
-  **Typing into a pane.** [[send-literal!]] sends text as written and
-  [[send-keys!]] sends a vector of tmux key names; a completed send does not mean
-  the application is ready. [[paste-buffer!]] pastes a buffer that
-  [[set-buffer!]] stored.
+  **Typing into a pane.** [[send-literal!]] sends text as written, [[send-line!]]
+  sends text followed by Enter, [[paste!]] pastes literal text through a
+  temporary buffer (tmux 3.4+), and [[send-keys!]] sends a vector of tmux key
+  names; a completed send does not mean the application is ready.
+  [[paste-buffer!]] pastes a buffer that [[set-buffer!]] stored.
 
-  - Type: [[send-literal!]], [[send-keys!]]
-  - Paste: [[paste-buffer!]]
+  - Type: [[send-literal!]], [[send-line!]], [[send-keys!]]
+  - Paste: [[paste!]], [[paste-buffer!]]
 
-  **Reading a pane.** [[capture!]] returns a pane's lines, with scrollback when
-  `:from` is `:history`. [[await-text!]] waits within a positive Duration for text
-  to appear and returns a keyword that names the outcome.
-  [[libtmux.control/subscribe!]] observes new output on a control connection, and
-  [[expand!]] evaluates a tmux format at the pane.
+  **Running and reading a pane.** [[run-in-pane!]] runs a command in an idle
+  POSIX shell and returns its exit status and output lines. [[capture!]] returns
+  a pane's lines, with scrollback when `:from` is `:history`, [[clear-history!]]
+  clears scrollback, [[dead?]] checks whether its process exited, and
+  [[await-text!]] waits within a positive Duration for text to appear.
+  [[copy-mode!]], [[exit-mode!]] and [[mode!]] manage pane modes; [[pipe-pane!]]
+  and [[stop-piping!]] manage output piping. [[libtmux.control/subscribe!]]
+  observes new output on a control connection, and [[expand!]] evaluates a tmux
+  format at the pane.
 
-  - Read: [[capture!]], [[await-text!]]
+  - Run and read: [[run-in-pane!]], [[capture!]], [[await-text!]], [[dead?]],
+    [[clear-history!]]
+  - Modes and piping: [[copy-mode!]], [[exit-mode!]], [[mode!]], [[pipe-pane!]],
+    [[stop-piping!]]
   - Observe: [[libtmux.control/subscribe!]]
   - Formats: [[expand!]]
 
@@ -213,59 +235,307 @@
   - Options: [[options!]], [[set-option!]], [[unset-option!]]
   - Hooks: [[hooks!]], [[set-hook!]], [[append-hook!]], [[unset-hook!]]"
   (:require [libtmux.data :as data])
-  (:import [io.github.libtmux Server ServerEndpoint Session Window Pane Client
+  (:import [io.github.libtmux Server ServerEndpoint ServerIdentity Session Window Pane Client
             ServerLaunch SessionSpec SessionSpec$Builder WindowSpec WindowSpec$Builder
-            SplitSpec SplitSpec$Builder CaptureSpec Dimensions Options Environment Hooks BufferInfo]
+            SplitSpec SplitSpec$Builder CaptureSpec Dimensions Options Environment Hooks BufferInfo
+            Direction Layout PaneMode PaneRun]
            [io.github.libtmux.exception LibTmuxException TargetGoneException ServerUnavailableException
-            UnsupportedFeatureException ServerClosedException]
+            UnsupportedFeatureException ServerClosedException CommandRejectedException
+            MalformedResponseException UnencodableTextException ControlEndedException]
            [io.github.libtmux.exception DispatchException$TimedOut DispatchException]
            [io.github.libtmux.batch BatchResult OperationResult]
+           [io.github.libtmux.snapshot WindowContext]
            [java.nio.file Path]
            [java.time Duration]))
 
 (def ^:dynamic ^:no-doc *execution-check* nil)
 
-(defn- invalid! [operation]
-  (throw (ex-info "Invalid tmux operation arguments"
-                  {:tmux/error :tmux/validation :tmux/operation operation
-                   :tmux/phase :validation :tmux/dispatch :not-dispatched})))
+(defn- invalid!
+  ([operation] (invalid! operation :invalid-value nil))
+  ([operation reason] (invalid! operation reason nil))
+  ([operation reason option]
+   (throw (ex-info (case reason
+                     :unknown-key "Unknown option key for tmux operation"
+                     :missing-ref "Captured data has no :tmux/ref handle"
+                     :edited-observation "Captured map identity or placement fields do not match its :tmux/ref handle"
+                     :wrong-target "Unexpected target handle for tmux operation; pass a handle or captured map"
+                     :conflict "Conflicting options for tmux operation"
+                     :missing "Missing required option for tmux operation"
+                     "Invalid tmux operation arguments")
+                   (cond-> {:tmux/error :tmux/validation :tmux/operation operation
+                            :tmux/phase :validation :tmux/dispatch :not-dispatched
+                            :tmux/effects :none :tmux/reason reason}
+                     option (assoc :tmux/option option))))))
 
-(defn- require! [operation valid?]
-  (when-not valid? (invalid! operation)))
+(defn- require!
+  ([operation valid?] (when-not valid? (invalid! operation :invalid-value nil)))
+  ([operation valid? reason] (when-not valid? (invalid! operation reason nil)))
+  ([operation valid? reason option] (when-not valid? (invalid! operation reason option))))
 
 (defn- closed! [operation options schema]
-  (require! operation (and (map? options)
-                           (every? #(contains? schema %) (keys options))
-                           (every? (fn [[k v]] ((get schema k) v)) options)))
+  (require! operation (map? options) :invalid-value)
+  ;; Validate the full key set before inspecting values so unknown keys never leak or mask typos.
+  (when-not (every? #(contains? schema %) (keys options))
+    (invalid! operation :unknown-key))
+  (doseq [[k v] options]
+    (when-not ((get schema k) v)
+      (invalid! operation :invalid-value k)))
   options)
 
 (set! *warn-on-reflection* true)
 
-(defmacro ^:private call [object method classes & args]
-  (let [target (gensym "target")]
-    `(let [~target ~object]
-       (cond
-         ~@(mapcat (fn [class]
-                     [`(instance? ~class ~target)
-                      `(. ~(with-meta target {:tag class}) ~method ~@args)]) classes)
-         :else (throw (IllegalArgumentException. "Unexpected typed receiver"))))))
+(defn- check-field! [operation entry k expected]
+  (when (and (contains? entry k) (not= (get entry k) expected))
+    (invalid! operation :edited-observation k)))
 
-(defn- ref! [operation value classes]
-  (require! operation (some #(instance? % value) classes))
-  value)
+(defn- link-map [^WindowContext context]
+  {:session/id (.value (.session context))
+   :window/id (.value (.window context))
+   :window/index (.value (.index context))})
+
+(defn- identity-map [^ServerIdentity server-identity kind id]
+  (let [pid (.processId server-identity)]
+    {:tmux/realm (.realm server-identity)
+     :tmux/server (.server server-identity)
+     :tmux/pid (when (.isPresent pid) (.getAsLong pid))
+     :tmux/kind kind
+     :tmux/id id}))
+
+(defprotocol ^:private TmuxObservable
+  (verify-observation! [reference operation entry]))
+
+(defprotocol ^:private TmuxServered
+  (server-of [reference]))
+
+(defprotocol ^:private TmuxOptionsOwner
+  (options-of [reference]))
+
+(defprotocol ^:private TmuxEnvOwner
+  (environment-of [reference]))
+
+(defprotocol ^:private TmuxHooksOwner
+  (hooks-of [reference]))
+
+(defprotocol ^:private TmuxExpandable
+  (expand-target [reference format]))
+
+(defprotocol ^:private TmuxRenamable
+  (rename-target! [reference name]))
+
+(defprotocol ^:private TmuxSelectable
+  (select-target! [reference]))
+
+(defprotocol ^:private TmuxKillable
+  (kill-target! [reference]))
+
+(defprotocol ^:private TmuxResizable
+  (resize-target! [reference dimensions]))
+
+(defprotocol ^:private SpecBuilder
+  (spec-running! [builder argv])
+  (spec-in! [builder dir])
+  (spec-environment! [builder env])
+  (spec-build [builder]))
+
+(defprotocol ^:private SpecNamed
+  (spec-named! [builder name]))
+
+(defprotocol ^:private SpecDetachable
+  (spec-detached! [builder]))
+
+(doseq [method-var [#'verify-observation! #'server-of #'options-of #'environment-of
+                    #'hooks-of #'expand-target #'rename-target! #'select-target!
+                    #'kill-target! #'resize-target! #'spec-running! #'spec-in!
+                    #'spec-environment! #'spec-build #'spec-named! #'spec-detached!]]
+  (alter-meta! method-var assoc :private true))
+
+(extend-type Server
+  TmuxObservable
+  (verify-observation! [server operation entry]
+    (when (contains? entry :tmux/identity)
+      (let [id (.identity server)
+            expected (select-keys (identity-map id :server (.server id))
+                                  [:tmux/realm :tmux/server :tmux/kind :tmux/id])
+            actual (let [v (:tmux/identity entry)]
+                     (when (map? v)
+                       (select-keys v [:tmux/realm :tmux/server :tmux/kind :tmux/id])))]
+        (when (not= expected actual)
+          (invalid! operation :edited-observation :tmux/identity))))
+    (when (contains? entry :tmux/link)
+      (invalid! operation :edited-observation :tmux/link)))
+  TmuxOptionsOwner
+  (options-of [server] (.options server))
+  TmuxEnvOwner
+  (environment-of [server] (.environment server))
+  TmuxHooksOwner
+  (hooks-of [server] (.hooks server))
+  TmuxExpandable
+  (expand-target [server format] (.expand server ^String format)))
+
+(extend-type Session
+  TmuxObservable
+  (verify-observation! [session operation entry]
+    (let [id (.value (.id session))]
+      (check-field! operation entry :tmux/identity
+                    (identity-map (.serverIdentity session) :session id))
+      (check-field! operation entry :session/id id)
+      (check-field! operation entry :session/name (.name session))
+      (when (contains? entry :tmux/link)
+        (invalid! operation :edited-observation :tmux/link))))
+  TmuxServered
+  (server-of [session] (.server session))
+  TmuxOptionsOwner
+  (options-of [session] (.options session))
+  TmuxEnvOwner
+  (environment-of [session] (.environment session))
+  TmuxHooksOwner
+  (hooks-of [session] (.hooks session))
+  TmuxExpandable
+  (expand-target [session format] (.expand session ^String format))
+  TmuxRenamable
+  (rename-target! [session name] (.rename session ^String name))
+  TmuxKillable
+  (kill-target! [session] (.kill session)))
+
+(extend-type Window
+  TmuxObservable
+  (verify-observation! [window operation entry]
+    (let [id (.value (.id window))]
+      (check-field! operation entry :tmux/identity
+                    (identity-map (.serverIdentity window) :window id))
+      (check-field! operation entry :window/id id)
+      (check-field! operation entry :window/index (.value (.index window)))
+      (check-field! operation entry :window/name (.name window))
+      (check-field! operation entry :tmux/link (link-map (.context window)))))
+  TmuxServered
+  (server-of [window] (.server window))
+  TmuxOptionsOwner
+  (options-of [window] (.options window))
+  TmuxHooksOwner
+  (hooks-of [window] (.hooks window))
+  TmuxExpandable
+  (expand-target [window format] (.expand window ^String format))
+  TmuxRenamable
+  (rename-target! [window name] (.rename window ^String name))
+  TmuxSelectable
+  (select-target! [window] (.select window))
+  TmuxKillable
+  (kill-target! [window] (.kill window))
+  TmuxResizable
+  (resize-target! [window dimensions] (.resizeTo window ^Dimensions dimensions)))
+
+(extend-type Pane
+  TmuxObservable
+  (verify-observation! [pane operation entry]
+    (let [id (.value (.id pane))]
+      (check-field! operation entry :tmux/identity
+                    (identity-map (.serverIdentity pane) :pane id))
+      (check-field! operation entry :pane/id id)
+      (check-field! operation entry :pane/index (.index pane))
+      (check-field! operation entry :tmux/link (link-map (.context (.window pane))))))
+  TmuxServered
+  (server-of [pane] (.server pane))
+  TmuxOptionsOwner
+  (options-of [pane] (.options pane))
+  TmuxHooksOwner
+  (hooks-of [pane] (.hooks pane))
+  TmuxExpandable
+  (expand-target [pane format] (.expand pane ^String format))
+  TmuxSelectable
+  (select-target! [pane] (.select pane))
+  TmuxKillable
+  (kill-target! [pane] (.kill pane))
+  TmuxResizable
+  (resize-target! [pane dimensions] (.resizeTo pane ^Dimensions dimensions)))
+
+(extend-type Client
+  TmuxObservable
+  (verify-observation! [client operation entry]
+    (check-field! operation entry :client/name (.name client))
+    (when (contains? entry :tmux/link)
+      (invalid! operation :edited-observation :tmux/link)))
+  TmuxServered
+  (server-of [client] (.server client)))
+
+(extend-type SessionSpec$Builder
+  SpecBuilder
+  (spec-running! [builder argv] (.running builder ^"[Ljava.lang.String;" argv))
+  (spec-in! [builder dir] (.in builder ^Path dir))
+  (spec-environment! [builder env] (.environment builder ^java.util.Map env))
+  (spec-build [builder] (.build builder))
+  SpecNamed
+  (spec-named! [builder name] (.named builder ^String name)))
+
+(extend-type WindowSpec$Builder
+  SpecBuilder
+  (spec-running! [builder argv] (.running builder ^"[Ljava.lang.String;" argv))
+  (spec-in! [builder dir] (.in builder ^Path dir))
+  (spec-environment! [builder env] (.environment builder ^java.util.Map env))
+  (spec-build [builder] (.build builder))
+  SpecNamed
+  (spec-named! [builder name] (.named builder ^String name))
+  SpecDetachable
+  (spec-detached! [builder] (.detached builder)))
+
+(extend-type SplitSpec$Builder
+  SpecBuilder
+  (spec-running! [builder argv] (.running builder ^"[Ljava.lang.String;" argv))
+  (spec-in! [builder dir] (.in builder ^Path dir))
+  (spec-environment! [builder env] (.environment builder ^java.util.Map env))
+  (spec-build [builder] (.build builder))
+  SpecDetachable
+  (spec-detached! [builder] (.detached builder)))
+
+(defn ^:no-doc ref!
+  "Validates a raw Java handle or an unedited captured map carrying `:tmux/ref`.
+  Throws `:missing-ref` for maps without `:tmux/ref`, `:edited-observation` when
+  present observed fields disagree with `:tmux/ref`, and `:wrong-target` otherwise."
+  [operation value classes]
+  (cond
+    (some #(instance? % value) classes) value
+    (map? value)
+    (if-not (contains? value :tmux/ref)
+      (invalid! operation :missing-ref)
+      (let [reference (:tmux/ref value)]
+        (if-not (some #(instance? % reference) classes)
+          (invalid! operation :wrong-target)
+          (do
+            (verify-observation! reference operation value)
+            reference))))
+    :else (invalid! operation :wrong-target)))
 
 (def ^:private single-effect-operations
   #{:raw :batch :chain :select :kill :link-window :unlink-window :move-window :join-pane
-    :resize :apply-layout :send-literal :send-keys :run-shell :detach-client
-    :switch-client :set-option :unset-option :set-environment
-    :unset-environment :remove-environment :set-hook :append-hook :unset-hook
-    :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
+    :resize :apply-layout :select-layout :next-layout :previous-layout :rotate
+    :synchronize-panes :next-window :previous-window :last-window :set-history-limit
+    :send-literal :send-keys :send-line :paste :break-pane :swap-panes :respawn
+    :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping :retitle
+    :source-file :run-shell :detach-client :switch-client :set-option :unset-option
+    :set-environment :unset-environment :remove-environment :set-hook :append-hook
+    :unset-hook :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
     :signal-channel :capture :expand})
+
+(defn ^:no-doc rejected-kind [^CommandRejectedException cause]
+  (let [lines (concat (.errorLines cause) [(or (.getMessage cause) "")])
+        ^String text (.toLowerCase ^String (apply str (interpose "\n" lines)) java.util.Locale/ROOT)]
+    (cond
+      (or (.contains text "can't find pane")
+          (.contains text "can't find window")
+          (.contains text "can't find session")
+          (.contains text "can't find client")
+          (.contains text "no such buffer"))
+      :tmux/not-found
+      (or (.contains text "no server running")
+          (.contains text "error connecting to"))
+      :tmux/server-unavailable
+      :else :tmux/command-rejected)))
 
 (defn- translate [operation mutation? cause & [composed?]]
   (let [refused? (and (not composed?) (instance? UnsupportedFeatureException cause))
+        rejected? (instance? CommandRejectedException cause)
         dispatch (cond
                    refused? :not-dispatched
+                   (and (not composed?) rejected? (single-effect-operations operation)) :complete
                    (and (not composed?) (instance? ServerClosedException cause)
                         (or (not mutation?) (single-effect-operations operation)))
                    (case (.name (.outcome ^ServerClosedException cause))
@@ -286,12 +556,18 @@
                (instance? DispatchException$TimedOut cause) :tmux/timeout
                (instance? DispatchException cause) :tmux/transport
                (instance? ServerClosedException cause) :tmux/closed
-               :else :tmux/failure)]
+               (instance? MalformedResponseException cause) :tmux/malformed-response
+               (instance? UnencodableTextException cause) :tmux/unencodable-text
+               (instance? ControlEndedException cause) :tmux/control-ended
+               rejected? (rejected-kind cause)
+               :else :tmux/failure)
+        no-effect? (or (= :not-dispatched dispatch)
+                       (and rejected? (not composed?) (single-effect-operations operation)))]
     (ex-info "tmux operation failed"
              {:tmux/error kind :tmux/operation operation
-              :tmux/phase (if refused? :validation :unknown)
+              :tmux/phase (cond refused? :validation rejected? :execution :else :unknown)
               :tmux/dispatch dispatch
-              :tmux/effects (if (and mutation? (not= :not-dispatched dispatch))
+              :tmux/effects (if (and mutation? (not no-effect?))
                               :possible :none)} cause)))
 
 (defn- execute! [operation kind f]
@@ -302,7 +578,7 @@
         (catch LibTmuxException failure
           (throw (translate operation (= kind :mutation) failure)))
         (catch IllegalArgumentException failure
-          (if (and (#{:link-window :move-window :join-pane :switch-client} operation)
+          (if (and (#{:link-window :move-window :join-pane :swap-panes :switch-client} operation)
                    (#{"handles belong to different tmux servers"
                       "handles belong to different tmux server incarnations"}
                     (.getMessage failure)))
@@ -320,26 +596,30 @@
   Use this summary when handling failures from [[new-session!]] or [[batch!]]."
   [failure]
   (select-keys (ex-data failure)
-               [:tmux/error :tmux/operation :tmux/phase :tmux/dispatch :tmux/effects]))
+               [:tmux/error :tmux/operation :tmux/phase :tmux/dispatch :tmux/effects
+                :tmux/reason :tmux/option]))
 
-(defn- path? [x] (or (string? x) (instance? Path x)))
+(defn- no-nul? [x] (and (string? x) (neg? (.indexOf ^String x (int 0)))))
+(defn- path? [x] (or (no-nul? x) (instance? Path x)))
 (defn- path [x] (if (instance? Path x) x (Path/of ^String x (make-array String 0))))
-(defn- positive-int? [x] (and (integer? x) (< 0 x Integer/MAX_VALUE)))
+(defn- positive-int? [x] (and (integer? x) (<= 1 x Integer/MAX_VALUE)))
 (defn- nonnegative-int? [x] (and (integer? x) (<= 0 x Integer/MAX_VALUE)))
-(defn- argv? [x] (and (vector? x) (seq x) (every? string? x)))
-(defn- environment? [x] (and (map? x) (every? string? (keys x)) (every? string? (vals x))))
+(defn- argv? [x] (and (vector? x) (seq x) (every? no-nul? x)))
+(defn- environment? [x] (and (map? x)
+                             (every? #(and (no-nul? %) (seq %) (neg? (.indexOf ^String % (int \=)))) (keys x))
+                             (every? no-nul? (vals x))))
 (defn- duration? [x] (and (instance? Duration x) (not (.isNegative ^Duration x))
                                 (not (.isZero ^Duration x))))
 
-(defn ^Server open!
+(defn open!
   "Opens local resources for an explicit `:socket-path` or `:socket-name` endpoint.
   Supply exactly one endpoint. Paths accept String or java.nio.file.Path.
   Optional `:binary` is a command name or path; `:config-file` is a path;
   `:timeout` is a positive java.time.Duration. Unknown keys are rejected.
   Returns a Server for with-open; closing it does not kill tmux.
-  Use [[snapshot!]] to acquire state and [[close!]] to release this client.
-
-  #### What is on here
+  Use [[snapshot!]] to acquire state and [[close!]] to release this client."
+  {:arglists '([{:keys [socket-path socket-name binary config-file timeout] :as options}])
+   :libtmux/directory "#### What is on here
 
   The functions of `libtmux.core` fall into these groups:
 
@@ -350,7 +630,8 @@
   directory. [[libtmux.control/attach!]] attaches a separate control connection
   to a captured session.
 
-  - Open and close: [[open!]], [[start!]], [[close!]]
+  - Open and close: [[open!]], [[start!]], [[close!]], [[within]]
+  - Inspect server: [[alive?]], [[version!]], [[has-session?]], [[source-file!]]
   - Control: [[libtmux.control/attach!]]
 
   **Listing everything.** [[snapshot!]] acquires every session, window, pane
@@ -393,10 +674,14 @@
   applies a tmux layout string. [[detach-client!]] and [[switch-client!]] act on
   a client from [[clients!]].
 
-  - Rename and select: [[rename!]], [[select!]]
+  - Rename and select: [[rename!]], [[select!]], [[retitle!]], [[next-window!]],
+    [[previous-window!]], [[last-window!]], [[set-history-limit!]]
   - Windows and panes: [[link-window!]], [[unlink-window!]], [[move-window!]],
-    [[join-pane!]]
-  - Size and layout: [[resize!]], [[apply-layout!]]
+    [[join-pane!]], [[break-pane!]], [[swap-panes!]], [[respawn!]],
+    [[clear-history!]], [[copy-mode!]], [[exit-mode!]], [[mode!]],
+    [[pipe-pane!]], [[stop-piping!]]
+  - Size and layout: [[resize!]], [[apply-layout!]], [[select-layout!]],
+    [[next-layout!]], [[previous-layout!]], [[rotate!]], [[synchronize-panes!]]
   - Clients: [[detach-client!]], [[switch-client!]]
 
   **Typing into panes and reading them.** [[send-literal!]] sends text as
@@ -406,8 +691,8 @@
   positive Duration for text in a pane. [[expand!]] evaluates a tmux format at
   the scope of the value it is given.
 
-  - Type: [[send-literal!]], [[send-keys!]]
-  - Read: [[capture!]], [[await-text!]]
+  - Type: [[send-literal!]], [[send-keys!]], [[send-line!]], [[paste!]]
+  - Read: [[capture!]], [[await-text!]], [[dead?]]
   - Formats: [[expand!]]
 
   **Options, hooks, and environment.** [[options!]] reads the options set
@@ -444,10 +729,10 @@
   throws. [[error-summary]] reduces a thrown failure to fixed metadata, without
   arguments or cause messages.
 
-  - One command: [[raw!]], [[run-shell!]]
+  - One command: [[raw!]], [[run-shell!]], [[run-in-pane!]]
   - Several commands: [[batch!]], [[chain!]]
-  - Failures: [[error-summary]]"
-  [options]
+  - Failures: [[error-summary]]"}
+  ^Server [options]
   (closed! :open options {:socket-path path? :socket-name string? :binary string?
                           :config-file path? :timeout duration?})
   (require! :open (= 1 (count (filter #(contains? options %) [:socket-path :socket-name]))))
@@ -464,7 +749,7 @@
                (when-let [x (:timeout options)] (.defaultTimeout builder x))
                (.build builder)))))
 
-(defn ^Server start!
+(defn start!
   "Starts a private tmux server that the returned Server owns.
   The server has a directory of its own, an empty config unless `:config-file` names one,
   and none of the caller's TMUX, TMUX_PANE or LIBTMUX_SOCKET*. Optional `:binary` is a
@@ -473,8 +758,8 @@
   Returns a Server for with-open; closing it stops tmux, removes the directory, and
   throws if the server still answers or a program left another one in it.
   Unlike [[open!]], which owns only a client."
-  ([] (start! {}))
-  ([options]
+  (^Server [] (start! {}))
+  (^Server [options]
    (closed! :start options {:binary string? :config-file path? :root path? :timeout duration?})
    (execute! :start :mutation
              #(let [builder (ServerLaunch/builder)]
@@ -503,10 +788,12 @@
   [[detach-client!]] acts on a selected client reference." [server]
   (:tmux/clients (snapshot! server)))
 
-(defn find-session! "Finds a session by exact name; absence returns `nil`.
+(defn find-session! "Finds a session by exact raw name; absence returns `nil`.
+  Projects only the matched session from a single server capture without tmux name normalization.
   Use [[sessions!]] when the selection needs ordinary Clojure predicates." [server name]
   (require! :find-session (string? name))
-  (data/one-or-none (filter #(= name (:session/name %)) (sessions! server))))
+  (let [^Server server (ref! :find-session server [Server])]
+    (execute! :find-session :read #(data/from-session-named (.captureServer server) name))))
 
 (defn- captured-reference [snapshot reference context]
   (let [entries (cond (instance? Server reference) [snapshot]
@@ -521,7 +808,7 @@
                         (.context (.window ^Pane (:tmux/ref %)))) true)) entries))))
 
 (defn- refresh-reference! [reference & [context]]
-  (let [^Server server (if (instance? Server reference) reference (call reference server [Session Window Pane Client]))]
+  (let [^Server server (if (instance? Server reference) reference (server-of reference))]
     (captured-reference (data/from-capture (.captureServer server)) reference context)))
 
 (defn refresh!
@@ -537,22 +824,22 @@
 
 (defn- build-spec [operation options builder schema]
   (closed! operation options schema)
-  (require! operation (not (and (:cells options) (:percent options))))
-  (require! operation (not (and (:empty? options) (:command options))))
+  (require! operation (not (and (:cells options) (:percent options))) :conflict :cells)
+  (require! operation (not (and (:empty? options) (:command options))) :conflict :empty?)
   (try
-    (when-let [x (:name options)] (call builder named [SessionSpec$Builder WindowSpec$Builder] x))
+    (when-let [x (:name options)] (spec-named! builder x))
     (when-let [x (:window-name options)] (.firstWindowNamed ^SessionSpec$Builder builder x))
     (when-let [x (:command options)]
-      (call builder running [SessionSpec$Builder WindowSpec$Builder SplitSpec$Builder]
-            (into-array String (if (= 1 (count x))
-                                 (into ["/bin/sh" "-c" "exec \"$@\"" "libtmux-clojure"] x)
-                                 x))))
+      (spec-running! builder
+                     (into-array String (if (= 1 (count x))
+                                          (into ["/bin/sh" "-c" "exec \"$@\"" "libtmux-clojure"] x)
+                                          x))))
     (when-let [x (:directory options)]
-      (call builder in [SessionSpec$Builder WindowSpec$Builder SplitSpec$Builder] (path x)))
+      (spec-in! builder (path x)))
     (when-let [x (:environment options)]
-      (call builder environment [SessionSpec$Builder WindowSpec$Builder SplitSpec$Builder] x))
+      (spec-environment! builder x))
     (when-let [x (:index options)] (.atIndex ^WindowSpec$Builder builder (int x)))
-    (when (:detached? options) (call builder detached [WindowSpec$Builder SplitSpec$Builder]))
+    (when (:detached? options) (spec-detached! builder))
     (when (:empty? options) (.empty ^SplitSpec$Builder builder))
     (when (:full-window? options) (.fullWindow ^SplitSpec$Builder builder))
     (when (:zoomed? options) (.zoomed ^SplitSpec$Builder builder))
@@ -564,11 +851,12 @@
         :left (.toLeft ^SplitSpec$Builder builder)))
     (when-let [x (:cells options)] (.cells ^SplitSpec$Builder builder (int x)))
     (when-let [x (:percent options)] (.percent ^SplitSpec$Builder builder (int x)))
-    (call builder build [SessionSpec$Builder WindowSpec$Builder SplitSpec$Builder])
+    (spec-build builder)
     (catch IllegalArgumentException cause
       (throw (ex-info "Invalid tmux specification"
                       {:tmux/error :tmux/validation :tmux/operation operation
-                       :tmux/phase :validation :tmux/dispatch :not-dispatched} cause)))))
+                       :tmux/phase :validation :tmux/dispatch :not-dispatched
+                       :tmux/effects :none} cause)))))
 
 (defn- after-mutation! [operation f]
   (try (f)
@@ -588,54 +876,57 @@
   (path), and `:environment` (string keys and values). Unknown keys are rejected.
   A recapture failure can occur after creation; inspect [[error-summary]] before
   retrying a mutation."
-  [server options]
-  (let [^Server server (ref! :new-session server [Server])
-        ^SessionSpec spec (build-spec :new-session options (SessionSpec/builder)
-                                      (assoc creation-schema :window-name string?))]
-    (execute! :new-session :mutation
-              #(let [created (.newSession server spec)]
-                 (after-mutation! :new-session (fn [] (data/from-session created)))))))
+  ([server] (new-session! server {}))
+  ([server options]
+   (let [^Server server (ref! :new-session server [Server])
+         ^SessionSpec spec (build-spec :new-session options (SessionSpec/builder)
+                                       (assoc creation-schema :window-name string?))]
+     (execute! :new-session :mutation
+               #(let [created (.newSession server spec)]
+                  (after-mutation! :new-session (fn [] (data/from-session created))))))))
 
 (defn new-window!
   "Creates a window and returns a fresh captured window occurrence.
-  Takes a Session ref and `:name`, `:command` (argv), `:directory`, `:environment`,
-  `:index` (nonnegative integer), and `:detached?` options.
+  Takes a Session ref or unedited captured map and `:name`, `:command` (argv),
+  `:directory`, `:environment`, `:index` (nonnegative integer), and `:detached?` options.
   Use [[split-pane!]] to add panes within the new window."
-  [session options]
-  (let [^Session session (ref! :new-window session [Session])
-        ^WindowSpec spec (build-spec :new-window options (WindowSpec/builder)
-                                     (assoc creation-schema :index nonnegative-int? :detached? boolean?))]
-    (execute! :new-window :mutation
-              #(let [created (.newWindow session spec)]
-                 (after-mutation! :new-window (fn [] (data/from-window created)))))))
+  ([session] (new-window! session {}))
+  ([session options]
+   (let [^Session session (ref! :new-window session [Session])
+         ^WindowSpec spec (build-spec :new-window options (WindowSpec/builder)
+                                      (assoc creation-schema :index nonnegative-int? :detached? boolean?))]
+     (execute! :new-window :mutation
+               #(let [created (.newWindow session spec)]
+                  (after-mutation! :new-window (fn [] (data/from-window created))))))))
 
 (defn split-pane!
-  "Splits a Pane ref and returns a fresh captured pane occurrence.
+  "Splits a Pane ref or unedited captured map and returns a fresh captured pane occurrence.
   Options are `:command` (argv), `:directory`, `:environment`, `:direction`
   (`:below`, `:above`, `:right`, `:left`), `:cells` or `:percent` (mutually exclusive),
   `:detached?`, `:empty?`, `:full-window?`, and `:zoomed?`. `:empty?` excludes `:command`.
   A single argv element is executed literally, without shell interpolation.
   Use [[apply-layout!]] to arrange the resulting window."
-  [pane options]
-  (let [^Pane pane (ref! :split-pane pane [Pane])
-        ^SplitSpec spec (build-spec :split-pane options (SplitSpec/builder)
-                                   (merge (dissoc creation-schema :name)
-                                          {:direction #{:below :above :right :left}
-                                           :cells positive-int? :percent #(and (integer? %) (<= 1 % 100))
-                                           :detached? boolean? :empty? boolean?
-                                           :full-window? boolean? :zoomed? boolean?}))]
-    (execute! :split-pane :mutation
-              #(let [expected (.context (.window pane))
-                     ^Pane created (.split pane spec)]
-                 (if (= expected (.context (.window created)))
-                   (after-mutation! :split-pane (fn [] (data/from-pane created)))
-                   (capture-after-mutation! :split-pane created expected))))))
+  ([pane] (split-pane! pane {}))
+  ([pane options]
+   (let [^Pane pane (ref! :split-pane pane [Pane])
+         ^SplitSpec spec (build-spec :split-pane options (SplitSpec/builder)
+                                    (merge (dissoc creation-schema :name)
+                                           {:direction #{:below :above :right :left}
+                                            :cells positive-int? :percent #(and (integer? %) (<= 1 % 100))
+                                            :detached? boolean? :empty? boolean?
+                                            :full-window? boolean? :zoomed? boolean?}))]
+     (execute! :split-pane :mutation
+               #(let [expected (.context (.window pane))
+                      ^Pane created (.splitAtLink pane spec)]
+                  (if (= expected (.context (.window created)))
+                    (after-mutation! :split-pane (fn [] (data/from-pane created)))
+                    (capture-after-mutation! :split-pane created expected)))))))
 
 (defn rename! "Renames a session or window and captures its current data." [value name]
   (require! :rename (string? name))
   (let [reference (ref! :rename value [Session Window])]
     (execute! :rename :mutation
-              #(let [renamed (call reference rename [Session Window] name)]
+              #(let [renamed (rename-target! reference name)]
                  (after-mutation! :rename
                                   (fn []
                                     (if (instance? Session renamed)
@@ -645,12 +936,12 @@
 (defn select! "Selects the preserved window or pane occurrence.
   [[refresh!]] acquires the resulting selection state." [value]
   (let [reference (ref! :select value [Window Pane])]
-    (execute! :select :mutation #(call reference select [Window Pane]))))
+    (execute! :select :mutation #(select-target! reference))))
 
 (defn kill! "Kills the explicitly supplied session, window, or pane.
   [[close!]] releases a client; [[kill-server!]] ends its entire tmux daemon." [value]
   (let [reference (ref! :kill value [Session Window Pane])]
-    (execute! :kill :mutation #(call reference kill [Session Window Pane]))))
+    (execute! :kill :mutation #(kill-target! reference))))
 
 (defn kill-server! "Kills the explicit tmux server; [[close!]] only releases local resources." [server]
   (let [^Server server (ref! :kill-server server [Server])]
@@ -684,11 +975,29 @@
   [[split-pane!]] creates a new pane instead of relocating an existing one." [pane window]
   (let [^Pane pane (ref! :join-pane pane [Pane]) ^Window window (ref! :join-pane window [Window])]
     (execute! :join-pane :mutation #(.joinTo pane window))))
-(defn resize! "Resizes a window or pane to positive cell dimensions.
-  [[apply-layout!]] arranges all panes in a window." [value width height]
-  (require! :resize (and (positive-int? width) (positive-int? height)))
-  (let [reference (ref! :resize value [Window Pane])]
-    (execute! :resize :mutation #(call reference resizeTo [Window Pane] (Dimensions. (int width) (int height))))))
+(defn- direction-enum [dir]
+  (case dir
+    :up Direction/UP
+    :down Direction/DOWN
+    :left Direction/LEFT
+    :right Direction/RIGHT))
+
+(defn resize!
+  "Resizes a window or pane to positive cell dimensions `(resize! target width height)`,
+  or resizes a pane relatively by `(resize! pane direction cells)` where `direction`
+  is `:up`, `:down`, `:left`, or `:right`.
+  [[apply-layout!]] arranges all panes in a window."
+  [value a b]
+  (if (keyword? a)
+    (do
+      (require! :resize (contains? #{:up :down :left :right} a) :invalid-value)
+      (require! :resize (positive-int? b) :invalid-value)
+      (let [^Pane pane (ref! :resize value [Pane])]
+        (execute! :resize :mutation #(.resize pane (direction-enum a) (int b)))))
+    (do
+      (require! :resize (and (positive-int? a) (positive-int? b)))
+      (let [reference (ref! :resize value [Window Pane])]
+        (execute! :resize :mutation #(resize-target! reference (Dimensions. (int a) (int b))))))))
 (defn apply-layout! "Applies an explicit tmux layout string.
   [[resize!]] sets explicit cell dimensions." [window layout]
   (require! :apply-layout (string? layout))
@@ -708,31 +1017,49 @@
 
 (defn capture!
   "Captures pane lines; `:from` `:history` includes scrollback.
+  Options: `:from` (`:history` or int), `:to` (`:history` or int), `:join-wrapped?`,
+  `:escape-sequences?`, `:escape-non-printable?`, `:preserve-trailing-space?`,
+  `:trim-trailing-space?`, `:alternate-screen?`, `:mode-screen?`, `:pending-only?`,
+  `:hyperlinks?`, and `:line-numbers?`.
   [[await-text!]] waits for text; [[libtmux.control/subscribe!]] observes new output."
   ([pane] (capture! pane {}))
   ([pane options]
    (closed! :capture options {:from #(or (= :history %) (and (integer? %) (<= Integer/MIN_VALUE % Integer/MAX_VALUE)))
-                             :to #(and (integer? %) (<= Integer/MIN_VALUE % Integer/MAX_VALUE))
-                             :join-wrapped? boolean? :escape-sequences? boolean?})
+                             :to #(or (= :history %) (and (integer? %) (<= Integer/MIN_VALUE % Integer/MAX_VALUE)))
+                             :join-wrapped? boolean? :escape-sequences? boolean?
+                             :escape-non-printable? boolean? :preserve-trailing-space? boolean?
+                             :trim-trailing-space? boolean? :alternate-screen? boolean?
+                             :mode-screen? boolean? :pending-only? boolean?
+                             :hyperlinks? boolean? :line-numbers? boolean?})
    (let [^Pane pane (ref! :capture pane [Pane]) builder (CaptureSpec/builder)]
      (when-let [x (:from options)] (if (= :history x) (.fromStartOfHistory builder) (.from builder (int x))))
-     (when-let [x (:to options)] (.to builder (int x)))
+     (when-let [x (:to options)] (if (= :history x) (.toEndOfHistory builder) (.to builder (int x))))
      (when (:join-wrapped? options) (.joiningWrappedLines builder))
      (when (:escape-sequences? options) (.withEscapeSequences builder))
+     (when (:escape-non-printable? options) (.escapingNonPrintable builder))
+     (when (:preserve-trailing-space? options) (.preservingTrailingSpace builder))
+     (when (:trim-trailing-space? options) (.trimmingTrailingSpace builder))
+     (when (:alternate-screen? options) (.fromAlternateScreen builder))
+     (when (:mode-screen? options) (.fromModeScreen builder))
+     (when (:pending-only? options) (.pendingOnly builder))
+     (when (:hyperlinks? options) (.withHyperlinks builder))
+     (when (:line-numbers? options) (.withLineNumbers builder))
      (let [spec (.build builder)] (execute! :capture :read #(vec (.capture pane spec)))))))
 
 (defn expand! "Evaluates an explicit tmux format at the supplied scope.
   [[capture!]] reads terminal lines rather than evaluating a tmux format." [value format]
   (require! :expand (string? format))
   (let [reference (ref! :expand value [Server Session Window Pane])]
-    (execute! :expand :read #(call reference expand [Server Session Window Pane] format))))
+    (execute! :expand :read #(expand-target reference format))))
 
-(defn raw! "Runs explicit tmux argv and returns exit status and streams; no shell.
+(defn raw! "Runs explicit tmux argv and returns `:command/exit-code`, `:command/stdout`, and `:command/stderr`; no shell.
   Use [[batch!]] for independent commands or [[chain!]] for dependent targets." [server argv]
   (require! :raw (argv? argv))
   (let [^Server server (ref! :raw server [Server])]
     (execute! :raw :mutation #(let [result (.cmd server ^java.util.List argv)]
-                               {:exit-code (.exitCode result) :stdout (vec (.stdout result)) :stderr (vec (.stderr result))}))))
+                               {:command/exit-code (.exitCode result)
+                                :command/stdout (vec (.stdout result))
+                                :command/stderr (vec (.stderr result))}))))
 
 (defn run-shell! "Runs an explicitly requested shell command on the server.
   [[raw!]] accepts tmux argv; [[await-channel!]] can gate an explicit completion signal." [server command]
@@ -764,23 +1091,27 @@
   (let [^Client client (ref! :switch-client client [Client]) ^Session session (ref! :switch-client session [Session])]
     (execute! :switch-client :mutation #(.switchTo client session))))
 
-(defn- ^Options options-reference [reference]
-  (call reference options [Server Session Window Pane]))
-(defn- ^Environment environment-reference [reference]
-  (call reference environment [Server Session]))
-(defn- ^Hooks hooks-reference [reference]
-  (call reference hooks [Server Session Window Pane]))
+(defn- options-reference ^Options [reference]
+  (options-of reference))
+(defn- environment-reference ^Environment [reference]
+  (environment-of reference))
+(defn- hooks-reference ^Hooks [reference]
+  (hooks-of reference))
 
 (defn options!
-  "Reads `:local` options by default, or `:effective` inherited options.
+  "Reads `:local` options by default, `:effective` inherited options, or `:global`
+  server options (server target only).
   [[set-option!]] sets an override; [[unset-option!]] restores inheritance."
   ([value] (options! value :local))
   ([value scope]
-   (require! :options (#{:local :effective} scope))
-   (let [reference (ref! :options value [Server Session Window Pane])]
-     (execute! :options :read
-               #(into {} (let [^Options options (call reference options [Server Session Window Pane])]
-                           (if (= scope :local) (.all options) (.effective options))))))))
+   (require! :options (#{:local :effective :global} scope))
+   (if (= scope :global)
+     (let [^Server server (ref! :options value [Server])]
+       (execute! :options :read #(into {} (.all (.globalOptions server)))))
+     (let [reference (ref! :options value [Server Session Window Pane])]
+       (execute! :options :read
+                 #(into {} (let [^Options options (options-of reference)]
+                             (if (= scope :local) (.all options) (.effective options)))))))))
 (defn set-option! "Sets a literal option value at the explicit scope.
   Read it with [[options!]]; remove the override with [[unset-option!]]." [value name text]
   (require! :set-option (and (string? name) (string? text)))
@@ -793,16 +1124,16 @@
     (execute! :unset-option :mutation #(.unset (options-reference reference) name))))
 
 (defn environment!
-  "Returns values and explicitly removed names, preserving removal versus absence.
+  "Returns `:environment/values` and `:environment/removed`, preserving removal versus absence.
   [[unset-environment!]] allows inheritance; [[remove-environment!]] masks a name."
   ([value] (environment! value :local))
   ([value scope]
    (require! :environment (#{:local :effective} scope))
    (let [reference (ref! :environment value [Server Session])]
      (execute! :environment :read
-               #(let [^Environment environment (call reference environment [Server Session])]
-                  {:values (into {} (if (= scope :local) (.all environment) (.effective environment)))
-                   :removed (set (.removed environment))})))))
+               #(let [^Environment environment (environment-of reference)]
+                  {:environment/values (into {} (if (= scope :local) (.all environment) (.effective environment)))
+                   :environment/removed (set (.removed environment))})))))
 (defn set-environment! "Sets a literal environment value.
   [[environment!]] reads values and explicitly removed names." [value name text]
   (require! :set-environment (and (string? name) (string? text)))
@@ -958,3 +1289,220 @@
   [[batch!]] runs commands with explicit independent targets."
   ([server operations] (chain! server operations {}))
   ([server operations options] (group! :chain server operations options)))
+
+(defn alive?
+  "Returns true if the server answers; accepts optional positive Duration timeout."
+  ([server]
+   (let [^Server s (ref! :alive? server [Server])]
+     (execute! :alive? :read #(.isAlive s))))
+  ([server timeout]
+   (require! :alive? (duration? timeout))
+   (let [^Server s (ref! :alive? server [Server])]
+     (execute! :alive? :read #(.isAlive s timeout)))))
+
+(defn version!
+  "Returns the running tmux server's version string."
+  [server]
+  (let [^Server s (ref! :version server [Server])]
+    (execute! :version :read #(.toString (.version s)))))
+
+(defn has-session?
+  "Returns true if a session with exact name `name` exists on the server."
+  [server name]
+  (require! :has-session (string? name))
+  (let [^Server s (ref! :has-session server [Server])]
+    (execute! :has-session :read #(.hasSession s name))))
+
+(defn source-file!
+  "Loads a tmux configuration file on the server."
+  [server file]
+  (require! :source-file (path? file))
+  (let [^Server s (ref! :source-file server [Server])]
+    (execute! :source-file :mutation #(.sourceFile s (path file)))))
+
+(defn within
+  "Returns a derived Server sharing transport with default timeout `timeout` (positive Duration)."
+  ^Server [server timeout]
+  (require! :within (duration? timeout))
+  (let [^Server s (ref! :within server [Server])]
+    (.within s timeout)))
+
+(defn- layout-enum [layout]
+  (case layout
+    :even-horizontal Layout/EVEN_HORIZONTAL
+    :even-vertical Layout/EVEN_VERTICAL
+    :main-horizontal Layout/MAIN_HORIZONTAL
+    :main-vertical Layout/MAIN_VERTICAL
+    :tiled Layout/TILED
+    :main-horizontal-mirrored Layout/MAIN_HORIZONTAL_MIRRORED
+    :main-vertical-mirrored Layout/MAIN_VERTICAL_MIRRORED))
+
+(defn select-layout!
+  "Applies a named built-in layout keyword (`:even-horizontal`, `:even-vertical`,
+  `:main-horizontal`, `:main-vertical`, `:tiled`, `:main-horizontal-mirrored`,
+  `:main-vertical-mirrored`) to a window."
+  [window layout]
+  (require! :select-layout (contains? #{:even-horizontal :even-vertical :main-horizontal
+                                         :main-vertical :tiled :main-horizontal-mirrored
+                                         :main-vertical-mirrored} layout))
+  (let [^Window w (ref! :select-layout window [Window])]
+    (execute! :select-layout :mutation #(.selectLayout w (layout-enum layout)))))
+
+(defn next-layout! "Cycles a window to its next tmux layout." [window]
+  (let [^Window w (ref! :next-layout window [Window])]
+    (execute! :next-layout :mutation #(.nextLayout w))))
+
+(defn previous-layout! "Cycles a window to its previous tmux layout." [window]
+  (let [^Window w (ref! :previous-layout window [Window])]
+    (execute! :previous-layout :mutation #(.previousLayout w))))
+
+(defn rotate! "Rotates panes inside a window." [window]
+  (let [^Window w (ref! :rotate window [Window])]
+    (execute! :rotate :mutation #(.rotate w))))
+
+(defn synchronize-panes!
+  "Enables or disables `synchronize-panes` on a window."
+  [window enabled?]
+  (require! :synchronize-panes (boolean? enabled?))
+  (let [^Window w (ref! :synchronize-panes window [Window])]
+    (execute! :synchronize-panes :mutation
+              #(if enabled? (.synchronizePanes w) (.stopSynchronizingPanes w)))))
+
+(defn next-window! "Selects the next window in a session." [session]
+  (let [^Session s (ref! :next-window session [Session])]
+    (execute! :next-window :mutation #(.nextWindow s))))
+
+(defn previous-window! "Selects the previous window in a session." [session]
+  (let [^Session s (ref! :previous-window session [Session])]
+    (execute! :previous-window :mutation #(.previousWindow s))))
+
+(defn last-window! "Selects the previously active window in a session." [session]
+  (let [^Session s (ref! :last-window session [Session])]
+    (execute! :last-window :mutation #(.lastWindow s))))
+
+(defn set-history-limit! "Sets a session's scrollback history limit." [session lines]
+  (require! :set-history-limit (positive-int? lines))
+  (let [^Session s (ref! :set-history-limit session [Session])]
+    (execute! :set-history-limit :mutation #(.setHistoryLimit s (int lines)))))
+
+(defn- pane-mode-keyword [^PaneMode mode]
+  (case (.name mode)
+    "COPY" :copy
+    "VIEW" :view
+    "CLOCK" :clock
+    "TREE" :tree
+    "CLIENT" :client
+    "BUFFER" :buffer
+    "OPTIONS" :options))
+
+(defn- pane-run-outcome-keyword [^io.github.libtmux.PaneRun$Outcome outcome]
+  (case (.name outcome)
+    "FINISHED" :finished
+    "TIMED_OUT" :timed-out
+    "SERVER_GONE" :server-gone))
+
+(defn run-in-pane!
+  "Runs `command` in a pane's idle POSIX shell at its exact captured link while
+  `synchronize-panes` is off, using Java `Pane.runHere`. Options accept `:timeout`
+  (positive Duration, default 30s). Returns a map with `:run/outcome` (`:finished`,
+  `:timed-out`, or `:server-gone`), `:run/exit-status` (int or nil), `:run/output`
+  (vector of lines), `:run/exact?`, and `:run/succeeded?`."
+  ([pane command] (run-in-pane! pane command {}))
+  ([pane command options]
+   (closed! :run-in-pane options {:timeout duration?})
+   (require! :run-in-pane (no-nul? command))
+   (let [^Pane p (ref! :run-in-pane pane [Pane])
+         timeout (get options :timeout (Duration/ofSeconds 30))]
+     (execute! :run-in-pane :wait
+               #(let [^PaneRun res (.runHere p command timeout)
+                      exit (.exitStatus res)]
+                  {:run/outcome (pane-run-outcome-keyword (.outcome res))
+                   :run/exit-status (when (.isPresent exit) (.getAsInt exit))
+                   :run/output (vec (.output res))
+                   :run/exact? (.exact res)
+                   :run/succeeded? (.succeeded res)})))))
+
+(defn send-line! "Sends a line of text followed by Enter to a pane." [pane line]
+  (require! :send-line (no-nul? line))
+  (let [^Pane p (ref! :send-line pane [Pane])]
+    (execute! :send-line :mutation #(.sendLine p line))))
+
+(defn paste! "Pastes literal text into a pane through a temporary buffer." [pane text]
+  (require! :paste (no-nul? text))
+  (let [^Pane p (ref! :paste pane [Pane])]
+    (execute! :paste :mutation #(.paste p text))))
+
+(defn break-pane!
+  "Breaks a pane out into its own window, optionally named, and returns the new window map."
+  ([pane]
+   (let [^Pane p (ref! :break-pane pane [Pane])]
+     (execute! :break-pane :mutation
+               #(let [w (.breakOut p)]
+                  (after-mutation! :break-pane (fn [] (data/from-window w)))))))
+  ([pane window-name]
+   (require! :break-pane (no-nul? window-name))
+   (let [^Pane p (ref! :break-pane pane [Pane])]
+     (execute! :break-pane :mutation
+               #(let [w (.breakOut p window-name)]
+                  (after-mutation! :break-pane (fn [] (data/from-window w))))))))
+
+(defn swap-panes! "Swaps two panes on the same server." [pane other]
+  (let [^Pane a (ref! :swap-panes pane [Pane])
+        ^Pane b (ref! :swap-panes other [Pane])]
+    (execute! :swap-panes :mutation #(.swapWith a b))))
+
+(defn respawn!
+  "Restarts a pane's or window's command. The two-argument arity accepts a pane
+  and replaces its command with `argv`, wrapping a single element so tmux does
+  not shell-interpolate it."
+  ([value]
+   (let [reference (ref! :respawn value [Pane Window])]
+     (execute! :respawn :mutation
+               #(if (instance? Pane reference)
+                  (.respawn ^Pane reference)
+                  (.respawn ^Window reference)))))
+  ([pane argv]
+   (require! :respawn (argv? argv))
+   (let [^Pane p (ref! :respawn pane [Pane])
+         wrapped (if (= 1 (count argv))
+                   (into ["/bin/sh" "-c" "exec \"$@\"" "libtmux-clojure"] argv)
+                   argv)]
+     (execute! :respawn :mutation #(.respawn p (into-array String wrapped))))))
+
+(defn clear-history! "Clears a pane's scrollback history." [pane]
+  (let [^Pane p (ref! :clear-history pane [Pane])]
+    (execute! :clear-history :mutation #(.clearHistory p))))
+
+(defn copy-mode! "Enters copy mode in a pane." [pane]
+  (let [^Pane p (ref! :copy-mode pane [Pane])]
+    (execute! :copy-mode :mutation #(.copyMode p))))
+
+(defn exit-mode! "Exits the active mode in a pane." [pane]
+  (let [^Pane p (ref! :exit-mode pane [Pane])]
+    (execute! :exit-mode :mutation #(.exitMode p))))
+
+(defn mode! "Returns the pane's current mode keyword, or `nil` when not in a mode." [pane]
+  (let [^Pane p (ref! :mode pane [Pane])]
+    (execute! :mode :read #(let [opt (.mode p)]
+                             (when (.isPresent opt)
+                               (pane-mode-keyword (.get opt)))))))
+
+(defn pipe-pane! "Pipes a pane's output to a shell command." [pane shell-command]
+  (require! :pipe-pane (no-nul? shell-command))
+  (let [^Pane p (ref! :pipe-pane pane [Pane])]
+    (execute! :pipe-pane :mutation #(.pipeTo p shell-command))))
+
+(defn stop-piping! "Stops piping a pane's output." [pane]
+  (let [^Pane p (ref! :stop-piping pane [Pane])]
+    (execute! :stop-piping :mutation #(.stopPiping p))))
+
+(defn dead? "Queries whether a pane's process has exited." [pane]
+  (let [^Pane p (ref! :dead? pane [Pane])]
+    (execute! :dead? :read #(.dead p))))
+
+(defn retitle! "Sets a pane's title and returns a fresh captured pane map." [pane title]
+  (require! :retitle (no-nul? title))
+  (let [^Pane p (ref! :retitle pane [Pane])]
+    (execute! :retitle :mutation
+              #(let [updated (.retitle p title)]
+                 (after-mutation! :retitle (fn [] (data/from-pane updated)))))))

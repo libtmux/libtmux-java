@@ -28,6 +28,7 @@
 (def ^:private api-documents
   {'libtmux.core "clojure-api.md" 'libtmux.data "clojure-api.md"
    'libtmux.async "clojure-api.md" 'libtmux.control "clojure-api.md"
+   'libtmux.spec "clojure-api.md"
    'libtmux.core-async "clojure-core-async-api.md"})
 
 (defn- linked-target [namespace text]
@@ -84,8 +85,13 @@
                    (conj lines current))))
              (str/split-lines (doc-prose namespace text :markdown)))))
 
+(defn- full-doc [metadata]
+  (let [base (or (:doc metadata) "")
+        directory (:libtmux/directory metadata)]
+    (if (str/blank? directory) base (str base "\n\n" directory))))
+
 (defn- namespace-links [namespace]
-  (for [doc (cons (:doc (meta (the-ns namespace))) (map :doc (public-functions namespace)))
+  (for [doc (cons (:doc (meta (the-ns namespace))) (map full-doc (public-functions namespace)))
         [_ reference] (re-seq #"\[\[([^\]\r\n]+)\]\]" doc)]
     (linked-target namespace reference)))
 
@@ -98,12 +104,12 @@
     (str "## [`" namespace "`][" namespace "]\n\n"
          (markdown-prose namespace description) "\n\n"
          (apply str
-                (for [{:keys [name doc arglists]} functions]
+                (for [{:keys [name arglists] :as metadata} functions]
                   (str "### [`" namespace "/" name "`][" namespace "]\n\n"
                        (str/join "\n\n"
                                  (for [arguments arglists]
                                    (str "`" (pr-str (cons name arguments)) "`")))
-                       "\n\n" (markdown-prose namespace doc) "\n\n"))))))
+                       "\n\n" (markdown-prose namespace (full-doc metadata)) "\n\n"))))))
 
 (defn- reference [module namespaces]
   (doseq [namespace namespaces] (require namespace))
@@ -182,12 +188,12 @@
                             (str "<li><a href=\"#" namespace "/" name "\">"
                                  (escape-html name) "</a></li>"))) "</ul>"
                (apply str
-                      (for [{:keys [name doc arglists file line]} functions]
+                      (for [{:keys [name arglists file line] :as metadata} functions]
                         (str "<section id=\"" namespace "/" name "\"><h3>"
                              (escape-html (str namespace "/" name)) "</h3><pre>"
                              (str/join "\n" (for [arguments arglists]
                                                (escape-html (pr-str (cons name arguments)))))
-                             "</pre><p class=\"doc\">" (doc-prose namespace doc :html) "</p>"
+                             "</pre><p class=\"doc\">" (doc-prose namespace (full-doc metadata) :html) "</p>"
                              "<p><a href=\"source/" file ".html#L" line "\">Source</a></p></section>")))))]
     (doseq [file (distinct (for [namespace namespaces
                                 function (public-functions namespace)] (:file function)))]

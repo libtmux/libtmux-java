@@ -26,6 +26,25 @@ constructor vars private. Use `libtmux.async/runtime!`, `submit!`, and
 `libtmux.core-async/observe!`; these establish bounded workers and cleanup.
 Returned resource classes remain usable in type hints and `with-open`.
 
+### Unified Clojure contracts (guarded maps, `Duration`, namespaced keys)
+
+The Clojure façade now enforces consistent contracts across all namespaces:
+
+- **Timeouts:** `libtmux.async/runtime!` takes `:close-timeout` (positive
+  `java.time.Duration`) and `libtmux.async/submit!` takes `:timeout` (positive
+  `java.time.Duration`). `:close-timeout-ms` and `:timeout-ms` are rejected.
+- **Overload:** `libtmux.async/submit!` throws `ex-info` with
+  `:tmux/error :tmux/busy` instead of returning `{:status :busy :kind ...}`.
+- **Error keywords:** `libtmux.async` uses `:tmux/timeout`, `:tmux/cancelled`,
+  `:tmux/busy`, `:tmux/cleanup-pending`, and `:tmux/invalid-task-kind`.
+- **Return keys:** `libtmux.core/raw!` returns `:command/exit-code`,
+  `:command/stdout`, and `:command/stderr`. `libtmux.core/environment!` returns
+  `:environment/values` and `:environment/removed`.
+- **Targets:** effect functions accept either a raw Java handle or an unedited
+  captured map carrying `:tmux/ref`; edited observations fail with
+  `:tmux/reason :edited-observation` and detached maps fail with
+  `:tmux/reason :missing-ref`.
+
 ### Output subscriptions bound payload bytes
 
 `ControlClient.subscribeOutput(int)` now bounds queued unescaped payload at

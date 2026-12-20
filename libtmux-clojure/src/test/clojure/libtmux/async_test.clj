@@ -1,10 +1,12 @@
 (ns libtmux.async-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.set :as set]
+            [clojure.test :refer [deftest is]]
             [libtmux.async :as async]
             [libtmux.core :as core]
             [libtmux.core-test :as core-test])
   (:import [io.github.libtmux.transport CommandResult]
-           [java.util.concurrent CompletableFuture CompletionStage CountDownLatch Future FutureTask
+           [java.time Duration]
+           [java.util.concurrent CompletableFuture CompletionStage CountDownLatch Future
             ThreadPoolExecutor TimeUnit]))
 
 (def ^:dynamic *submitted-value* nil)
@@ -62,10 +64,10 @@
       (is (nil? (deref waiting 500 ::timeout))))))
 
 (deftest deadline-interrupts-worker
-  (with-open [^libtmux.async.AsyncRuntime runtime (async/runtime!)]
+  (with-open [runtime (async/runtime!)]
     (let [interrupted (promise)
           block (CountDownLatch. 1)
-          task (async/submit! runtime {:timeout-ms 30}
+          task (async/submit! runtime {:timeout (Duration/ofMillis 30)}
                               #(try
                                  (.await block)
                                  (catch InterruptedException _
@@ -107,14 +109,22 @@
                             #"requires a :wait task" @task)))))
 
 (deftest admission-is-globally-bounded
-  (with-open [^libtmux.async.AsyncRuntime runtime
-              (async/runtime! {:max-running 2 :queue-limit 1})]
+  (with-open [runtime (async/runtime! {:max-running 2 :queue-limit 1})]
     (let [release (CountDownLatch. 1)
           tasks [(async/submit! runtime #(.await release))
                  (async/submit! runtime {:kind :wait} #(.await release))
                  (async/submit! runtime #(.await release))]
-          rejected (async/submit! runtime #(.await release))]
-      (is (= {:status :busy :kind :ordinary} rejected))
+          rejected (try (async/submit! runtime #(.await release))
+                        nil
+                        (catch clojure.lang.ExceptionInfo error error))]
+      (is (instance? clojure.lang.ExceptionInfo rejected))
+      (is (= {:tmux/error :tmux/busy
+              :tmux/operation :async/submit
+              :tmux/phase :admission
+              :tmux/dispatch :not-dispatched
+              :tmux/effects :none
+              :kind :ordinary}
+             (ex-data rejected)))
       (.countDown release)
       (doseq [task tasks] (deref task 500 ::timeout)))))
 
@@ -134,10 +144,16 @@
                        "libtmux-callback-")))))
 
 (deftest timeout-validation-precedes-dispatch
-  (with-open [^libtmux.async.AsyncRuntime runtime (async/runtime!)]
-    (doseq [timeout [0 -1 1.5 "1"]]
+  (with-open [runtime (async/runtime!)]
+    (is (thrown? IllegalArgumentException
+                 (async/runtime! {:close-timeout-ms 100})))
+    (doseq [bad [Duration/ZERO (Duration/ofMillis -1) 100 "1"]]
       (is (thrown? IllegalArgumentException
-                   (async/submit! runtime {:timeout-ms timeout} identity))))))
+                   (async/runtime! {:close-timeout bad})))
+      (is (thrown? IllegalArgumentException
+                   (async/submit! runtime {:timeout bad} identity))))
+    (is (thrown? IllegalArgumentException
+                 (async/submit! runtime {:timeout-ms 10} identity)))))
 
 (deftest cancelled-queued-task-releases-admission
   (with-open [^libtmux.async.AsyncRuntime runtime
@@ -150,21 +166,35 @@
       (let [outcome (try (deref queued 500 ::timeout)
                          (catch clojure.lang.ExceptionInfo error error))]
         (is (instance? clojure.lang.ExceptionInfo outcome))
-        (is (= :cancelled (:tmux/error (ex-data outcome)))))
+        (is (= :tmux/cancelled (:tmux/error (ex-data outcome)))))
+      ;; Publication permit is released in the publisher finally block after stage completion;
+      ;; wait for it explicitly so we do not race that final release.
+      (let [^java.util.concurrent.Semaphore pub (.-publication-admission runtime)
+            deadline (+ (System/nanoTime) (.toNanos TimeUnit/MILLISECONDS 500))]
+        (while (and (zero? (.availablePermits pub)) (< (System/nanoTime) deadline))
+          (Thread/onSpinWait))
+        (is (pos? (.availablePermits pub)) "publication permit should return after cancellation cleanup"))
       (is (instance? libtmux.async.Task (async/submit! runtime identity)))
       (.countDown release)
       (deref running 500 ::timeout)
       (deref waiting 500 ::timeout))))
 
 (deftest wait-admission-preserves-an-ordinary-slot
-  (with-open [^libtmux.async.AsyncRuntime runtime
-              (async/runtime! {:max-running 2 :queue-limit 1})]
+  (with-open [runtime (async/runtime! {:max-running 2 :queue-limit 1})]
     (let [release (CountDownLatch. 1)
           waits [(async/submit! runtime {:kind :wait} #(.await release))
                  (async/submit! runtime {:kind :wait} #(.await release))]
-          rejected-wait (async/submit! runtime {:kind :wait} identity)
+          rejected-wait (try (async/submit! runtime {:kind :wait} identity)
+                             nil
+                             (catch clojure.lang.ExceptionInfo error error))
           ordinary (async/submit! runtime #(.countDown release))]
-      (is (= {:status :busy :kind :wait} rejected-wait))
+      (is (= {:tmux/error :tmux/busy
+              :tmux/operation :async/submit
+              :tmux/phase :admission
+              :tmux/dispatch :not-dispatched
+              :tmux/effects :none
+              :kind :wait}
+             (ex-data rejected-wait)))
       (is (nil? (deref ordinary 500 ::timeout)))
       (doseq [task waits] (deref task 500 ::timeout)))))
 
@@ -194,10 +224,10 @@
           task (async/submit! runtime #(do (.countDown started) (.await release)))]
       (is (.await started 500 TimeUnit/MILLISECONDS))
       (is (true? (async/cancel! task)))
-      (is (false? (#'async/request-cancel! task :timeout)))
+      (is (false? (#'async/request-cancel! task :tmux/timeout)))
       (.countDown release)
       (let [failure (try @task (catch clojure.lang.ExceptionInfo error error))]
-        (is (= :cancelled (:tmux/error (ex-data failure))))))))
+        (is (= :tmux/cancelled (:tmux/error (ex-data failure))))))))
 
 (deftest pending-continuations-are-bounded-before-parent-completes
   (with-open [^libtmux.async.AsyncRuntime runtime
@@ -208,13 +238,13 @@
       (async/then! runtime task identity)
       (let [failure (try (async/then! runtime task identity)
                          (catch clojure.lang.ExceptionInfo error error))]
-        (is (= :busy (:tmux/error (ex-data failure))))
+        (is (= :tmux/busy (:tmux/error (ex-data failure))))
         (is (= :not-dispatched (:tmux/dispatch (ex-data failure)))))
       (.countDown release)
       (deref task 500 ::timeout))))
 
 (deftest close-budget-includes-blocking-inline-stage-callback
-  (let [runtime (async/runtime! {:close-timeout-ms 40})
+  (let [runtime (async/runtime! {:close-timeout (Duration/ofMillis 40)})
         release-task (CountDownLatch. 1)
         release-callback (CountDownLatch. 1)
         task (async/submit! runtime #(.await release-task))
@@ -226,13 +256,13 @@
           failure (try (.close ^libtmux.async.AsyncRuntime runtime)
                        (catch clojure.lang.ExceptionInfo error error))
           elapsed-ms (.toMillis TimeUnit/NANOSECONDS (- (System/nanoTime) started))]
-      (is (= :cleanup-pending (:tmux/error (ex-data failure))))
+      (is (= :tmux/cleanup-pending (:tmux/error (ex-data failure))))
       (is (< elapsed-ms 500)))
     (.countDown release-task)
     (.countDown release-callback)))
 
 (deftest late-worker-cleanup-remains-publishable-after-failed-close
-  (let [runtime (async/runtime! {:close-timeout-ms 40})
+  (let [runtime (async/runtime! {:close-timeout (Duration/ofMillis 40)})
         started (CountDownLatch. 1)
         release (CountDownLatch. 1)
         task (async/submit! runtime
@@ -242,18 +272,18 @@
     (is (.await started 500 TimeUnit/MILLISECONDS))
     (let [failure (try (.close ^libtmux.async.AsyncRuntime runtime)
                        (catch clojure.lang.ExceptionInfo error error))]
-      (is (= :cleanup-pending (:tmux/error (ex-data failure))))
+      (is (= :tmux/cleanup-pending (:tmux/error (ex-data failure))))
       (is (= :cancelling (async/task-state task)))
       (is (false? (realized? task))))
     (.countDown release)
     (let [outcome (try (deref task 500 ::stuck)
                        (catch clojure.lang.ExceptionInfo error error))]
       (is (instance? clojure.lang.ExceptionInfo outcome))
-      (is (= :cancelled (:tmux/error (ex-data outcome)))))
+      (is (= :tmux/cancelled (:tmux/error (ex-data outcome)))))
     (is (nil? (.close ^libtmux.async.AsyncRuntime runtime)))))
 
 (deftest closing-refuses-later-callback-io-without-losing-bindings
-  (let [runtime (async/runtime! {:close-timeout-ms 40})
+  (let [runtime (async/runtime! {:close-timeout (Duration/ofMillis 40)})
         entered (CountDownLatch. 1)
         release (CountDownLatch. 1)
         finished (CountDownLatch. 1)
@@ -277,10 +307,10 @@
           (is (.await entered 500 TimeUnit/MILLISECONDS))
           (let [failure (try (async/close-runtime! runtime)
                              (catch clojure.lang.ExceptionInfo error error))]
-            (is (= :cleanup-pending (:tmux/error (ex-data failure)))))
+            (is (= :tmux/cleanup-pending (:tmux/error (ex-data failure)))))
           (finally (.countDown release)))
         (is (.await finished 500 TimeUnit/MILLISECONDS))
-        (is (= {:binding :callback :error :cancelled} (deref result 500 ::timeout)))
+        (is (= {:binding :callback :error :tmux/cancelled} (deref result 500 ::timeout)))
         (is (zero? @calls))
         (is (nil? (async/close-runtime! runtime)))))))
 
@@ -316,8 +346,11 @@
           (swap! tasks conj task)
           (.countDown release-task)
           (is (.await entered 500 TimeUnit/MILLISECONDS))))
-      (is (= {:status :busy :kind :ordinary}
-             (async/submit! runtime identity)))
+      (let [err (try (async/submit! runtime identity)
+                     nil
+                     (catch clojure.lang.ExceptionInfo error error))]
+        (is (= :tmux/busy (:tmux/error (ex-data err))))
+        (is (= :ordinary (:kind (ex-data err)))))
       (finally
         (.countDown release-callbacks)
         (doseq [task @tasks] (deref task 500 ::timeout))
@@ -339,16 +372,16 @@
           (.countDown release-finalization)
           (let [outcome (try (deref task 500 ::stuck)
                              (catch clojure.lang.ExceptionInfo error error))]
-            (is (= :cancelled (:tmux/error (ex-data outcome))))))))))
+            (is (= :tmux/cancelled (:tmux/error (ex-data outcome))))))))))
 
 (deftest cancellation-retains-structured-partial-effect-failure
   (let [transport (ex-info "group interrupted"
                            {:tmux/error :tmux/transport
                             :tmux/dispatch :not-dispatched
                             :tmux/results [{:index 0 :status :unknown}]})
-        cancellation (#'async/failure :cancelled :unknown)
+        cancellation (#'async/failure :tmux/cancelled :unknown)
         combined (#'async/reconcile-failure cancellation transport)]
-    (is (= :cancelled (:tmux/error (ex-data combined))))
+    (is (= :tmux/cancelled (:tmux/error (ex-data combined))))
     (is (= :unknown (:tmux/dispatch (ex-data combined))))
     (is (= [{:index 0 :status :unknown}] (:tmux/results (ex-data combined))))
     (is (identical? transport (.getCause ^Throwable combined)))))
@@ -382,20 +415,29 @@
                       (real-interrupt task))]
         (let [submitter (.start (Thread/ofVirtual)
                                 ^Runnable #(real-reset result
-                                                      (async/submit! runtime {:timeout-ms 1}
-                                                                     identity)))]
+                                                      (try
+                                                        (async/submit! runtime {:timeout (Duration/ofMillis 1)}
+                                                                       identity)
+                                                        (catch clojure.lang.ExceptionInfo error
+                                                          (ex-data error)))))]
           (is (.await publishing 500 TimeUnit/MILLISECONDS))
           (is (.await deadline-fired 500 TimeUnit/MILLISECONDS))
           (.join submitter 500)
           (is (not (.isAlive submitter)))
-          (is (= {:status :busy :kind :ordinary} @result))))
+          (is (= {:tmux/error :tmux/busy
+                  :tmux/operation :async/submit
+                  :tmux/phase :admission
+                  :tmux/dispatch :not-dispatched
+                  :tmux/effects :none
+                  :kind :ordinary}
+                 @result))))
       (.countDown release)
       (doseq [task blockers] (deref task 500 ::stuck))
       (is (= 5 (.availablePermits ^java.util.concurrent.Semaphore
                                   (.-admission runtime)))))))
 
 (deftest close-never-succeeds-with-an-open-completion-executor
-  (let [^libtmux.async.AsyncRuntime runtime (async/runtime! {:close-timeout-ms 100})
+  (let [^libtmux.async.AsyncRuntime runtime (async/runtime! {:close-timeout (Duration/ofMillis 100)})
         fake (CompletableFuture.)
         callback-entered (CountDownLatch. 1)
         release-callback (CountDownLatch. 1)
@@ -428,5 +470,70 @@
         (is (.await callback-removed 500 TimeUnit/MILLISECONDS))
         (.countDown allow-close)
         (.join closer 500)
-        (is (= :cleanup-pending (:tmux/error (ex-data @close-result))))))
+        (is (= :tmux/cleanup-pending (:tmux/error (ex-data @close-result))))))
     (is (nil? (.close ^libtmux.async.AsyncRuntime runtime)))))
+
+(deftest deadline-before-worker-store-does-not-strand-task
+  ;; Trigger cancellation the instant a task is published to runtime's tasks set;
+  ;; before the fix, (reset! worker future) ran AFTER tasks conj and deadline scheduling,
+  ;; so interrupt! saw nil and stranded the task in :cancelling with leaked permits.
+  (let [^libtmux.async.AsyncRuntime runtime (async/runtime! {:max-running 2 :queue-limit 1 :close-timeout (Duration/ofMillis 500)})
+        saw-nil-worker? (atom false)
+        tasks-atom (.-tasks runtime)]
+    (add-watch tasks-atom ::immediate-deadline
+               (fn [_ _ old-tasks new-tasks]
+                 (doseq [^libtmux.async.Task t (clojure.set/difference new-tasks old-tasks)]
+                   (when (nil? @(.-worker t))
+                     (reset! saw-nil-worker? true))
+                   (#'async/request-cancel! t :tmux/timeout))))
+    (try
+      (let [ran? (atom false)
+            task (async/submit! runtime {:timeout (Duration/ofMillis 5000)} #(reset! ran? true))
+            outcome (try (deref task 500 ::stuck)
+                         (catch clojure.lang.ExceptionInfo error error))]
+        (is (false? @saw-nil-worker?) "worker Future must be stored before task is published to tasks")
+        (is (not= ::stuck outcome))
+        (is (instance? clojure.lang.ExceptionInfo outcome))
+        (is (= :tmux/timeout (:tmux/error (ex-data outcome))))
+        (is (false? @ran?)))
+      (is (nil? (async/close-runtime! runtime)))
+      (is (= 3 (.availablePermits ^java.util.concurrent.Semaphore (.-admission runtime))))
+      (is (= 3 (.availablePermits ^java.util.concurrent.Semaphore (.-publication-admission runtime))))
+      (finally
+        (remove-watch tasks-atom ::immediate-deadline)))))
+
+(deftest seeded-interleavings-leave-no-leaked-permits
+  (doseq [seed (range 24)]
+    (let [rng (java.util.Random. (long seed))
+          ^libtmux.async.AsyncRuntime runtime (async/runtime! {:max-running 2 :queue-limit 4 :close-timeout (Duration/ofMillis 500)})]
+      (try
+        (let [tasks (doall
+                     (for [i (range 6)]
+                       (let [delay-ms (.nextInt rng 4)
+                             wait? (zero? (mod (+ i seed) 3))
+                             timeout? (zero? (mod (+ i seed) 2))]
+                         (try
+                           (async/submit! runtime
+                                          (cond-> {:kind (if wait? :wait :ordinary)}
+                                            timeout? (assoc :timeout (Duration/ofMillis (inc (.nextInt rng 10)))))
+                                          #(do (when (pos? delay-ms)
+                                                 (Thread/sleep (long delay-ms)))
+                                               i))
+                           (catch clojure.lang.ExceptionInfo e
+                             (if (= :tmux/busy (:tmux/error (ex-data e)))
+                               nil
+                               (throw e)))))))]
+          (doseq [task tasks :when (some? task)]
+            (when (zero? (.nextInt rng 2))
+              (async/cancel! task)))
+          (doseq [task tasks :when (some? task)]
+            (try (deref task 500 ::stuck)
+                 (catch Throwable _ nil)))
+          (is (nil? (async/close-runtime! runtime)) (str "seed " seed " failed to close"))
+          (is (= 6 (.availablePermits ^java.util.concurrent.Semaphore (.-admission runtime)))
+              (str "seed " seed " leaked admission permits"))
+          (is (= 6 (.availablePermits ^java.util.concurrent.Semaphore (.-publication-admission runtime)))
+              (str "seed " seed " leaked publication permits")))
+        (catch Throwable t
+          (try (async/close-runtime! runtime) (catch Throwable _ nil))
+          (throw t))))))

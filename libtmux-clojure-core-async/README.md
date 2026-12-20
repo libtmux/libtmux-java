@@ -61,10 +61,9 @@ worker stopped.
                                                            "tmux")})]
   (let [session (tm/new-session! server {:name "demo" :command ["/bin/cat"]})
         pane (data/exactly-one (data/panes session))]
-    (with-open [^java.lang.AutoCloseable connection
-                (control/attach! (:tmux/ref session))
-                ^java.lang.AutoCloseable owner (adapter/observe! connection)]
-      (tm/send-literal! (:tmux/ref pane) "hello")
+    (with-open [connection (control/attach! session)
+                owner (adapter/observe! connection)]
+      (tm/send-literal! pane "hello")
       (let [events (adapter/events owner)
             [event _] (async/alts!! [events (async/timeout 5000)])]
         (async/close! events)
