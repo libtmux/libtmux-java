@@ -30,6 +30,11 @@ in the [main changelog](../CHANGELOG.md).
 
 ### Changed
 
+- **`libtmux.control/subscribe-events!` returns Clojure event maps via
+  `next!`, `terminal`, and `close!`.** Backed by
+  `libtmux.data/from-control-event` (covering all sealed `Notification`
+  subtypes) and `Datafiable` on `ControlEvent`. (#344)
+
 - **Effect functions accept captured snapshot maps alongside Java handles.**
   Passing an unedited map validates its carried identity before running and
   rejects edited or detached maps with structured, secret-safe error data;
