@@ -83,6 +83,17 @@
                    nil
                    (catch clojure.lang.ExceptionInfo e e))]
       (is (contains? (ex-data err) ::s/problems)))
+    ;; resize! spec accepts 3-arg absolute [target width height] and relative [pane dir cells],
+    ;; rejecting invalid width <= 0 with ::s/problems
+    (let [resize-args (:args (s/get-spec `core/resize!))]
+      (is (s/valid? resize-args [nil 80 24]))
+      (is (s/valid? resize-args [nil :up 2]))
+      (is (not (s/valid? resize-args [nil 0 24])))
+      (is (not (s/valid? resize-args [nil {:width 80 :height 24}]))))
+    (let [err (try (core/resize! nil 0 24)
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+      (is (contains? (ex-data err) ::s/problems)))
     #_{:clj-kondo/ignore [:type-mismatch]}
     (let [err (try (data/one-or-none 42) nil (catch clojure.lang.ExceptionInfo e e))]
       (is (contains? (ex-data err) ::s/problems)))
