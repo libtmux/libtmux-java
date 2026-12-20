@@ -126,12 +126,24 @@ builders, plugins or shell code run. Policy version 1 is refused, and
 upgrading tmuxp alone does not supply a command-level version check or the
 optional guards.
 
-No libtmux release on PyPI declares that marker yet; it arrives with
-[tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780).
-Until it ships, `tmux-workspace shell` and extension loading refuse on every
-installable Python libtmux. Either install libtmux from that source into the
-interpreter named by `TMUX_WORKSPACE_PYTHON`, or leave `shell`, `plugins` and
-custom builders alone: native loading and every read command need no Python.
+Python `libtmux` shipped the `3.3a` minimum in `0.65.0`
+([tmux-python/libtmux#888](https://github.com/tmux-python/libtmux/pull/888)),
+and released `tmuxp 1.84.0` requires `libtmux~=0.70.0`, which still lacks
+`TMUX_OPTIONAL_FEATURE_POLICY_VERSION`. The policy arrives in
+[tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780)
+(open; listed under `0.73.0 and later` in
+[tmux-python/libtmux#907](https://github.com/tmux-python/libtmux/issues/907),
+tracked in [#336](https://github.com/libtmux/libtmux-java/issues/336)).
+Commit `a808d24d` of `#780` still defines
+`TMUX_OPTIONAL_FEATURE_POLICY_VERSION = 2` (`src/libtmux/common.py:96`), while
+the PR body states an intent to replace it with
+`libtmux._internal.support.require_commands`. Until `#780` ships,
+`tmux-workspace shell` and extension loading refuse on every installable PyPI
+`libtmux` release; if `#780` drops the integer marker, this bridge must update
+its preflight before adopting that release. For now, either install `libtmux`
+from commit `a808d24d` into the interpreter named by `TMUX_WORKSPACE_PYTHON`,
+or leave `shell`, `plugins` and custom builders alone: native loading and every
+read command need no Python.
 
 ### A pane killed mid-wait answers `PANE_GONE`
 
