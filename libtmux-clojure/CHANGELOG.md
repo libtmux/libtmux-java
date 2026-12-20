@@ -49,6 +49,12 @@ in the [main changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **`libtmux.spec` matches real `ControlEvent` `:event/fields` vectors and
+  `:event/value`, validates `:window/linked?` and `:client/*` fields, and
+  `:run-in-pane` keeps conservative rejection outcomes.** Fixes
+  `:tmux/invalid-task-kind`, adds `:tmux/failure`, and aligns
+  `:event/fields` in the Clojure guides. (#350)
+
 - **`libtmux.core/run-in-pane!` preserves `ServerClosedException` and its
   dispatch outcome instead of misreporting it as `:tmux/validation`.**
   Tightens `:decoder/reset` and `:stream/event` in `libtmux.spec`, fixes
