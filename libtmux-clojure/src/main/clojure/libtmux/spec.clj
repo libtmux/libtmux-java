@@ -66,16 +66,21 @@
 (s/def :tmux/link (s/keys :req [:session/id :window/id :window/index]))
 (s/def :tmux/session
   (s/keys :req [:session/id :session/name :session/attached?]))
+(s/def :window/linked? boolean?)
 (s/def :tmux/window
   (s/keys :req [:tmux/link :window/id :window/name :window/active?
-                :window/width :window/height :window/layout]))
+                :window/linked? :window/width :window/height :window/layout]))
 (s/def :tmux/pane
   (s/keys :req [:tmux/link :pane/id :pane/index :pane/active?
                 :pane/current-command :pane/floating?
                 :pane/width :pane/height :pane/left :pane/top
                 :pane/title :pane/current-path :pane/pid :pane/edges]))
+(s/def :client/session (s/nilable :tmux/session))
+(s/def :client/active-window (s/nilable :tmux/window))
+(s/def :client/active-pane (s/nilable :tmux/pane))
 (s/def :tmux/client
-  (s/keys :req [:client/name] :opt [:client/session]))
+  (s/keys :req [:client/name]
+          :opt [:client/session :client/active-window :client/active-pane]))
 
 (s/def :tmux/error keyword?)
 (s/def :tmux/operation keyword?)
@@ -199,11 +204,10 @@
 (s/def :decoder/resets integer?)
 (s/def :event/type keyword?)
 (s/def :event/kind string?)
-(s/def :event/fields map?)
+(s/def :event/fields (s/coll-of string? :kind vector?))
 (s/def :event/value any?)
 (s/def :stream/event
-  (s/keys :req [:event/type :event/kind :event/fields]
-          :opt [:event/value]))
+  (s/keys :req [:event/type :event/kind :event/fields :event/value]))
 (s/def :stream/loss map?)
 (s/def :stream/epoch integer?)
 (s/def :stream/snapshot map?)
