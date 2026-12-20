@@ -1,8 +1,7 @@
 (ns libtmux.data-test
   (:require [clojure.core.protocols :as p]
-            [clojure.datafy :as datafy]
             [clojure.edn :as edn]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :refer [deftest is]]
             [libtmux.data :as data])
   (:import [io.github.libtmux.query FilterExpr]
            [java.time Instant]))

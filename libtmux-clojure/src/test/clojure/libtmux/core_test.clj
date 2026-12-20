@@ -6,7 +6,7 @@
   (:import [io.github.libtmux Server ServerConfig]
            [io.github.libtmux.transport TmuxTransport CommandRequest CommandResult DispatchOutcome]
            [io.github.libtmux.exception CommandRejectedException ControlEndedException
-            DispatchException DispatchException$Failed MalformedResponseException
+            DispatchException$Failed MalformedResponseException
             ServerClosedException UnencodableTextException]))
 
 (defn- version-probe?
@@ -24,10 +24,10 @@
                                (subs format 0 (- (count format) (count "#{version}")))
                                "3.7c")])))
 
-(defn ^Server fake-server
+(defn fake-server
   "A server over a fake transport. Admission is answered, so `dispatch` sees only the
   requests a call itself makes."
-  [dispatch]
+  ^Server [dispatch]
   (Server/using (.build (ServerConfig/builder))
                 (reify TmuxTransport
                   (execute [_ request]
@@ -394,7 +394,7 @@
         (is (= 4242 (get-in renamed-win [:tmux/identity :tmux/pid])))
         (is (data/same-entity? win renamed-win))))))
 
-(defn ^Server mock-server-with-graph [calls]
+(defn mock-server-with-graph ^Server [calls]
   (let [sep (.separator (io.github.libtmux.format.RowFormat/of (into-array String ["x"])))
         row (fn [& xs] (str/join sep xs))
         answer (fn [argv]

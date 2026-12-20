@@ -79,7 +79,7 @@
       (throw (IllegalStateException. "Closed subscription did not provide a terminal outcome")))
     step))
 
-(defn ^java.lang.AutoCloseable observe!
+(defn observe!
   "Starts an owned virtual worker over a borrowed control connection.
 
   `:event-capacity` defaults to zero. The worker can retain one pending event;
@@ -92,8 +92,8 @@
   `:upstream/terminal`, including loss, cause and trailing text. Adapter loss
   stays separate under `:adapter/events`. The borrowed connection remains open.
   Borrow a connection from [[libtmux.control/attach!]]; read [[events]] and [[terminal]]."
-  ([connection] (observe! connection {}))
-  ([connection options]
+  (^java.lang.AutoCloseable [connection] (observe! connection {}))
+  (^java.lang.AutoCloseable [connection options]
    (when-not (map? options)
      (throw (IllegalArgumentException. "adapter options must be a map")))
    (let [allowed #{:event-capacity :upstream-capacity :encoding

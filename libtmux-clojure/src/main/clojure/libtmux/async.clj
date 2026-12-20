@@ -76,7 +76,7 @@
                    :tmux/effects :none
                    :kind kind})))
 
-(defn ^java.lang.AutoCloseable runtime!
+(defn runtime!
   "Creates a closeable runtime owning bounded work, wait and callback lanes.
   Options are `:max-running` (default 4, minimum 2), `:queue-limit` (default 64,
   positive), and `:close-timeout` (positive `java.time.Duration`, default 900ms).
@@ -84,8 +84,8 @@
   Closing cancels owned work and waits within the close budget; it never closes
   borrowed servers. Submit with [[submit!]]; [[close-runtime!]] documents
   incomplete cleanup."
-  ([] (runtime! {}))
-  ([options]
+  (^java.lang.AutoCloseable [] (runtime! {}))
+  (^java.lang.AutoCloseable [options]
    (when-not (map? options)
      (throw (IllegalArgumentException. "runtime options must be a map")))
    (let [allowed #{:max-running :queue-limit :close-timeout}
@@ -151,8 +151,9 @@
       (when-not (= :terminal @state)
         (reset! state :cleanup-pending)
         (when-let [^ScheduledFuture timer @(.-deadline task)] (.cancel timer false))
-        (let [ready (CountDownLatch. 1)]
-         (locking (.-lifecycle-lock runtime)
+        (let [ready (CountDownLatch. 1)
+              lock (.-lifecycle-lock runtime)]
+         (locking lock
           ;; The publisher cannot be shut down while this task remains in the
           ;; registry. Acceptance therefore precedes the final registry drop.
           (.execute ^ExecutorService (.-completions runtime)
@@ -280,31 +281,32 @@
                          ;; FutureTask invokes done even when cancellation wins
                          ;; after dequeue but before Callable.call.
                          (when (and (not @started) @cancellation)
-                           (finish! task @cancellation nil))))]
-          (let [rejected? (atom false)]
-            (locking (.-lifecycle-lock runtime)
-              (if @(.-closed runtime)
-                (do
-                  (doseq [^Semaphore permit (.-permits task)] (.release permit))
-                  (.release ^Semaphore (.-publication-permit task))
-                  (throw (IllegalStateException. "runtime is closed")))
-                (do
-                  ;; Publish the Future before registering the task or arming the deadline so
-                  ;; a concurrent cancel!/close-runtime! or immediate deadline can always interrupt it.
-                  (reset! worker future)
-                  (swap! (.-tasks runtime) conj task)
-                  (when timeout
-                    (reset! deadline
-                            (.schedule ^ScheduledExecutorService (.-deadlines runtime)
-                                       ^Runnable #(request-cancel! task :tmux/timeout)
-                                       (duration->nanos timeout) TimeUnit/NANOSECONDS)))
-                  (try
-                    (execute! pool future)
-                    (catch RejectedExecutionException _
-                      (reset! rejected? true))))))
-            (if @rejected?
-              (do (reject! task) (busy! kind))
-              task)))))))))
+                           (finish! task @cancellation nil))))
+              rejected? (atom false)
+              lock (.-lifecycle-lock runtime)]
+          (locking lock
+            (if @(.-closed runtime)
+              (do
+                (doseq [^Semaphore permit (.-permits task)] (.release permit))
+                (.release ^Semaphore (.-publication-permit task))
+                (throw (IllegalStateException. "runtime is closed")))
+              (do
+                ;; Publish the Future before registering the task or arming the deadline so
+                ;; a concurrent cancel!/close-runtime! or immediate deadline can always interrupt it.
+                (reset! worker future)
+                (swap! (.-tasks runtime) conj task)
+                (when timeout
+                  (reset! deadline
+                          (.schedule ^ScheduledExecutorService (.-deadlines runtime)
+                                     ^Runnable #(request-cancel! task :tmux/timeout)
+                                     (duration->nanos timeout) TimeUnit/NANOSECONDS)))
+                (try
+                  (execute! pool future)
+                  (catch RejectedExecutionException _
+                    (reset! rejected? true))))))
+          (if @rejected?
+            (do (reject! task) (busy! kind))
+            task))))))))
 
 (defn then!
   "Returns a read-only CompletionStage applying `f` after successful task cleanup.
@@ -317,39 +319,41 @@
   (when-not (and (instance? AsyncRuntime runtime) (instance? Task task) (ifn? f))
     (throw (IllegalArgumentException. "then! requires a runtime, task, and function")))
   (io!
-   (locking (.-lifecycle-lock runtime)
-    (when @(.-closed runtime) (throw (IllegalStateException. "runtime is closed")))
-    (when-not (.tryAcquire ^Semaphore (.-callback-admission runtime))
-      (throw (ex-info "callback capacity is full"
-                      {:tmux/error :tmux/busy :tmux/operation :async/then
-                       :tmux/phase :admission :tmux/dispatch :not-dispatched})))
-    (try
-      (let [bindings (get-thread-bindings)
-            parent-check (get bindings #'core/*execution-check*)
-            check (fn [request]
-                    (when @(.-closed runtime) (throw (failure :tmux/cancelled :unknown)))
-                    (when (and request parent-check) (parent-check request)))
-            stage (.thenApplyAsync ^CompletableFuture (.-stage task)
-                                   (fn [value]
-                                     (with-bindings (assoc bindings #'core/*execution-check* check)
-                                       (check nil)
-                                       (f value)))
-                                   ^Executor (.-callbacks runtime))]
-        (swap! (.-callback-stages runtime) conj stage)
-        (.whenComplete ^CompletableFuture stage
-                       (fn [_ _]
-                         (swap! (.-callback-stages runtime) disj stage)
-                         (.release ^Semaphore (.-callback-admission runtime))))
-        (.minimalCompletionStage ^CompletableFuture stage))
-      (catch Throwable failure
-        (.release ^Semaphore (.-callback-admission runtime))
-        (throw failure))))))
+   (let [lock (.-lifecycle-lock runtime)]
+     (locking lock
+       (when @(.-closed runtime) (throw (IllegalStateException. "runtime is closed")))
+       (when-not (.tryAcquire ^Semaphore (.-callback-admission runtime))
+         (throw (ex-info "callback capacity is full"
+                         {:tmux/error :tmux/busy :tmux/operation :async/then
+                          :tmux/phase :admission :tmux/dispatch :not-dispatched})))
+       (try
+         (let [bindings (get-thread-bindings)
+               parent-check (get bindings #'core/*execution-check*)
+               check (fn [request]
+                       (when @(.-closed runtime) (throw (failure :tmux/cancelled :unknown)))
+                       (when (and request parent-check) (parent-check request)))
+               stage (.thenApplyAsync ^CompletableFuture (.-stage task)
+                                      (fn [value]
+                                        (with-bindings (assoc bindings #'core/*execution-check* check)
+                                          (check nil)
+                                          (f value)))
+                                      ^Executor (.-callbacks runtime))]
+           (swap! (.-callback-stages runtime) conj stage)
+           (.whenComplete ^CompletableFuture stage
+                          (fn [_ _]
+                            (swap! (.-callback-stages runtime) disj stage)
+                            (.release ^Semaphore (.-callback-admission runtime))))
+           (.minimalCompletionStage ^CompletableFuture stage))
+         (catch Throwable failure
+           (.release ^Semaphore (.-callback-admission runtime))
+           (throw failure)))))))
 
 (defn- shutdown-completion-if-idle! [^AsyncRuntime runtime]
-  (locking (.-lifecycle-lock runtime)
-    (when (and (empty? @(.-tasks runtime))
-               (empty? @(.-callback-stages runtime)))
-      (.shutdown ^ExecutorService (.-completions runtime)))))
+  (let [lock (.-lifecycle-lock runtime)]
+    (locking lock
+      (when (and (empty? @(.-tasks runtime))
+                 (empty? @(.-callback-stages runtime)))
+        (.shutdown ^ExecutorService (.-completions runtime))))))
 
 (defn close-runtime!
   "Cancels owned tasks and callbacks and shuts down the runtime's executors.
@@ -368,13 +372,14 @@
          workers [(.-ordinary runtime) (.-waits runtime)
                   (.-callbacks runtime) (.-deadlines runtime)]
          ^ExecutorService completion (.-completions runtime)
-         first-close? (locking (.-lifecycle-lock runtime)
+         lock (.-lifecycle-lock runtime)
+         first-close? (locking lock
                         (compare-and-set! (.-closed runtime) false true))]
      ;; Never hold the runtime lock while cancellation can finalize a task back
      ;; into the registry.
      (doseq [task @(.-tasks runtime)] (cancel! task))
      (when first-close?
-       (let [stages (locking (.-lifecycle-lock runtime)
+       (let [stages (locking lock
                       @(.-callback-stages runtime))
              cancelled (CountDownLatch. (count stages))]
          (doseq [^CompletableFuture stage stages]

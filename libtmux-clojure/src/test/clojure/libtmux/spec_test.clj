@@ -14,7 +14,7 @@
   (is (true? (spec/conforms? :tmux/capture-options {:from :history :to 0 :hyperlinks? true})))
   (is (false? (spec/conforms? :tmux/capture-options {:from :bogus})))
   (is (true? (spec/conforms? :tmux/run-in-pane-options {:timeout (Duration/ofSeconds 5)})))
-  (is (false? (spec/conforms? :tmux/run-in-pane-options {:timeout (Duration/ZERO)})))
+  (is (false? (spec/conforms? :tmux/run-in-pane-options {:timeout Duration/ZERO})))
   (is (true? (spec/conforms? :tmux/watch-options {:attach-timeout (Duration/ofSeconds 2)})))
   (is (false? (spec/conforms? :tmux/watch-options {:attach-timeout 500})))
   (is (true? (spec/conforms? :tmux/run-result
@@ -35,6 +35,7 @@
     (is (= :only (data/one-or-none [:only])))
     (is (= :only (data/exactly-one [:only])))
     (is (map? (core/error-summary (ex-info "e" {:tmux/error :tmux/not-found}))))
+    #_{:clj-kondo/ignore [:type-mismatch]}
     (is (thrown? clojure.lang.ExceptionInfo (data/one-or-none :not-sequential)))
     (is (thrown? clojure.lang.ExceptionInfo (core/capture! nil {:from :bogus})))
     (finally
