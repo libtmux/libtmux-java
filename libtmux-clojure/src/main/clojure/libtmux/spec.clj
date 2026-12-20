@@ -4,6 +4,7 @@
   Require explicitly in dev or test to validate shapes or instrument calls with
   `clojure.spec.test.alpha/instrument`."
   (:require [clojure.spec.alpha :as s]
+            [clojure.spec.test.alpha :as st]
             [libtmux.core :as core]
             [libtmux.data :as data])
   (:import [java.nio.file Path]
@@ -127,6 +128,37 @@
                    :spec/direction :spec/cells :spec/percent
                    :spec/detached? :spec/empty? :spec/full-window? :spec/zoomed?]))
 
+(s/def :capture/line
+  (s/or :history #{:history}
+        :index (s/and integer? #(<= Integer/MIN_VALUE % Integer/MAX_VALUE))))
+(s/def :capture/from :capture/line)
+(s/def :capture/to :capture/line)
+(s/def :capture/join-wrapped? boolean?)
+(s/def :capture/escape-sequences? boolean?)
+(s/def :capture/escape-non-printable? boolean?)
+(s/def :capture/preserve-trailing-space? boolean?)
+(s/def :capture/trim-trailing-space? boolean?)
+(s/def :capture/alternate-screen? boolean?)
+(s/def :capture/mode-screen? boolean?)
+(s/def :capture/pending-only? boolean?)
+(s/def :capture/hyperlinks? boolean?)
+(s/def :capture/line-numbers? boolean?)
+(s/def :tmux/capture-options
+  (s/keys :opt-un [:capture/from :capture/to :capture/join-wrapped?
+                   :capture/escape-sequences? :capture/escape-non-printable?
+                   :capture/preserve-trailing-space? :capture/trim-trailing-space?
+                   :capture/alternate-screen? :capture/mode-screen?
+                   :capture/pending-only? :capture/hyperlinks?
+                   :capture/line-numbers?]))
+
+(s/def :run/timeout :tmux/positive-duration)
+(s/def :tmux/run-in-pane-options (s/keys :opt-un [:run/timeout]))
+
+(s/def :watch/attach-timeout :tmux/positive-duration)
+(s/def :watch/refresh-timeout :tmux/positive-duration)
+(s/def :tmux/watch-options
+  (s/keys :opt-un [:watch/attach-timeout :watch/refresh-timeout]))
+
 (s/def :stream/status #{:event :gap :timeout :terminal})
 (s/def :run/outcome #{:finished :timed-out :server-gone})
 (s/def :run/exit-status (s/nilable integer?))
@@ -136,6 +168,14 @@
 (s/def :tmux/run-result
   (s/keys :req [:run/outcome :run/exit-status :run/output :run/exact? :run/succeeded?]))
 
+(s/fdef core/capture!
+  :args (s/cat :pane any? :options (s/? :tmux/capture-options))
+  :ret (s/coll-of string? :kind vector?))
+
+(s/fdef core/run-in-pane!
+  :args (s/cat :pane any? :command :tmux/no-nul :options (s/? :tmux/run-in-pane-options))
+  :ret :tmux/run-result)
+
 (s/fdef data/diff
   :args (s/cat :before map? :after map?)
   :ret :tmux/diff)
@@ -144,9 +184,36 @@
   :args (s/cat :values (s/nilable sequential?))
   :ret any?)
 
+(s/fdef data/exactly-one
+  :args (s/cat :values (s/nilable sequential?))
+  :ret any?)
+
+(s/fdef data/matching
+  :args (s/cat :expression any? :items (s/nilable sequential?))
+  :ret vector?)
+
 (s/fdef core/error-summary
   :args (s/cat :failure #(instance? Throwable %))
   :ret :tmux/error-summary)
+
+(def ^:private fns-with-specs
+  [`core/capture!
+   `core/run-in-pane!
+   `core/error-summary
+   `data/diff
+   `data/one-or-none
+   `data/exactly-one
+   `data/matching])
+
+(defn instrument
+  "Instruments all vars with `s/fdef` definitions in this namespace."
+  []
+  (st/instrument fns-with-specs))
+
+(defn unstrument
+  "Removes instrumentation installed by [[instrument]]."
+  []
+  (st/unstrument fns-with-specs))
 
 (defn conforms?
   "Returns true when `value` satisfies the registered spec `spec-key`."
