@@ -49,6 +49,12 @@ in the [main changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **`Client` maps now validate `:tmux/identity`, `run-in-pane!` translates
+  pre-dispatch `IllegalStateException` to `:tmux/validation`, and
+  `async/runtime!` rejects overflowing capacities.** Aligns `libtmux.spec`,
+  `libtmux-clojure/README.md`, and the Clojure guides with the current
+  contracts. (#346)
+
 - **`libtmux.async/submit!` no longer strands timed-out tasks or leaks
   admission permits under concurrent deadlines.** (#339)
 
