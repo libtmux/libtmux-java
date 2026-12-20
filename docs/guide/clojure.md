@@ -117,14 +117,14 @@ effect.
 Every effect in `libtmux.core` accepts either a Java ref from `:tmux/ref` or a
 captured map whose identity and placement fields match its handle; a captured
 map is not an editable remote object, and editing those fields is refused before
-dispatch. `new-session!`, `rename!`, `split-pane!` and `refresh!` return new
-captured values when they can recapture the result. Void operations return
-`nil`.
+dispatch. `new-session!`, `new-window!`, `rename!`, `split-pane!`,
+`break-pane!`, `retitle!` and `refresh!` return new captured values when they
+can recapture the result. Void operations return `nil`.
 
 Validation errors include `:tmux/phase :validation` and
 `:tmux/dispatch :not-dispatched`. Transport and mutation failures retain the
 operation, dispatch certainty and whether effects are possible. Inspect the
-stable subset with `core/error-summary`; do not parse exception messages.
+stable subset with `tm/error-summary`; do not parse exception messages.
 
 `batch!` and `chain!` use fresh Java groups. Their per-position results can be
 `:complete`, `:failed`, `:skipped` or `:unknown`; neither operation promises a
@@ -319,8 +319,8 @@ that read times out, the same stream reports output from a new window.
                                 :binary (System/getProperty
                                          "libtmux.docs.binary")})
               connection (control/attach!
-                          (tm/new-session! server
-                                           {:name "quiet" :command ["/bin/cat"]})
+                          (tm/new-session! server {:name "quiet"
+                                                   :command ["/bin/cat"]})
                           (Duration/ofSeconds 2))
               stream (control/subscribe! connection {:capacity 64
                                                       :max-bytes 65536})]
@@ -473,7 +473,7 @@ Every structured failure thrown by `libtmux.core`, `libtmux.control`, and
 without echoing option values). `run-in-pane!` translates pre-dispatch
 `IllegalStateException` from `Pane.runHere` (such as enabled
 `synchronize-panes`) to `:tmux/validation` with `:tmux/dispatch :not-dispatched`
-and `:tmux/effects :none`. Inspect the sanitized subset with `core/error-summary`.
+and `:tmux/effects :none`. Inspect the sanitized subset with `tm/error-summary`.
 
 - `:tmux/validation` — argument, option, target, or edited-map error before
   dispatch (`:tmux/dispatch :not-dispatched`, `:tmux/effects :none`). Fixed

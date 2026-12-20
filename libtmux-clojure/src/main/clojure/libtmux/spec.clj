@@ -64,23 +64,26 @@
 (s/def :client/name string?)
 
 (s/def :tmux/link (s/keys :req [:session/id :window/id :window/index]))
-(s/def :tmux/session
-  (s/keys :req [:session/id :session/name :session/attached?]))
-(s/def :window/linked? boolean?)
-(s/def :tmux/window
-  (s/keys :req [:tmux/link :window/id :window/name :window/active?
-                :window/linked? :window/width :window/height :window/layout]))
 (s/def :tmux/pane
   (s/keys :req [:tmux/link :pane/id :pane/index :pane/active?
                 :pane/current-command :pane/floating?
                 :pane/width :pane/height :pane/left :pane/top
                 :pane/title :pane/current-path :pane/pid :pane/edges]))
+(s/def :window/linked? boolean?)
+(s/def :window/panes (s/coll-of :tmux/pane :kind vector?))
+(s/def :tmux/window
+  (s/keys :req [:tmux/link :window/id :window/index :window/name :window/active?
+                :window/linked? :window/width :window/height :window/layout
+                :window/panes]))
+(s/def :session/windows (s/coll-of :tmux/window :kind vector?))
+(s/def :tmux/session
+  (s/keys :req [:session/id :session/name :session/attached? :session/windows]))
 (s/def :client/session (s/nilable :tmux/session))
 (s/def :client/active-window (s/nilable :tmux/window))
 (s/def :client/active-pane (s/nilable :tmux/pane))
 (s/def :tmux/client
-  (s/keys :req [:client/name]
-          :opt [:client/session :client/active-window :client/active-pane]))
+  (s/keys :req [:client/name :client/session
+                :client/active-window :client/active-pane]))
 
 (s/def :tmux/error keyword?)
 (s/def :tmux/operation keyword?)
