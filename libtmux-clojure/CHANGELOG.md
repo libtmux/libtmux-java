@@ -12,6 +12,8 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-20
+
 ### Added
 
 - **`libtmux.core` adds everyday tmux operations for commands, panes, windows,

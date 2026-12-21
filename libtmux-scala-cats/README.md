@@ -40,7 +40,7 @@ API reference: [libtmux.org][reference] for the current trunk,
 
 <!-- snippet: scala-build: cats-readme-install -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.3"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.4"
 ```
 
 From Gradle or Maven the coordinate is `io.github.libtmux:libtmux-scala-cats_3`.

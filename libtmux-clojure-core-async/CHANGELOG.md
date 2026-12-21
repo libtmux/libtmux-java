@@ -12,6 +12,8 @@ in the [main changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-20
+
 ### Changed
 
 - **`libtmux.core-async/observe!` compiles reflection-free inside

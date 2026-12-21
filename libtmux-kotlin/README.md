@@ -68,7 +68,7 @@ repositories { mavenCentral() }
 kotlin { jvmToolchain(25) }
 
 dependencies {
-    implementation(platform("io.github.libtmux:libtmux-bom:0.1.3"))
+    implementation(platform("io.github.libtmux:libtmux-bom:0.1.4"))
     implementation("io.github.libtmux:libtmux-kotlin")
 }
 
