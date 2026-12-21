@@ -46,7 +46,7 @@ Add it through the BOM. It needs JDK 25 or newer and tmux 3.3a through 3.8:
 <!-- snippet: skip: build configuration, not library code -->
 ```kotlin
 dependencies {
-    implementation(platform("io.github.libtmux:libtmux-bom:0.1.3"))
+    implementation(platform("io.github.libtmux:libtmux-bom:0.1.4"))
     implementation("io.github.libtmux:libtmux")
 }
 ```
@@ -60,7 +60,7 @@ dependencies {
     <dependency>
       <groupId>io.github.libtmux</groupId>
       <artifactId>libtmux-bom</artifactId>
-      <version>0.1.3</version>
+      <version>0.1.4</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

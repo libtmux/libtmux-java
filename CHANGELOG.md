@@ -26,6 +26,19 @@ release that first shipped the module.
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-20
+
+Upgrades `libtmux-clojure` and `libtmux-clojure-core-async` with guarded
+captured-map targets, everyday tmux verbs, control event maps, `watch!`,
+zero-dependency `libtmux.spec`, `Datafiable` handles, `clj-kondo` linting,
+link-fenced Java pane operations, Kotlin ABI coverage, and Jackson POM
+verification entries. Per-module entries live in each module's `CHANGELOG.md`.
+
+### Fixed
+
+- **Dependency verification now includes the Jackson 2.23.1 POMs for CycloneDX
+  and the Jackson 2.17.0 parent POMs for `clj-kondo` 2026.12.07.** (#343, #339)
+
 ## 0.1.3 — 2026-12-19
 
 Adds `libtmux-clojure` and `libtmux-clojure-core-async`, owned private servers

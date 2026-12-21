@@ -14,6 +14,10 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-20
+
+No entries for `libtmux-scala-cats`.
+
 ## 0.1.3 — 2026-12-19
 
 ### Added
