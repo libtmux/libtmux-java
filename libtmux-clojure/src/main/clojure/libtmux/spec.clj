@@ -208,7 +208,7 @@
 (s/def :event/type keyword?)
 (s/def :event/kind string?)
 (s/def :event/fields (s/coll-of string? :kind vector?))
-(s/def :event/value any?)
+(s/def :event/value (s/nilable string?))
 (s/def :stream/event
   (s/keys :req [:event/type :event/kind :event/fields :event/value]))
 (s/def :stream/loss map?)

@@ -7,7 +7,7 @@
             [libtmux.data :as data])
   (:import [io.github.libtmux PaneId Session Server]
            [io.github.libtmux.control ControlClient ControlEvent ControlReply Delivery$Event Delivery$Gap
-            EventSubscription EventSubscription$Termination PaneOutput PaneOutputDecoder]
+            EventSubscription EventSubscription$EndReason EventSubscription$Termination PaneOutput PaneOutputDecoder]
            [io.github.libtmux.snapshot ServerMirror ServerMirror$Capture]
            [io.github.libtmux.exception CommandRejectedException ControlEndedException
             DispatchException DispatchException$TimedOut LibTmuxException
@@ -215,18 +215,21 @@
     (invalid! :control/terminal :wrong-target))
   (:terminal @(stream-state stream)))
 
+(defn- end-reason-keyword [^EventSubscription$EndReason reason]
+  (case (.name reason)
+    "CLOSED" :closed "COMPLETED" :completed
+    "CONTROL_EXIT" :control-exit
+    "TRANSPORT_FAILURE" :transport-failure
+    "PROTOCOL_FAILURE" :protocol-failure
+    "UNKNOWN" :unknown))
+
 (defn- end! [stream]
   (let [^EventSubscription subscription (stream-subscription stream)
         ^EventSubscription$Termination ended (.orElseThrow (.termination subscription))
         cause (.orElse (.cause ended) nil)
         state (stream-state stream)
         ^PaneOutputDecoder decoder (:decoder @state)
-        outcome (cond-> {:reason (case (.name (.reason ended))
-                                   "CLOSED" :closed "COMPLETED" :completed
-                                   "CONTROL_EXIT" :control-exit
-                                   "TRANSPORT_FAILURE" :transport-failure
-                                   "PROTOCOL_FAILURE" :protocol-failure
-                                   :unknown)
+        outcome (cond-> {:reason (end-reason-keyword (.reason ended))
                          :loss (loss-data subscription)}
                   decoder (assoc :trailing-text
                                  (into {} (map (fn [[pane text]] [(.value ^PaneId pane) text]))
