@@ -271,15 +271,11 @@
           (doseq [^Thread worker workers] (.join worker 900)))))))
 
 (deftest termination-reason-mapping-is-exhaustive
-  (doseq [^io.github.libtmux.control.EventSubscription$EndReason reason
-          (io.github.libtmux.control.EventSubscription$EndReason/values)]
-    (is (keyword? (case (.name reason)
-                    "CLOSED" :closed "COMPLETED" :completed
-                    "CONTROL_EXIT" :control-exit
-                    "TRANSPORT_FAILURE" :transport-failure
-                    "PROTOCOL_FAILURE" :protocol-failure
-                    "UNKNOWN" :unknown))
-        (str "unmapped EndReason: " reason))))
+  (let [end-reason-keyword #'control/end-reason-keyword]
+    (doseq [^io.github.libtmux.control.EventSubscription$EndReason reason
+            (io.github.libtmux.control.EventSubscription$EndReason/values)]
+      (is (keyword? (end-reason-keyword reason))
+          (str "unmapped EndReason: " reason)))))
 
 (deftest perform-classifies-server-errors-and-includes-effects
   (let [perform! #'control/perform!]

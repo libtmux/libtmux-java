@@ -523,7 +523,7 @@
     :synchronize-panes :next-window :previous-window :last-window :set-history-limit
     :send-literal :send-keys :send-line :swap-panes :respawn
     :clear-history :copy-mode :exit-mode :mode :dead? :pipe-pane :stop-piping
-    :source-file :run-shell :detach-client :switch-client :set-option :unset-option
+    :detach-client :switch-client :set-option :unset-option
     :set-environment :unset-environment :remove-environment :set-hook :append-hook
     :unset-hook :set-buffer :show-buffer :delete-buffer :paste-buffer :buffers
     :signal-channel :capture :expand})
@@ -938,7 +938,7 @@
                     (capture-after-mutation! :split-pane created expected)))))))
 
 (defn rename! "Renames a session or window and captures its current data." [value name]
-  (require! :rename (string? name))
+  (require! :rename (no-nul? name))
   (let [reference (ref! :rename value [Session Window])]
     (execute! :rename :mutation
               #(let [renamed (rename-target! reference name)]
@@ -1021,7 +1021,7 @@
 
 (defn send-literal! "Sends literal text; completion does not mean application readiness.
   [[send-keys!]] sends key names; [[await-text!]] checks observed output." [pane text]
-  (require! :send-literal (string? text))
+  (require! :send-literal (no-nul? text))
   (let [^Pane pane (ref! :send-literal pane [Pane])]
     (execute! :send-literal :mutation #(.sendLiteral pane [text]))))
 (defn send-keys! "Sends an explicit vector of tmux key names.
