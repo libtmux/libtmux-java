@@ -543,6 +543,8 @@
                  (vec (drop (inc (.indexOf ^java.util.List respawn-cmd "--")) respawn-cmd)))))
         (doseq [[label f]
                 [["send-line! NUL" #(tmux/send-line! pane "a\u0000b")]
+                 ["send-literal! NUL" #(tmux/send-literal! pane "a\u0000b")]
+                 ["rename! NUL" #(tmux/rename! (first (tmux/sessions! server)) "a\u0000b")]
                  ["paste! NUL" #(tmux/paste! pane "a\u0000b")]
                  ["retitle! NUL" #(tmux/retitle! pane "a\u0000b")]]]
           (let [err (try (f) nil (catch clojure.lang.ExceptionInfo e e))]
@@ -643,7 +645,7 @@
     (is (= :unknown (:tmux/dispatch (ex-data err))))
     (is (= :possible (:tmux/effects (ex-data err)))))
   (let [translate #'tmux/translate]
-    (doseq [op [:break-pane :retitle :paste]]
+    (doseq [op [:break-pane :retitle :paste :source-file :run-shell]]
       (let [rej (translate op true (CommandRejectedException. "rejected" "cmd" 1 ["boom"]))
             closed (translate op true (ServerClosedException. "closed" DispatchOutcome/NOT_DISPATCHED))]
         (is (= :unknown (:tmux/dispatch (ex-data rej))) (str op " rejected"))
