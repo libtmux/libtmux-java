@@ -50,6 +50,7 @@
                                                  :event ev-renamed
                                                  :loss {:upstream/events 0}})))
     (is (false? (spec/conforms? :stream/event (assoc ev-renamed :event/fields {}))))
+    (is (false? (spec/conforms? :stream/event (assoc ev-renamed :event/value 123))))
     (is (false? (spec/conforms? :stream/event (dissoc ev-renamed :event/value))))
     (is (false? (spec/conforms? :stream/delivery {:stream/status :event
                                                   :event (assoc ev-renamed :event/fields {})}))))

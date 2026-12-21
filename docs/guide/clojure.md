@@ -502,7 +502,8 @@ and `:tmux/effects :none`. Inspect the sanitized subset with `tm/error-summary`.
   `:tmux/dispatch` before retrying.
 - `:tmux/cleanup-pending` — `close-runtime!` budget expired before worker
   cleanup finished.
-- `:tmux/failure` — fallback for any other unclassified `LibTmuxException`.
+- `:tmux/failure` — fallback for any other unclassified `LibTmuxException` in
+  `libtmux.core` (`libtmux.control` falls back to `:tmux/transport`).
 
 ## Startup time and AOT
 

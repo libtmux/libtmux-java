@@ -49,9 +49,17 @@ in the [main changelog](../CHANGELOG.md).
 
 ### Fixed
 
+- **`:source-file` and `:run-shell` report `:tmux/dispatch :unknown` and
+  `:tmux/effects :possible` on rejection or `NOT_DISPATCHED` closes, and
+  `rename!` / `send-literal!` reject NUL bytes before dispatch.**
+  Extracts `end-reason-keyword` so `control_test.clj` tests production code
+  directly, tightens `:event/value` to `(s/nilable string?)`, notes
+  `libtmux.control`'s `:tmux/transport` fallback in `docs/guide/clojure.md`,
+  and links `clojure-core-async-api.md` in `llms.txt`. (#354)
+
 - **Multi-step verbs `:break-pane`, `:retitle`, and `:paste` report
   `:tmux/dispatch :unknown` and `:tmux/effects :possible` on rejection or
-  `NOT_DISPATCHED` closes during follow-up steps.** Tightens `:tmux/window`,
+  `NOT_DISPATCHED` closes.** Tightens `:tmux/window`,
   `:tmux/session`, and `:tmux/client` in `libtmux.spec`, aligns
   `tm/error-summary` in `docs/guide/clojure.md`, and links
   `clojure-reference.md` and `clojure-api.md` in `llms.txt`. (#352)
