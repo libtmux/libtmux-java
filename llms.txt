@@ -26,6 +26,7 @@ version and breaking changes.
 - [docs/guide/clojure.md](docs/guide/clojure.md): Clojure captured-data facade and `core.async` adapter
 - [docs/guide/clojure-reference.md](docs/guide/clojure-reference.md): Clojure captured-value and control-event map keys
 - [docs/guide/clojure-api.md](docs/guide/clojure-api.md): generated Clojure API reference
+- [docs/guide/clojure-core-async-api.md](docs/guide/clojure-core-async-api.md): generated `core.async` adapter API reference
 
 ## Bindings & modules
 
