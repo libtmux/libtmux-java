@@ -26,6 +26,37 @@ release that first shipped the module.
 
 ## Unreleased
 
+### Changed
+
+- **The Scala effect packages rename to avoid shadowing root `cats` and `ox`.**
+  `libtmux-scala-cats` moves to `io.github.libtmux.scaladsl.catseffect` and
+  `libtmux-scala-ox` moves to `io.github.libtmux.scaladsl.oxdirect`, so plain
+  `import cats.*` and `import ox.*` work without `_root_.` even alongside
+  `import io.github.libtmux.scaladsl.*`. Also updates `module-tests/scala/*`
+  consumers to the current opaque-mirror, nullary-Cats, and `oxdirect` APIs.
+- **The Scala modules target Scala 3.9.0 LTS and cross-test with 3.10.1.**
+  Consumer builds and sbt cross-verification cover both lines; Dependabot keeps
+  the Gradle catalog on Scala 3.9.x.
+- **Scala builds enforce stricter compiler checks and TASTy compatibility
+  gates.** Library modules enable `-Yexplicit-nulls`, `-Wunused:all`,
+  `-Wsafe-init`, `-Wnonunit-statement`, and `-Wvalue-discard`, integration tests
+  enable `-Xcheck-macros`, and `check` runs both `japicmp` and `tasty-mima`
+  (with `tasty-query` 1.10.0) against the `0.1.0` baselines.
+
+### Added
+
+- **Scala guides add executed recipes and surface-hygiene checks.** Adds
+  `docs/guide/scala/recipes.md`, rewrites the Scala guides and runnable
+  examples around companion imports, mirrored value types, `FiniteDuration`, and
+  `Delivery`, and extends `DocumentationFactsTest` to reject pre-facade
+  patterns and unverified Scala version claims.
+
+### Fixed
+
+- **Generated Scaladoc translates Javadoc inline tags.** Converts `{@code}`,
+  `{@link}`, and `{@linkplain}` to Markdown code spans and prefixes multi-line
+  comment continuation lines with `* `.
+
 ## 0.1.4 — 2026-12-20
 
 Upgrades `libtmux-clojure` and `libtmux-clojure-core-async` with guarded
