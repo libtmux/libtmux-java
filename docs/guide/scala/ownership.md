@@ -8,16 +8,19 @@ client under its existing owner's control.
 `Server.start()` is the exception: it starts a private tmux server, and closing
 it ends that server and removes its directory, so
 `Using.resource(Server.start()) { server => ... }` leaves nothing behind.
-`cats.Server.start` does the same as a `Resource`.
+`catseffect.Server.start` does the same as a `Resource`.
 
 ## Direct-style scopes
 
 [`Server.open`][server] returns an opaque `Server`, bounded by `AutoCloseable`,
 for `scala.util.Using.resource` or an explicit `try`/`finally` scope — the
 bound is the type's own, so `close()` needs no forwarding of its own. Its
-`close` is idempotent. `Server.fromJava` borrows a client instead of owning
-one; closing that facade closes the Java client too, so a caller who only
-means to borrow keeps the original owner's `close()` as the one that matters.
+`close` is idempotent. `Server.borrow(java)(server => ...)` runs a callback
+against a Java client without taking ownership, so the Java client stays open
+under its original owner when the callback returns; it passes a borrowed
+`Server` into the callback rather than returning one, and the callback body
+should not call `server.close()` on it. `Server.adopt` transfers ownership, so
+closing the facade closes the Java client too.
 
 An opaque handle carries no Scala-side scope state of its own — no
 owned/closed/parent bookkeeping to keep in sync with Java's. Whether a call
@@ -27,11 +30,14 @@ facade adds.
 
 ## Effect scopes
 
-[`cats.Server.resource`][cats-server] acquires the client when its `Resource`
-runs. `cats.Server.fromJava` also returns a `Resource`, with borrowing
-semantics. Both scope the operations submitted through the returned facade.
-Release rejects new work, cancels queued and running operations, waits for their
-finalizers, and then closes the owned client if there is one.
+[`catseffect.Server.resource`][cats-server] acquires the client when its `Resource`
+runs. `catseffect.Server.borrow` also returns a `Resource` without closing the
+Java client on release; `catseffect.Server.adopt` closes the Java client on
+release. Both
+scope the operations submitted through the returned facade.
+Release rejects new work, cancels queued and running operations (without
+blocking teardown on non-interruptible child processes), and then closes the
+owned client if there is one.
 
 Returning a handle or an unevaluated effect from the resource body does not
 extend its lifetime. The handle's captured data remains available; executing
@@ -54,16 +60,17 @@ answers after that scope ends:
 
 <!-- snippet: scala-io: ownership-borrowed-client -->
 ```scala
-import _root_.cats.effect.{IO, Resource}
-import io.github.libtmux.{Server => JavaServer}
-import io.github.libtmux.scaladsl.cats.{config => _, *}
-import io.github.libtmux.scaladsl.cats.{Server => ScalaServer}
+import cats.effect.{IO, Resource}
+import io.github.libtmux.Server as JavaServer
+import io.github.libtmux.scaladsl.catseffect.Server as ScalaServer
 
 Resource
-  .make(IO.blocking(JavaServer.open(config)))(java => IO.blocking(java.close()))
+  .make(IO.blocking(JavaServer.open(config.asJava)))(java =>
+    IO.blocking(java.close())
+  )
   .use { java =>
-    ScalaServer.fromJava[IO](java).use { server =>
-      server.sessions().flatMap(values => IO(assert(values.nonEmpty)))
+    ScalaServer.borrow[IO](java).use { server =>
+      server.sessions.flatMap(values => IO(assert(values.nonEmpty)))
     }.flatMap(_ => IO.blocking(assert(java.isAlive())))
   }
 ```
@@ -77,9 +84,11 @@ index. Borrowing does not replace that identity by reacquiring the same
 textual ID. Refresh follows the Java contract and can return a pane through a
 different window occurrence.
 
-`.asJava` is the one escape hatch, on every handle, always public: opaque
-wrapping is free, so it is a zero-cost coercion, never a copy and never a
-second, more "unsafe" name to reach for. Code using the raw Java handle must
+`.asJava` is the one escape hatch on every wrapped handle and subsystem
+(`Server`, `Session`, `Window`, `Pane`, `Client`, `Channel`, `ControlClient`,
+and all nine subsystems), always public: opaque wrapping is free, so it is a
+zero-cost coercion, never a copy and never a second, more "unsafe" name to reach
+for. Code using the raw Java handle must
 still follow its ownership and threading contract. Reaching `.asJava` from an
 owned scope does not keep that client open past the Scala facade's own
 `close()`; reaching it from a borrowed scope does not make the Scala facade
@@ -87,11 +96,11 @@ its owner.
 
 ## Control attachments
 
-[`Control.attach`][control] on a captured session owns a separate process
-attachment to that capture's process, started by the session's transport.
-Both forms require tmux 3.7+ and a carrier-owned pinned socket before
-control initialization. `Control.attachUnfenced` selects the daemon answering
-at call time; it does not require a previously captured incarnation.
+[`ControlClient.attach`][control] on a captured session owns a separate
+process attachment to that capture's process, started by the session's
+transport. Both forms require tmux 3.7+ and a carrier-owned pinned socket before
+control initialization. `ControlClient.attachUnfenced` selects the daemon
+answering at call time; it does not require a previously captured incarnation.
 Releasing either stops its admitted requests before closing the attachment and
 preserves the daemon.
 
@@ -108,8 +117,8 @@ and the difference between a control acknowledgement and command completion.
 [server]:
   ../../../libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Server.scala
 [cats-server]:
-  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/cats/Server.scala
+  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Server.scala
 [control]:
-  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/cats/Control.scala
+  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/ControlClient.scala
 [observation]:
-  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/cats/Observation.scala
+  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Observation.scala

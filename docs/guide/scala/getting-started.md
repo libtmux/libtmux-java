@@ -1,7 +1,9 @@
 # Getting started
 
-The Scala facades need Scala 3.9 and JDK 25 or newer, and tmux 3.3a through
-3.8 on the machine they drive.
+The Scala facades need Scala 3.9+ LTS (cross-tested with 3.10.1) and JDK 25
+or newer, and tmux 3.3a through 3.8 on the machine they drive. The `0.1.4`
+release on Maven Central was built with Scala 3.10.1; use `3.10.1` for `0.1.4`
+and `3.9.0` (or newer) for the next release.
 
 ## Install
 
@@ -18,10 +20,13 @@ For a new sbt project, save this as `build.sbt`:
 
 <!-- snippet: scala-build: install-core -->
 ```sbt
-scalaVersion := "3.9.0"
+scalaVersion := "3.10.1"
 scalacOptions += "-release:25"
 libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.4"
 ```
+
+The `0.1.4` artifact on Maven Central was built with Scala `3.10.1`. The next
+release targets Scala `3.9.0` LTS and cross-builds on both `3.9.0` and `3.10.1`.
 
 For Cats Effect and FS2, or for Ox, add the matching module:
 
@@ -39,51 +44,45 @@ From Gradle or Maven, name the suffixed artifact directly:
 `io.github.libtmux:libtmux-scala_3:0.1.4`. The core facade depends on
 `libtmux` and the Scala 3 library, and on nothing else.
 
+## Packages
+
+The three modules live in `io.github.libtmux.scaladsl` (direct style),
+`io.github.libtmux.scaladsl.catseffect` (Cats Effect and FS2), and
+`io.github.libtmux.scaladsl.oxdirect` (Ox 1.x). None shadows root `cats` or
+`ox`, so `import cats.effect.IO` and `import ox.supervised` work directly
+without `_root_.` even alongside `import io.github.libtmux.scaladsl.*`.
+
 ## A first client
 
-Save this complete program as `src/main/scala/Main.scala`. It selects a fresh
-socket under `/tmp/libtmux-java-dev/`, creates a session with two panes, checks
-the captured layout, and stops its private daemon before closing the client.
-It reads tmux from `PATH`.
+Save this complete program as `src/main/scala/Main.scala`. It starts a private
+tmux server in a fresh temporary directory, creates a session with two panes,
+checks the captured layout, and stops the daemon and removes its directory
+before closing the client. It reads tmux from `PATH`.
 
 <!-- snippet: scala-main: getting-started-session -->
 ```scala
-import io.github.libtmux.{
-  Layout, ServerConfig, ServerEndpoint, SessionSpec, SplitSpec
+import io.github.libtmux.scaladsl.{
+  Layout, PaneStart, Server, SessionSpec, SplitSpec, TextOutcome
 }
-import io.github.libtmux.scaladsl.*
-import java.nio.file.{Files, Path}
+import scala.concurrent.duration.*
 import scala.util.Using
 
 object Main {
   def main(args: Array[String]): Unit = {
-    val root = Files.createDirectories(Path.of("/tmp/libtmux-java-dev"))
-    val directory = Files.createTempDirectory(root, "scala-start-")
-    val socket = directory.resolve("s")
-    val config = ServerConfig.builder()
-      .endpoint(ServerEndpoint.socketPath(socket))
-      .configFile(Path.of("/dev/null"))
-      .build()
-    Using.resource(Server.open(config)) { server =>
-      try {
-        val session = server.newSession(
-          SessionSpec.builder().named("scala-start").running("cat", "-").build()
-        )
-        val window = session.windows.head
-        val second = window.split(
-          SplitSpec.builder().running("cat", "-").build()
-        )
-        window.selectLayout(Layout.EVEN_HORIZONTAL)
-        second.select()
-        val panes = window.refresh().panes
-        assert(panes.size == 2)
-        assert(panes.exists(_.info.id().value() == second.info.id().value()))
-        println(s"created ${panes.size} panes")
-      } finally {
-        server.killServer()
-        Files.deleteIfExists(socket)
-        Files.deleteIfExists(directory)
-      }
+    Using.resource(Server.start()) { server =>
+      val session = server.newSession(
+        SessionSpec(name = Some("scala-start"), command = Seq("cat", "-"))
+      )
+      val window = session.windows.head
+      val second = window.split(SplitSpec(start = PaneStart.command("cat", "-")))
+      window.selectLayout(Layout.EvenHorizontal)
+      second.select()
+      val panes = window.refresh().panes
+      assert(panes.size == 2)
+      assert(panes.exists(_.id == second.id))
+      val outcome = second.awaitText("never", 50.millis)
+      assert(outcome == TextOutcome.TimedOut)
+      println(s"created ${panes.size} panes")
     }
   }
 }
@@ -97,19 +96,70 @@ $ sbt run
 
 The output includes `created 2 panes`. `window.refresh()` captures the pane
 list after the split; the original window's captured list still has one pane.
-`Using.resource` closes the library client. The separate `killServer` call
-stops the daemon because this program created and owns it. When connecting to
-an existing daemon, leave its lifetime with its owner and remove only sessions
-your application created.
+`Server.start()` starts a private daemon and `Using.resource` stops it and
+removes its directory on exit. When connecting to an existing daemon, use
+`Server.open(ServerConfig(...))` and leave the daemon's lifetime with its
+owner.
 
-Pane waits accept `scala.concurrent.duration.FiniteDuration`, converted at the
-boundary: `pane.awaitText("$", 5.seconds)`. Java `ServerConfig`, direct-style
-live-view waits, and Cats control attachment and acknowledgement parameters
-use `java.time.Duration`.
+### With Cats Effect
 
-Follow with [queries](query.md), [ownership](ownership.md), then
-[execution](execution.md). For immediate access without the facade, use the
-[direct Java guide](../scala.md).
+<!-- snippet: scala-io: getting-started-cats -->
+```scala
+import cats.effect.IO
+import io.github.libtmux.scaladsl.catseffect.Server
+
+Server.resource[IO](config).use { server =>
+  for {
+    sessions <- server.sessions
+    _ <- IO(assert(sessions.nonEmpty))
+  } yield ()
+}
+```
+
+### With Ox
+
+<!-- snippet: scala-sync: getting-started-ox -->
+```scala
+import io.github.libtmux.scaladsl.oxdirect.openInScope
+import ox.supervised
+
+supervised {
+  val server = openInScope(config)
+  assert(server.sessions().nonEmpty)
+}
+```
+
+## Conventions
+
+- **Named imports work.** Every operation is defined on its companion
+  (`Server`, `Session`, `Window`, `Pane`, `Client`, `ControlClient`, `Channel`,
+  and the nine subsystem companions), so
+  `import io.github.libtmux.scaladsl.{Server, SessionSpec}` resolves methods
+  without a wildcard import or shadowing workaround. `LiveView` lives in
+  `io.github.libtmux.scaladsl.live` and `Observation` lives in
+  `io.github.libtmux.scaladsl.streaming` (the Cats module re-exports its
+  versions from `io.github.libtmux.scaladsl.catseffect`).
+- **Strict equality works without extra imports.** Mirrored IDs, geometry types,
+  value records, and `PascalCase` enums (`TextOutcome.TimedOut`,
+  `Layout.EvenHorizontal`) carry `CanEqual` givens in their companions, so
+  `pane.id == other.id` compiles under `-language:strictEquality`.
+- **One duration type.** Every Scala wait, timeout, poll, and refresh parameter
+  accepts `scala.concurrent.duration.FiniteDuration`.
+- **Parentheses follow effects.** Pure captured readers (`session.windows`,
+  `pane.title`, `window.name`), metadata/plan readers (`Server.admissionBound`/
+  `config`/`identity`, `Batch.size`/`length`, `CommandChain.size`,
+  `Channel.name`), and handwritten local-state readers (`ControlClient.isAlive`/
+  `standardError`/`standardErrorTruncated`, `LiveView.current`/`isEnded`/
+  `cause`, `Observation.droppedCount`/`droppedBytes`/`retainedBytes`/`isClosed`/
+  `termination`) omit parentheses. Direct-style methods that reach tmux
+  (`server.panes()`, `window.refresh()`) keep `()`. Cats Effect methods return a
+  lazy `F[...]` value and omit empty `()` (`server.panes`, `window.refresh`;
+  `Pane[F].currentPath` also returns `F[java.nio.file.Path]` because decoding
+  can throw `UnencodableTextException`).
+
+Follow with [recipes](recipes.md), [queries](query.md),
+[ownership](ownership.md), then [execution](execution.md). For immediate
+access without the facade, use the [direct Java guide](../scala.md).
 
 ## Build from source
 
@@ -143,4 +193,4 @@ Begin with [direct-style `Server`][server] or [Cats `Server`][cats-server].
 [server]:
   ../../../libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Server.scala
 [cats-server]:
-  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/cats/Server.scala
+  ../../../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Server.scala

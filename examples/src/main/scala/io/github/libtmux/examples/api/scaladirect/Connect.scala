@@ -1,6 +1,6 @@
 package io.github.libtmux.examples.api.scaladirect
 
-import io.github.libtmux.scaladsl.*
+import io.github.libtmux.scaladsl.Server
 import scala.util.Using
 import scala.util.control.NonFatal
 

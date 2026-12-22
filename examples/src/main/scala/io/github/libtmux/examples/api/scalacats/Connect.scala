@@ -1,15 +1,14 @@
 package io.github.libtmux.examples.api.scalacats
 
-import io.github.libtmux.scaladsl.cats.*
-import _root_.cats.effect.{ExitCode, IO, IOApp}
-import _root_.cats.syntax.all.*
+import io.github.libtmux.scaladsl.catseffect.Server
+import cats.effect.{ExitCode, IO, IOApp}
 
 /** Connect to a private tmux server. */
 object Connect extends IOApp {
   def run(args: List[String]): IO[ExitCode] = {
     val program = Server.start[IO]().use { server =>
       for {
-        alive <- server.isAlive()
+        alive <- server.isAlive
         _ <- IO.println(s"connected=$alive")
       } yield ()
     }

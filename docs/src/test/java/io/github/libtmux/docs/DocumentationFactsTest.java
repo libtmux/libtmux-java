@@ -722,6 +722,93 @@ final class DocumentationFactsTest {
         assertEquals(Set.of(), named(bullet, "- **[`libtmux`](libtmux-bom/)** — a link to another directory\n"));
     }
 
+    /**
+     * Reader-facing Scala facade fences must use the facade surface rather than pre-upgrade
+     * shadowing workarounds, raw Java builders, {@code .equals(}, {@code scala.jdk} converters, or
+     * Scala 2 import syntax.
+     *
+     * <p>{@code docs/guide/scala.md} is exempt because it documents direct Java use without the
+     * facade.
+     */
+    @Test
+    void scalaFencesUseTheFacadeSurface() {
+        Pattern scalaFence = Pattern.compile("(?ms)^```scala\\s*\\n(.*?)^```");
+        List<Pattern> forbidden = List.of(
+                Pattern.compile("config\\s*=>\\s*_"),
+                Pattern.compile("\\.equals\\("),
+                Pattern.compile("\\.builder\\("),
+                Pattern.compile("\\bscala\\.jdk\\b"),
+                Pattern.compile("(?m)^\\s*import\\b[^\\n]*=>"),
+                Pattern.compile("(?m)^\\s*import\\b[^\\n]*\\._\\b"));
+        List<String> problems = new ArrayList<>();
+        for (String document : readerFacing()) {
+            if (document.equals("docs/guide/scala.md")) {
+                continue;
+            }
+            Matcher fence = scalaFence.matcher(read(document));
+            while (fence.find()) {
+                String body = fence.group(1);
+                for (Pattern pattern : forbidden) {
+                    Matcher hit = pattern.matcher(body);
+                    if (hit.find()) {
+                        problems.add(document + ": " + hit.group().strip());
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), problems, "reader-facing Scala fences reach past the facade surface");
+    }
+
+    /**
+     * Scala version claims in reader-facing docs must name compiler lines verified by the build
+     * catalog or the sbt consumer cross-build.
+     */
+    @Test
+    void documentedScalaVersionsMatchVerifiedLines() {
+        Set<String> verifiedLines = new TreeSet<>();
+        Matcher catalog = Pattern.compile("^scala\\s*=\\s*\"(3\\.[0-9]+)\\.[0-9]+\"", Pattern.MULTILINE)
+                .matcher(read("gradle/libs.versions.toml"));
+        assertTrue(catalog.find(), "gradle/libs.versions.toml names no Scala version");
+        verifiedLines.add(catalog.group(1));
+
+        Matcher cross = Pattern.compile("crossScalaVersions\\s*:=\\s*Seq\\(([^)]*)\\)")
+                .matcher(read("module-tests/sbt/build.sbt"));
+        if (cross.find()) {
+            Matcher ver = Pattern.compile("\"(3\\.[0-9]+)\\.[0-9]+\"").matcher(cross.group(1));
+            while (ver.find()) {
+                verifiedLines.add(ver.group(1));
+            }
+        }
+        Set<String> fullVerified = new TreeSet<>();
+        Matcher fullVer = Pattern.compile("\"(3\\.[0-9]+\\.[0-9]+)\"").matcher(read("module-tests/sbt/build.sbt"));
+        while (fullVer.find()) {
+            fullVerified.add(fullVer.group(1));
+        }
+
+        List<String> problems = new ArrayList<>();
+        Pattern sbtPin = Pattern.compile("scalaVersion\\s*:=\\s*\"([^\"]+)\"");
+        Pattern proseLine = Pattern.compile("\\bScala (3\\.[0-9]+)\\b");
+        for (String document : readerFacing()) {
+            String text = read(document);
+            Matcher pin = sbtPin.matcher(text);
+            while (pin.find()) {
+                if (!fullVerified.contains(pin.group(1))) {
+                    problems.add(document + " pins unverified scalaVersion " + pin.group(1));
+                }
+            }
+            Matcher prose = proseLine.matcher(text);
+            while (prose.find()) {
+                if (!verifiedLines.contains(prose.group(1))) {
+                    problems.add(document + " claims unverified Scala " + prose.group(1));
+                }
+            }
+        }
+        assertEquals(
+                List.of(),
+                problems,
+                "documented Scala versions disagree with verified compiler lines: " + verifiedLines);
+    }
+
     private static Stream<String> documents() {
         Stream<String> packages = PUBLISHED.stream().map(module -> module + "/README.md");
         return Stream.concat(

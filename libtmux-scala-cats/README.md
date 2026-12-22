@@ -19,8 +19,8 @@
 </div>
 
 [`Server.resource`][server] owns a client for the length of a `use`, and
-[`Control.attach`][control] observes tmux without blocking a thread. This
-optional module adds scoped execution and loss-aware control observations.
+[`ControlClient.attach`][control] observes tmux without blocking a thread.
+This optional module adds scoped execution and loss-aware control observations.
 
 `libtmux-scala` does not depend on Cats Effect or FS2.
 
@@ -35,6 +35,12 @@ API reference: [libtmux.org][reference] for the current trunk,
 
 **Contents** — [Quick start](#quick-start) · [Observe](#observe-tmux-change) ·
 [What it leaves out](#what-it-leaves-out) · [Support](#support-and-status)
+
+## Package layout
+
+This module lives in `io.github.libtmux.scaladsl.catseffect`, so it does not
+shadow root `cats`. Plain `import cats.effect.IO` works directly even alongside
+`import io.github.libtmux.scaladsl.*`.
 
 ## Quick start
 
@@ -52,13 +58,13 @@ for the duration of `use`, and the capture remains an ordinary vector:
 
 <!-- snippet: scala-io: cats-list-active-panes -->
 ```scala
-import _root_.cats.effect.IO
-import io.github.libtmux.scaladsl.cats.{config => _, *}
+import cats.effect.IO
+import io.github.libtmux.scaladsl.catseffect.Server
 
 Server.resource[IO](config).use { server =>
-  server.panes().flatMap { panes =>
-    val active = panes.filter(_.info.active())
-    IO.println(active.map(_.info.currentCommand()).mkString("\n"))
+  server.panes.flatMap { panes =>
+    val active = panes.filter(_.active)
+    IO.println(active.map(_.currentCommand).mkString("\n"))
   }
 }
 ```
@@ -67,34 +73,30 @@ It prints the current command of each active pane.
 
 ## Observe tmux change
 
-### [`Control.attach`][control]: observe a session rename
+### [`ControlClient.attach`][control]: observe a session rename
 
 Managed control requires tmux 3.7+ and a carrier-owned pinned socket. Register
 the subscription and start its reader before changing tmux state, and match the
-typed [`Notification`][notification] before acting on it:
+typed [`Notification`][notification] inside each `ControlEvent`:
 
 <!-- snippet: scala-io-control: cats-observe-session-rename -->
 ```scala
-import _root_.cats.effect.IO
-import _root_.cats.syntax.all._
-import io.github.libtmux.control.Notification
-import io.github.libtmux.scaladsl.cats.{config => _, *}
-import scala.concurrent.duration._
+import cats.effect.IO
+import io.github.libtmux.scaladsl.catseffect.{ControlClient, Notification, Server}
+import scala.concurrent.duration.*
 
 Server.resource[IO](config).use { server =>
-  server.sessions().flatMap { sessions =>
+  server.sessions.flatMap { sessions =>
     val session = sessions.head
     val name = "scala-cats-readme"
-    Control.attach[IO](session).use { control =>
-      control.events(16).use { observation =>
+    ControlClient.attach[IO](session).use { control =>
+      control.subscribeEvents(16).use { observation =>
         for {
-          received <- observation.stream
-            .map(Observation.value)
-            .unNone
-            .map(_.notification())
+          received <- observation.values
+            .map(_.notification)
             .collect { case event: Notification.SessionRenamed => event }
             .filter(event =>
-              event.session().value() == session.info.id().value() && event.name() == name
+              event.session == session.id && event.name == name
             )
             .take(1)
             .compile
@@ -102,7 +104,7 @@ Server.resource[IO](config).use { server =>
             .start
           renamed <- session.rename(name)
           event <- received.joinWithNever.timeout(1.second)
-          _ <- IO(assert(event.session().value() == renamed.info.id().value()))
+          _ <- IO(assert(event.session == renamed.id))
         } yield ()
       }
     }
@@ -116,12 +118,16 @@ no blocking pool.
 
 ### [`Observation`][observation]: a gap is an element
 
-`events` has bounded buffering, and a full buffer's next element is a gap:
+`subscribeEvents` has bounded buffering, and a full buffer's next element is a
+`Delivery.Gap`:
 
-- `Observation.value` drops the gap.
-- `Observation.kept` fails the read.
-- Check `droppedCount` and reacquire a snapshot when it increases. An event
-  stream cannot reconstruct dropped state.
+- `observation.values` (or `stream.values` / `delivery.toOption`) drops
+  the gap.
+- `observation.failOnGap` (or `stream.failOnGap` / `delivery.kept`) fails the
+  read.
+- Check `droppedCount` (returns `F[Long]`; `droppedBytes` and `retainedBytes`
+  likewise) and reacquire a snapshot when it increases. An event stream cannot
+  reconstruct dropped state.
 - A subscription does not reconnect.
 
 ## Subsystem handles
@@ -136,8 +142,8 @@ every other Cats operation, admission-bounded and cancellable:
 - [`Server.messageLog`][message-log], [`Server.prompt`][prompt],
   [`Server.keys`][keys]
 
-The direct-style facade returns the raw Java handle for these, since its calls
-block.
+The direct-style facade wraps the same nine subsystems with opaque handles whose
+calls block.
 
 ## What it leaves out
 
@@ -149,8 +155,8 @@ block.
 
 ## Support and status
 
-- **Scala 3.9**, and the same JDK and tmux range as
-  [`libtmux-scala`](../libtmux-scala/README.md).
+- **Scala 3.9+ LTS** (cross-tested on 3.10; `0.1.4` was built on 3.10.1), and
+  the same JDK and tmux range as [`libtmux-scala`](../libtmux-scala/README.md).
 - **Releases.** Releases are numbered `0.1.N`, and each release increments
   `N`. The API is not settled: any release may change or remove exported
   identifiers, and the changelog marks each break. Pin an exact version to
@@ -159,24 +165,26 @@ block.
 ## Documentation
 
 - The [Scala guides](../docs/guide/scala/getting-started.md) cover installation,
+  [recipes](../docs/guide/scala/recipes.md),
   [ownership](../docs/guide/scala/ownership.md),
   [execution](../docs/guide/scala/execution.md) and
   [streaming](../docs/guide/scala/streaming.md).
+- Runnable programs live in [`examples/`](../examples/).
 - The [direct-style facade](../libtmux-scala/README.md) introduces the handles.
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[buffers]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-buffers/
-[commands]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-commands/
-[control]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-control/
-[environment]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-environment/
-[hooks]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-hooks/
+[buffers]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-buffers/
+[commands]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-commands/
+[control]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-controlclient/
+[environment]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-environment/
+[hooks]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-hooks/
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-cats_3
-[keys]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-keys/
-[message-log]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-messagelog/
-[notification]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-notification-notification/
-[observation]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-observation/
-[options]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-options/
-[prompt]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-prompt/
+[keys]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-keys/
+[message-log]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-messagelog/
+[notification]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-notification/
+[observation]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-observation/
+[options]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-options/
+[prompt]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-prompt/
 [reference]: https://libtmux.org/en/scala/latest/reference/
-[server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-server/
-[shell]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-shell/
+[server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-server/
+[shell]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-shell/
