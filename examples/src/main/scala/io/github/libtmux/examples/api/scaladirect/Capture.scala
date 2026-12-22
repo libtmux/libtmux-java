@@ -1,7 +1,13 @@
 package io.github.libtmux.examples.api.scaladirect
 
-import io.github.libtmux.{SessionSpec, TextOutcome}
-import io.github.libtmux.scaladsl.*
+import io.github.libtmux.scaladsl.{
+  Pane,
+  Server,
+  Session,
+  SessionSpec,
+  TextOutcome,
+  Window
+}
 import scala.concurrent.duration.*
 import scala.util.Using
 import scala.util.control.NonFatal
@@ -12,17 +18,17 @@ object Capture {
     try {
       Using.resource(Server.start()) { server =>
         val session = server.newSession(
-          SessionSpec.builder().named("api-capture").running("/bin/sh").build()
+          SessionSpec(name = Some("api-capture"), command = Seq("/bin/sh"))
         )
         val pane = session.windows.head.panes.head
         pane.sendKeys(Vector("printf 'api-%s\\n' keys", "Enter"))
         require(
-          !pane.awaitText("api-keys", 5.seconds).equals(TextOutcome.TIMED_OUT),
+          pane.awaitText("api-keys", 5.seconds) != TextOutcome.TimedOut,
           "timed out waiting for keys output"
         )
         pane.sendLine("printf 'api-%s\\n' line")
         require(
-          !pane.awaitText("api-line", 5.seconds).equals(TextOutcome.TIMED_OUT),
+          pane.awaitText("api-line", 5.seconds) != TextOutcome.TimedOut,
           "timed out waiting for line output"
         )
         val lines = pane.capture()

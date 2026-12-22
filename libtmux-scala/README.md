@@ -19,8 +19,10 @@
 </div>
 
 Inspect and operate tmux through libtmux for Java with Scala collections.
-[`Server.panes`][server] returns an immutable `Vector` of handles, which are
-opaque aliases of the Java ones. The [Cats module][cats] adds scoped effects.
+[`Server.panes()`][server] returns an immutable `Vector` of handles, which are
+opaque aliases of the Java ones, alongside immutable `Batch` and `CommandChain`
+plans, typed `OptionKey` helpers, and `LiveView` snapshots. The [Cats
+module][cats] adds scoped effects.
 
 `io.github.libtmux:libtmux-scala_3` — the Scala artifacts are on Maven Central
 and release with the Java ones.
@@ -58,15 +60,15 @@ session:
 
 <!-- snippet: scala-sync: readme-inspect-panes -->
 ```scala
-import io.github.libtmux.scaladsl.{config => _, *}
+import io.github.libtmux.scaladsl.Server
 import scala.util.Using
 
 Using.resource(Server.open(config)) { server =>
   val panes = server.panes()
-  val named = panes.filter(_.info.title().nonEmpty)
-  val commands = named.map(_.info.currentCommand())
+  val named = panes.filter(_.title.nonEmpty)
+  val commands = named.map(_.currentCommand)
   assert(commands.size <= panes.size)
-  assert(panes.forall(p => p.window.info.context().equals(p.info.context())))
+  assert(panes.forall(p => p.window.context == p.info.context))
 }
 ```
 
@@ -90,7 +92,9 @@ The operation closes its client and leaves tmux running.
 
 ## Support and status
 
-- **Scala 3.9 and JDK 25 or newer.**
+- **Scala 3.9+ LTS and JDK 25 or newer.** The `0.1.4` release on Maven Central
+  was built on Scala 3.10.1; the next release targets Scala 3.9.0 and is
+  cross-tested with 3.10.1.
 - **tmux 3.3a through 3.8**, the Java library's range.
   [Compatibility](../docs/guide/scala/compatibility.md) has the detail.
 - **Releases.** Releases are numbered `0.1.N`, and each release increments
@@ -102,6 +106,8 @@ The operation closes its client and leaves tmux running.
 
 - [Getting started](../docs/guide/scala/getting-started.md): installation, a
   first owned client, and building from source.
+- [Recipes](../docs/guide/scala/recipes.md): short, runnable tasks for queries,
+  timeouts, plans, and watching.
 - [Queries](../docs/guide/scala/query.md): native collections, the typed field
   DSL and strict cardinality.
 - [Ownership](../docs/guide/scala/ownership.md): captured handles, borrowing and
@@ -110,20 +116,22 @@ The operation closes its client and leaves tmux running.
   effects and command outcomes.
 - [Streaming](../docs/guide/scala/streaming.md): subscriptions, cancellation and
   visible loss.
+- [Ox](../docs/guide/scala/ox.md): structured concurrency and cold `Flow`
+  streams.
 - [Compatibility](../docs/guide/scala/compatibility.md): compilers, runtimes and
   what CI runs.
 - [Examples](../examples/): runnable programs, each executed against a real
   tmux.
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-The [Java guide](../docs/guide/scala.md) shows direct Java use without the
-facade. Source contracts live beside [direct-style operations][source-server]
-and [Cats resources][cats-server]. For changes to existing APIs, see the
-repository's [migration notes](../MIGRATION.md).
+The [Scala index](../docs/guide/scala.md) covers both the facades and direct
+Java use without them. Source contracts live beside
+[direct-style operations][source-server] and [Cats resources][cats-server]. For
+changes to existing APIs, see the repository's [migration notes](../MIGRATION.md).
 
 [cats]: ../libtmux-scala-cats/README.md
 [cats-server]:
-  ../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/cats/Server.scala
+  ../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Server.scala
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala_3
 [pane]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-pane/
 [reference]: https://libtmux.org/en/scala/latest/reference/

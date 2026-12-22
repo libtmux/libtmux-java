@@ -340,8 +340,8 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/Connect.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.Connect",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Server",
-        "io.github.libtmux.scaladsl.cats.Server.resource"
+        "io.github.libtmux.scaladsl.catseffect.Server",
+        "io.github.libtmux.scaladsl.catseffect.Server.resource"
       ],
       "expectedOutput": "connected=true\n",
       "path": "src/main/scala/Connect.scala"
@@ -354,7 +354,7 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/ListSessions.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.ListSessions",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Server.sessions"
+        "io.github.libtmux.scaladsl.catseffect.Server.sessions"
       ],
       "expectedOutput": "sessions=work-one,work-two\n",
       "path": "src/main/scala/ListSessions.scala"
@@ -367,8 +367,8 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/ListWindows.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.ListWindows",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Server.windows",
-        "io.github.libtmux.scaladsl.cats.Session.windows"
+        "io.github.libtmux.scaladsl.catseffect.Server.windows",
+        "io.github.libtmux.scaladsl.catseffect.Session.windows"
       ],
       "expectedOutput": "windows=editor,editor,logs\nsession-windows=editor,logs\n",
       "path": "src/main/scala/ListWindows.scala"
@@ -381,8 +381,8 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/ListPanes.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.ListPanes",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Server.panes",
-        "io.github.libtmux.scaladsl.cats.Window.panes"
+        "io.github.libtmux.scaladsl.catseffect.Server.panes",
+        "io.github.libtmux.scaladsl.catseffect.Window.panes"
       ],
       "expectedOutput": "panes=4\nwindow-panes=2\n",
       "path": "src/main/scala/ListPanes.scala"
@@ -395,7 +395,7 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/NewSession.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.NewSession",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Server.newSession"
+        "io.github.libtmux.scaladsl.catseffect.Server.newSession"
       ],
       "expectedOutput": "created=api-session\n",
       "path": "src/main/scala/NewSession.scala"
@@ -408,7 +408,7 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/NewWindow.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.NewWindow",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Session.newWindow"
+        "io.github.libtmux.scaladsl.catseffect.Session.newWindow"
       ],
       "expectedOutput": "created=api-window\nwindows=api-window,editor,logs\n",
       "path": "src/main/scala/NewWindow.scala"
@@ -421,7 +421,7 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/Query.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.Query",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Server.sessions"
+        "io.github.libtmux.scaladsl.catseffect.Server.sessions"
       ],
       "expectedOutput": "matches=work-one\n",
       "path": "src/main/scala/Query.scala"
@@ -434,10 +434,10 @@
       "sourceFile": "examples/src/main/scala/io/github/libtmux/examples/api/scalacats/Capture.scala",
       "mainClass": "io.github.libtmux.examples.api.scalacats.Capture",
       "targets": [
-        "io.github.libtmux.scaladsl.cats.Pane.sendKeys",
-        "io.github.libtmux.scaladsl.cats.Pane.sendLine",
-        "io.github.libtmux.scaladsl.cats.Pane.awaitText",
-        "io.github.libtmux.scaladsl.cats.Pane.capture"
+        "io.github.libtmux.scaladsl.catseffect.Pane.sendKeys",
+        "io.github.libtmux.scaladsl.catseffect.Pane.sendLine",
+        "io.github.libtmux.scaladsl.catseffect.Pane.awaitText",
+        "io.github.libtmux.scaladsl.catseffect.Pane.capture"
       ],
       "expectedOutput": "api-keys\napi-line\n",
       "path": "src/main/scala/Capture.scala"

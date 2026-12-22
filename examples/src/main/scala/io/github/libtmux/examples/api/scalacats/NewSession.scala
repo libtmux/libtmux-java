@@ -1,9 +1,8 @@
 package io.github.libtmux.examples.api.scalacats
 
-import io.github.libtmux.{SessionSpec}
-import io.github.libtmux.scaladsl.cats.*
-import _root_.cats.effect.{ExitCode, IO, IOApp}
-import _root_.cats.syntax.all.*
+import io.github.libtmux.scaladsl.{SessionSpec}
+import io.github.libtmux.scaladsl.catseffect.Server
+import cats.effect.{ExitCode, IO, IOApp}
 
 /** Create a session running cat. */
 object NewSession extends IOApp {
@@ -11,11 +10,7 @@ object NewSession extends IOApp {
     val program = Server.start[IO]().use { server =>
       for {
         session <- server.newSession(
-          SessionSpec
-            .builder()
-            .named("api-session")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(name = Some("api-session"), command = Seq("/bin/cat"))
         )
         _ <- IO.println(s"created=${session.name}")
       } yield ()

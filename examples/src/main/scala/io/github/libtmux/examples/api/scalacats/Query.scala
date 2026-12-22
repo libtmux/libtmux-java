@@ -1,11 +1,15 @@
 package io.github.libtmux.examples.api.scalacats
 
-import io.github.libtmux.{SessionSpec, SplitSpec, WindowSpec}
-import io.github.libtmux.scaladsl.cats.*
-import io.github.libtmux.scaladsl.{Session as SessionFields}
-import io.github.libtmux.scaladsl.query.*
-import _root_.cats.effect.{ExitCode, IO, IOApp}
-import _root_.cats.syntax.all.*
+import io.github.libtmux.scaladsl.catseffect.{
+  Server,
+  Session,
+  SessionSpec,
+  SplitDirection,
+  PaneStart,
+  SplitSpec,
+  WindowSpec
+}
+import cats.effect.{ExitCode, IO, IOApp}
 
 /** Select sessions with a typed name filter. */
 object Query extends IOApp {
@@ -13,33 +17,33 @@ object Query extends IOApp {
     val program = Server.start[IO]().use { server =>
       for {
         workOne <- server.newSession(
-          SessionSpec
-            .builder()
-            .named("work-one")
-            .firstWindowNamed("editor")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(
+            name = Some("work-one"),
+            firstWindowName = Some("editor"),
+            command = Seq("/bin/cat")
+          )
         )
         _ <- workOne.windows.head.split(
-          SplitSpec.builder().toRight().running("/bin/cat").build()
+          SplitSpec(
+            direction = SplitDirection.Right,
+            start = PaneStart.command("/bin/cat")
+          )
         )
         _ <- workOne.newWindow(
-          WindowSpec
-            .builder()
-            .named("logs")
-            .running("/bin/cat")
-            .detached()
-            .build()
+          WindowSpec(
+            name = Some("logs"),
+            command = Seq("/bin/cat"),
+            detached = true
+          )
         )
         _ <- server.newSession(
-          SessionSpec
-            .builder()
-            .named("work-two")
-            .firstWindowNamed("editor")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(
+            name = Some("work-two"),
+            firstWindowName = Some("editor"),
+            command = Seq("/bin/cat")
+          )
         )
-        matches <- server.sessions(SessionFields.name.is("work-one"))
+        matches <- server.sessions(Session.name.is("work-one"))
         _ <- IO.println("matches=" + matches.map(_.name).sorted.mkString(","))
       } yield ()
     }

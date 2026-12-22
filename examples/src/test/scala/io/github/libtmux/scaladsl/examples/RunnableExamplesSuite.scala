@@ -1,7 +1,7 @@
 package io.github.libtmux.scaladsl.examples
 
-import _root_.cats.effect.{ExitCode, IOApp}
-import _root_.cats.effect.unsafe.implicits.global
+import cats.effect.{ExitCode, IOApp}
+import cats.effect.unsafe.implicits.global
 import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import java.lang.reflect.InvocationTargetException
 import java.nio.charset.StandardCharsets

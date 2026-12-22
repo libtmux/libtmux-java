@@ -693,7 +693,7 @@ captured `Vector` without asking tmux again:
 
 <!-- snippet: scala-sync: root-scala-query-panes -->
 ```scala
-import io.github.libtmux.scaladsl.{config => _, *}
+import io.github.libtmux.scaladsl.{Pane, Server}
 import io.github.libtmux.scaladsl.query.*
 import scala.util.Using
 
@@ -701,7 +701,7 @@ Using.resource(Server.open(config)) { server =>
   val panes = server.panes()
   val wide = panes.matching(Pane.width.atLeast(1) && Pane.active.isTrue)
   val expected = panes.filter { p =>
-    p.info.size().width() >= 1 && p.info.active()
+    p.size.width >= 1 && p.active
   }
   assert(wide == expected)
   assert(wide.exactlyOne.isRight)
@@ -719,12 +719,12 @@ and the capture it returns is an ordinary vector:
 
 <!-- snippet: scala-io: root-cats-active-panes -->
 ```scala
-import _root_.cats.effect.IO
-import io.github.libtmux.scaladsl.cats.{config => _, *}
+import cats.effect.IO
+import io.github.libtmux.scaladsl.catseffect.Server
 
 Server.resource[IO](config).use { server =>
-  server.panes().flatMap { panes =>
-    val active = panes.filter(_.info.active())
+  server.panes.flatMap { panes =>
+    val active = panes.filter(_.active)
     IO(assert(active.size == 1))
   }
 }
@@ -744,16 +744,14 @@ views can be coalesced:
 
 <!-- snippet: scala-sync-control: root-ox-live-view -->
 ```scala
-import _root_.ox.{supervised, useCloseableInScope}
-import io.github.libtmux.scaladsl.{config => _, *}
-import io.github.libtmux.scaladsl.live.LiveView
-import io.github.libtmux.scaladsl.ox.Flows
+import ox.supervised
+import io.github.libtmux.scaladsl.oxdirect.{Flows, liveViewInScope, openInScope}
 
 supervised {
-  val server = useCloseableInScope(Server.open(config))
-  val live = useCloseableInScope(LiveView.attach(server.sessions().head))
+  val server = openInScope(config)
+  val live = liveViewInScope(server.sessions().head)
   val first = Flows.liveView(live).take(1).runToList()
-  assert(first.head.snapshot.sessions().size() == 1)
+  assert(first.head.snapshot.sessions.size == 1)
 }
 ```
 
@@ -931,8 +929,8 @@ family of tmux libraries, alongside Python [libtmux][python-libtmux].
 [processtransport]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-transport-processtransport-processtransport/
 [python-libtmux]: https://github.com/tmux-python/libtmux
 [queries]: https://libtmux.org/en/java/latest/concepts/queries/
-[scala-cats-server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-cats-server/
-[scala-ox-flows]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-ox-flows/
+[scala-cats-server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-server/
+[scala-ox-flows]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-oxdirect-flows/
 [scala-reference]: https://libtmux.org/en/scala/latest/reference/
 [scala-server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-server/
 [selections]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-selections-selections/

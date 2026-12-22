@@ -1,10 +1,9 @@
 package io.github.libtmux.examples.api.scalacats
 
-import io.github.libtmux.{SessionSpec, TextOutcome}
-import io.github.libtmux.scaladsl.cats.*
+import io.github.libtmux.scaladsl.catseffect.*
 import scala.concurrent.duration.*
-import _root_.cats.effect.{ExitCode, IO, IOApp}
-import _root_.cats.syntax.all.*
+import cats.effect.{ExitCode, IO, IOApp}
+import cats.syntax.all.*
 
 /** Send input and wait for output before capturing the pane. */
 object Capture extends IOApp {
@@ -12,24 +11,24 @@ object Capture extends IOApp {
     val program = Server.start[IO]().use { server =>
       for {
         session <- server.newSession(
-          SessionSpec
-            .builder()
-            .named("api-capture")
-            .running("/bin/sh")
-            .build()
+          SessionSpec(name = Some("api-capture"), command = Seq("/bin/sh"))
         )
         pane = session.windows.head.panes.head
-        _ <- pane.sendKeys(Vector("printf 'api-%s\\n' keys", "Enter"))
+        _ <- pane.sendKeys("printf 'api-%s\\n' keys", "Enter")
         keys <- pane.awaitText("api-keys", 5.seconds)
-        _ <- IO.raiseWhen(keys.equals(TextOutcome.TIMED_OUT))(
-          new IllegalStateException("timed out waiting for keys output")
+        _ <- IO.raiseUnless(
+          keys == TextOutcome.Appeared || keys == TextOutcome.PresentAtEntry
+        )(
+          new IllegalStateException(s"waiting for keys output ended with $keys")
         )
         _ <- pane.sendLine("printf 'api-%s\\n' line")
         line <- pane.awaitText("api-line", 5.seconds)
-        _ <- IO.raiseWhen(line.equals(TextOutcome.TIMED_OUT))(
-          new IllegalStateException("timed out waiting for line output")
+        _ <- IO.raiseUnless(
+          line == TextOutcome.Appeared || line == TextOutcome.PresentAtEntry
+        )(
+          new IllegalStateException(s"waiting for line output ended with $line")
         )
-        lines <- pane.capture()
+        lines <- pane.capture
         _ <- Vector("api-keys", "api-line").traverse_ { expected =>
           IO.raiseUnless(lines.exists(_.trim.endsWith(expected)))(
             new IllegalStateException("capture is missing " + expected)

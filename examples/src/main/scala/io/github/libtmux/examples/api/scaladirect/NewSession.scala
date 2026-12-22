@@ -1,7 +1,6 @@
 package io.github.libtmux.examples.api.scaladirect
 
-import io.github.libtmux.{SessionSpec}
-import io.github.libtmux.scaladsl.*
+import io.github.libtmux.scaladsl.{Server, Session, SessionSpec}
 import scala.util.Using
 import scala.util.control.NonFatal
 
@@ -11,7 +10,7 @@ object NewSession {
     try {
       Using.resource(Server.start()) { server =>
         val session = server.newSession(
-          SessionSpec.builder().named("api-session").running("/bin/cat").build()
+          SessionSpec(name = Some("api-session"), command = Seq("/bin/cat"))
         )
         println(s"created=${session.name}")
       }
