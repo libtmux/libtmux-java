@@ -16,6 +16,8 @@ data class CatalogOperation(
     val summary: String = "",
     /** Names of the method's own type parameters, e.g. `["T"]` for `<T> Optional<T> get(OptionKey<T>)`. */
     val typeParameters: List<String> = emptyList(),
+    /** Javadoc `@throws` entries mapping exception FQN to description. */
+    val throws: Map<String, String> = emptyMap(),
 )
 
 /** One parameter of a [CatalogOperation], with the schema's nullability flag beside its spelling. */
@@ -61,6 +63,15 @@ private fun readOperation(node: JsonNode): CatalogOperation =
         varargs = node.path("varargs").asBoolean(false),
         summary = node.path("javadoc").path("summary").asText(""),
         typeParameters = node.path("typeParameters").map { it.requiredText("name") },
+        throws = node.path("javadoc").path("throws").let { throwsNode ->
+            if (!throwsNode.isObject) {
+                emptyMap()
+            } else {
+                val map = LinkedHashMap<String, String>()
+                throwsNode.properties().forEach { (k, v) -> map[k] = v.asText("") }
+                map
+            }
+        },
     )
 
 private fun JsonNode.required(field: String): JsonNode =

@@ -1,8 +1,6 @@
 package io.github.libtmux.consumer
 
-import io.github.libtmux.{ServerConfig, ServerEndpoint, SessionSpec, SplitSpec}
 import io.github.libtmux.scaladsl.*
-import io.github.libtmux.scaladsl.query.*
 import java.nio.file.{Files, Path}
 import java.util.Comparator
 import scala.util.Using
@@ -19,25 +17,24 @@ object CoreConsumer {
       )
     val root = Files.createDirectories(Path.of("/tmp/libtmux-java-test"))
     val directory = Files.createTempDirectory(root, "consumer-scala-")
-    val config = ServerConfig
-      .builder()
-      .endpoint(ServerEndpoint.socketPath(directory.resolve("s")))
-      .build()
+    val config = ServerConfig(
+      endpoint = ServerEndpoint.SocketPath(directory.resolve("s"))
+    )
     try
       Using.resource(Server.open(config)) { server =>
         val session = server.newSession(
-          SessionSpec.builder().named("consumer-core").running("cat").build()
+          SessionSpec(name = Some("consumer-core"), command = Seq("cat"))
         )
         val window = session.windows.head
-        val second = window.split(SplitSpec.builder().running("cat").build())
+        val second = window.split(SplitSpec(start = PaneStart.command("cat")))
         val panes = window.refresh().panes
         assert(panes.size == 2, "a split must leave two panes")
-        panes.matching(Pane.id.is(second.info.id.value())).exactlyOne match {
+        panes.matching(Pane.id.is(second.id)).exactlyOne match {
           case Right(pane) => assert(pane == second)
           case Left(error) => throw new AssertionError(error.toString)
         }
         assert(server.session("consumer-core").isDefined)
-        server.asJava.killServer()
+        server.killServer()
       }
     finally
       Using.resource(Files.walk(directory)) { paths =>

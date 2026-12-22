@@ -14,6 +14,77 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Breaking
+
+- **Parity renames, companion extensions, and opaque mirror aliases.** Renames
+  `Control` to `ControlClient` (reusing direct `ControlReply`), `LiveServer`
+  to `LiveView`, and `catseffect` package away from root `cats`; moves
+  re-exports and explicit `type` + singleton `val` opaque mirror aliases into
+  `catseffect/Reexports.scala` (preserving cross-module companion extensions);
+  drops the conflicting direct `LiveView.Capture` re-export; and drops empty
+  `()` from lazy `F[...]` calls.
+- **`LiveView[F]` class-level `Async[F]`.** Captures
+  `Async[F]` on `LiveView[F]` (matching `ControlClient[F]` and
+  `Observation[F, A]`) so `isEnded`, `cause`, and `currentCapture` require no
+  extra `Functor`/`Sync` givens.
+
+### Added
+
+- **Streaming UTF-8 decoding and `LiveView` parity.** Adds lazy
+  `decodeUtf8(maxTrackedPanes = 64)` uniformly on
+  `Stream[F, Delivery[PaneOutput]]` and `Observation[F, PaneOutput]` (via
+  `A =:= PaneOutput`), `LiveView[F].updatesAfter(epoch)`,
+  `LiveView[F].current`/`cause`, and `LiveView.attach(direct.Session, ...)`
+  overloads including `(anchor, refreshEvery, maxConcurrentCalls)`.
+- **Generated varargs convenience overloads.** Emits co-located varargs
+  overloads for trailing `List<String>` operations (`Server[F].variables`,
+  `Server[F].paneFields`, `Pane[F].variables`, `Keys[F].bind`, and 2+-word
+  `Hooks[F].set`/`append`) delegating to `Seq[String]` without changing JVM
+  signatures.
+- **`Server[F].cmd`, `Delivery` `Monad & Traverse`, and typed IDs.**
+  Handwrites all four `Server[F].cmd` overloads matching `Server[F].run`, adds
+  `Window[F].moveTo(session, WindowIndex | Int)` and
+  `ControlClient[F].watch(name, PaneId | WindowId | SessionId, format)`, adds
+  `Monad[Delivery] & Traverse[Delivery]` (with `@tailrec` `tailRecM`), splits
+  `Delivery[A]` `Eq`/`Hash`/`Show` into independent givens, and provides
+  `Hash`/`Show` for `ExitBehavior`, `PaneOutputDecoder`, and
+  `direct.live.LiveView.Capture` in `Instances`.
+
+### Changed
+
+- **Scala 3.9.0 LTS baseline and strict compiler checks.** Targets Scala 3.9.0
+  LTS (cross-tested on 3.10.1) with `-Yexplicit-nulls`, `-Wnonunit-statement`,
+  `-Wvalue-discard`, `-Wsafe-init`, `-Wunused:all`, and `-Werror`; suspends
+  throwing `CAPTURED` operations (`Pane[F].currentPath`) in `Execution.delay`.
+- **Effectful docs and `@throws` coverage.** Documents
+  `@throws io.github.libtmux.exception.ServerClosedException` (`raised in F`)
+  on generated Cats `READ`/`MUTATION` operations matching handwritten ops, and
+  notes direct `QueryTarget` parameterization on `catseffect/Reexports.scala`.
+
+### Fixed
+
+- **Post-close `ControlClient[F]` diagnostics and lazy FS2 `decodeUtf8`.**
+  Keeps `ControlClient[F].isAlive`, `standardError`, and
+  `standardErrorTruncated` readable after resource finalization (matching Java
+  and direct `ControlClient`), validates `require(maxTrackedPanes > 0)` inside
+  `Stream.suspend` without an intermediate `Vector` on EOF flush, and fixes
+  `catsForwards` to pass `generated` to `varargsConvenienceOverload`.
+- **Closed-scope fast-fail and permit safety.** Checks scope closure before
+  capacity in `Execution.waiting` and before empty-`argv` checks in
+  `Server[F].cmd`/`run` (via `Execution.delayIfOpen`) so closed servers raise
+  `ServerClosedException` (`NOT_DISPATCHED`), snapshots `argv` eagerly via
+  `toVector` in `Server[F].cmd`/`run` and `ControlClient[F].send`, validates
+  non-empty `argv` before acquiring permits,
+  checks `requireOpen()` before acquiring permits on `send`/`watch`/`unwatch`,
+  and reuses `Execution`'s `Async[F]` in `Server[F].control` and
+  `ControlClient.attach(Session[F], ...)`.
+- **Pure `Batch[F].length`, `IterableOnce` matching, and cleanup.** Computes
+  `Batch[F].length` purely without invoking `create()`, validates non-empty
+  `argv` in `Batch[F].add` and `CommandChain[F].step`, widens `matching` to
+  `IterableOnce`, shares `Execution.validateCapacity`, and documents
+  `@throws IllegalArgumentException` on `Server.{resource,start,borrow,adopt}`,
+  `ControlClient.send`, and all `LiveView.attach` overloads.
+
 ## 0.1.4 — 2026-12-20
 
 No entries for `libtmux-scala-cats`.

@@ -16,7 +16,16 @@ subprojects {
     dependencies { "implementation"(platform("io.github.libtmux:libtmux-bom:$libtmuxVersion")) }
 
     tasks.withType<ScalaCompile>().configureEach {
-        scalaCompileOptions.additionalParameters = listOf("-release:25", "-deprecation", "-feature", "-Werror")
+        scalaCompileOptions.additionalParameters = listOf(
+            "-release:25",
+            "-deprecation",
+            "-feature",
+            "-Werror",
+            "-language:strictEquality",
+            "-Wunused:all",
+            "-Wsafe-init",
+            "-Yexplicit-nulls",
+        )
     }
 }
 

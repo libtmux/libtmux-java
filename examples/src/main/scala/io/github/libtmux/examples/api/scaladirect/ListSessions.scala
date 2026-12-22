@@ -1,7 +1,15 @@
 package io.github.libtmux.examples.api.scaladirect
 
-import io.github.libtmux.{SessionSpec, SplitSpec, WindowSpec}
-import io.github.libtmux.scaladsl.*
+import io.github.libtmux.scaladsl.{
+  PaneStart,
+  Server,
+  Session,
+  SessionSpec,
+  SplitDirection,
+  SplitSpec,
+  Window,
+  WindowSpec
+}
 import scala.util.Using
 import scala.util.control.NonFatal
 
@@ -11,31 +19,31 @@ object ListSessions {
     try {
       Using.resource(Server.start()) { server =>
         val workOne = server.newSession(
-          SessionSpec
-            .builder()
-            .named("work-one")
-            .firstWindowNamed("editor")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(
+            name = Some("work-one"),
+            firstWindowName = Some("editor"),
+            command = Seq("/bin/cat")
+          )
         )
         workOne.windows.head.split(
-          SplitSpec.builder().toRight().running("/bin/cat").build()
+          SplitSpec(
+            direction = SplitDirection.Right,
+            start = PaneStart.command("/bin/cat")
+          )
         )
         workOne.newWindow(
-          WindowSpec
-            .builder()
-            .named("logs")
-            .running("/bin/cat")
-            .detached()
-            .build()
+          WindowSpec(
+            name = Some("logs"),
+            command = Seq("/bin/cat"),
+            detached = true
+          )
         )
         server.newSession(
-          SessionSpec
-            .builder()
-            .named("work-two")
-            .firstWindowNamed("editor")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(
+            name = Some("work-two"),
+            firstWindowName = Some("editor"),
+            command = Seq("/bin/cat")
+          )
         )
         println(
           "sessions=" + server.sessions().map(_.name).sorted.mkString(",")

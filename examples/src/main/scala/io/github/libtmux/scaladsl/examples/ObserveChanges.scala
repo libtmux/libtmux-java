@@ -1,13 +1,12 @@
 package io.github.libtmux.scaladsl.examples
 
-import _root_.cats.effect.{ExitCode, IO, IOApp, Resource}
-import _root_.cats.syntax.all._
-import io.github.libtmux.{ServerConfig, SessionSpec}
-import scala.jdk.OptionConverters._
-// Wildcard, not a named import: examples lives beside io.github.libtmux.scaladsl.cats, not inside
-// it, so its generated extension methods need an explicit import.
-import io.github.libtmux.scaladsl.cats.*
-import scala.concurrent.duration._
+import io.github.libtmux.scaladsl.catseffect.{
+  LiveView,
+  Server,
+  ServerConfig,
+  SessionSpec
+}
+import cats.effect.{ExitCode, IO, IOApp, Resource}
 
 /** Watches a session's live state as a `Signal`, reconciling it against a
   * window rename — the Cats module's live view is a thin `Signal` over Java's
@@ -19,50 +18,51 @@ object ObserveChanges extends IOApp {
 
   def run(config: ServerConfig): IO[Unit] =
     Server.resource[IO](config).use { server =>
-      server
-        .isAlive()
+      server.isAlive
         .flatMap(alive =>
           IO(require(alive, "example requires an existing tmux server"))
         ) *>
         Resource
           .make(
             server.newSession(
-              SessionSpec
-                .builder()
-                .named(ExampleRuntime.name("scala-events"))
-                .firstWindowNamed("observed")
-                .running("cat")
-                .build()
+              SessionSpec(
+                name = Some(ExampleRuntime.name("scala-events")),
+                firstWindowName = Some("observed"),
+                command = Seq("cat")
+              )
             )
-          )(_.kill())
+          )(_.kill)
           .use { session =>
             val window = session.windows.head
-            LiveServer.attach[IO](session).use { live =>
+            LiveView.attach[IO](session).use { live =>
               for {
-                initial <- live.signal.get
+                initial <- live.current
                 _ <- window.rename("renamed")
-                observed <- live.signal.discrete
-                  .filter(_.epoch() > initial.epoch())
+                observed <- live
+                  .updatesAfter(initial.epoch)
+                  .filter(view =>
+                    view.snapshot
+                      .window(window.info.context)
+                      .exists(_.name == "renamed")
+                  )
                   .take(1)
                   .compile
                   .lastOrError
                   .timeoutTo(
-                    ExampleRuntime.deadline.toMillis.millis,
+                    ExampleRuntime.deadline,
                     IO.raiseError(new AssertionError("no newer view"))
                   )
-                failure <- live.failure
+                cause <- live.cause
                 _ <- IO {
                   assert(
-                    observed
-                      .snapshot()
-                      .window(window.info.context())
-                      .toScala
-                      .exists(_.name() == "renamed"),
+                    observed.snapshot
+                      .window(window.info.context)
+                      .exists(_.name == "renamed"),
                     "the live view did not observe the rename"
                   )
                   assert(
-                    failure.isEmpty,
-                    "the background poller must not have failed while still in use"
+                    cause.isEmpty,
+                    "the background listener must not have failed while still in use"
                   )
                 }
               } yield ()

@@ -145,6 +145,11 @@ tasks.named("check") { dependsOn(clojureIntegrationTest) }
 // it: under UTF-8 every assertion in it would pass for the wrong reason.
 tasks.named<Test>("test") { useJUnitPlatform { excludeTags("locale") } }
 
+tasks.named<ScalaCompile>("compileTestScala") {
+    scalaCompileOptions.additionalParameters =
+        scalaCompileOptions.additionalParameters.orEmpty() + listOf("-Xcheck-macros")
+}
+
 val localeTest =
     tasks.register<Test>("localeTest") {
         group = "verification"

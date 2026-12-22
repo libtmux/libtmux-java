@@ -21,6 +21,10 @@ updates:
     # never in such a hurry that it needs one.
     cooldown:
       default-days: 7
+    ignore:
+      # Keep Scala on the 3.9 LTS line until the next LTS is selected.
+      - dependency-name: "org.scala-lang:scala3-library_3"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: "uv"
     directory: "/scripts"
     schedule:

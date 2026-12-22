@@ -28,6 +28,8 @@ tasks.withType<ScalaCompile>().configureEach {
         "-Werror",
         "-release:25",
         "-language:strictEquality",
+        "-Wunused:all",
+        "-Wsafe-init",
         // TASTy records source positions; relative to the repository, a published jar names no path
         // on the machine that built it, and two machines build the same bytes.
         "-sourceroot",

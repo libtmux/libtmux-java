@@ -128,12 +128,15 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
                 return@joinToString "private[docs] object ${snippet.objectName} {\n${snippet.code}\n}\n"
             }
             val synchronous = snippet.mode == "sync" || snippet.mode == "sync-control"
-            val body = if (synchronous) "DocumentationRuntime.requireUnit {\n${snippet.code}\n}" else "{\n${snippet.code}\n}"
-            val result = if (synchronous) "Unit" else "_root_.cats.effect.IO[Unit]"
-            "private[docs] object ${snippet.objectName} {\ndef run(config: io.github.libtmux.ServerConfig): $result = $body\n}\n"
+            val body = if (synchronous) "DocumentationRuntime.requireUnit {\nval _ = config\n${snippet.code}\n}" else "{\nval _ = config\n${snippet.code}\n}"
+            val result = if (synchronous) "Unit" else "cats.effect.IO[Unit]"
+            val isDirectJava = snippet.id.startsWith("direct-java-")
+            val configType = if (isDirectJava) "io.github.libtmux.ServerConfig" else "io.github.libtmux.scaladsl.ServerConfig"
+            "private[docs] object ${snippet.objectName} {\ndef run(config: $configType): $result = $body\n}\n"
         }
         val cases = runnable.joinToString("\n") { snippet ->
-            val invoke = snippet.objectName + ".run(fixture.config)"
+            val configArg = if (snippet.id.startsWith("direct-java-")) "fixture.config" else "io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)"
+            val invoke = "${snippet.objectName}.run($configArg)"
             val body = when (snippet.mode) {
                 "main" -> "${snippet.objectName}.Main.main(Array.empty[String])"
                 "sync" -> "io.github.libtmux.scaladsl.fixture.OwnedTmux.use { fixture => $invoke }"
@@ -147,20 +150,21 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
                 "io-control" ->
                     "io.github.libtmux.scaladsl.fixture.OwnedTmux.use { fixture =>\n" +
                         "val program = $invoke.timeout(_root_.scala.concurrent.duration.FiniteDuration(15, java.util.concurrent.TimeUnit.SECONDS))\n" +
-                        "if (fixture.supportsControl) program.unsafeRunSync()(using _root_.cats.effect.unsafe.IORuntime.global)\n" +
+                        "if (fixture.supportsControl) program.unsafeRunSync()(using cats.effect.unsafe.IORuntime.global)\n" +
                         "else {\n" +
-                        "intercept[io.github.libtmux.exception.UnsupportedFeatureException](program.unsafeRunSync()(using _root_.cats.effect.unsafe.IORuntime.global))\n" +
+                        "intercept[io.github.libtmux.exception.UnsupportedFeatureException](program.unsafeRunSync()(using cats.effect.unsafe.IORuntime.global))\n" +
                         "assert(fixture.server.clients().isEmpty(), \"a refused snippet attached a client\")\n" +
                         "}\n}"
                 "io" ->
                     "io.github.libtmux.scaladsl.fixture.OwnedTmux.use { fixture =>\n" +
                         "val evaluated = new java.util.concurrent.atomic.AtomicBoolean(false)\n" +
-                        "$invoke.flatMap(_ => _root_.cats.effect.IO(evaluated.set(true)))\n" +
+                        "$invoke.flatMap(_ => cats.effect.IO(evaluated.set(true)))\n" +
                         ".timeout(_root_.scala.concurrent.duration.FiniteDuration(15, java.util.concurrent.TimeUnit.SECONDS))\n" +
-                        ".unsafeRunSync()(using _root_.cats.effect.unsafe.IORuntime.global)\n" +
+                        ".unsafeRunSync()(using cats.effect.unsafe.IORuntime.global)\n" +
                         "assert(evaluated.get(), \"IO snippet was not evaluated\")\n}"
                 else -> {
-                    val code = "{\nval config: io.github.libtmux.ServerConfig = null\n${snippet.code}\n}"
+                    val configType = if (snippet.id.startsWith("direct-java-")) "io.github.libtmux.ServerConfig" else "io.github.libtmux.scaladsl.ServerConfig"
+                    val code = "{\nval config: $configType = null\n${snippet.code}\n}"
                     "val errors = compileErrors(${quoted(code)})\n" +
                         "assert(errors.nonEmpty, \"snippet unexpectedly compiles\")\n" +
                         "assert(errors.contains(${quoted(snippet.detail)}), errors)"
@@ -238,10 +242,10 @@ $cases
         }
 
         const val RUNTIME = """
-package io.github.libtmux.scaladsl.docs
+package io.github.libtmux.docs.scaladsl
 
 private[docs] object DocumentationRuntime {
-  def requireUnit[A](value: A)(implicit evidence: A =:= Unit): Unit = evidence(value)
+  def requireUnit[A](value: A)(using evidence: A =:= Unit): Unit = evidence(value)
   private val ignored = Set(".git", ".gradle", ".bsp", ".metals", ".idea", "target", "build", "node_modules")
 
   def markdown(root: java.nio.file.Path): Vector[java.nio.file.Path] = {

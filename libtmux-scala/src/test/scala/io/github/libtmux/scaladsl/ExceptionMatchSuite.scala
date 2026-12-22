@@ -1,6 +1,6 @@
 package io.github.libtmux.scaladsl
 
-import io.github.libtmux.exception._
+import io.github.libtmux.exception.*
 import io.github.libtmux.transport.DispatchOutcome
 import munit.FunSuite
 

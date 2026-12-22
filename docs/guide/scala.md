@@ -2,15 +2,18 @@
 
 Scala callers can use the Java API directly or the
 [Scala facades](../../libtmux-scala/README.md): native collections, optional
-values and opaque handles, with separate Cats/FS2 and Ox modules. They target
-Scala 3.9 only and publish `_3` artifacts with the Java ones. Start with
-[getting started](scala/getting-started.md), then [queries](scala/query.md),
-[ownership](scala/ownership.md), [execution](scala/execution.md),
-[streaming](scala/streaming.md) and [compatibility](scala/compatibility.md).
+values and opaque handles, with separate Cats/FS2 and Ox modules. The next
+release targets Scala 3.9+ LTS (cross-tested with 3.10.1) and publishes `_3`
+artifacts with the Java ones; the released `0.1.4` artifact was built on
+Scala 3.10.1. Start with
+[getting started](scala/getting-started.md), then [recipes](scala/recipes.md),
+[queries](scala/query.md), [ownership](scala/ownership.md),
+[execution](scala/execution.md), [streaming](scala/streaming.md),
+[Ox](scala/ox.md) and [compatibility](scala/compatibility.md).
 
 Runnable programs for both facades live in
 [`examples/`](../../examples/): blocking workspace
-operations, bounded concurrent capture, notification loss and reconciliation,
+operations, bounded concurrent capture, live-view change observation,
 Cats Effect resource ownership and cancellation, and an Ox flow in a supervised
 fork.
 
@@ -35,8 +38,8 @@ collection. Finish with `toVector` to retain an immutable Scala sequence.
 <!-- snippet: scala-sync: direct-java-captured-panes -->
 ```scala
 import io.github.libtmux.{Pane_, Server}
-import scala.jdk.CollectionConverters._
-import scala.jdk.OptionConverters._
+import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
 import scala.util.Using
 
 Using.resource(Server.open(config)) { server =>
