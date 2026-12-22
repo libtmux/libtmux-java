@@ -26,6 +26,8 @@ release that first shipped the module.
 
 ## Unreleased
 
+## 0.1.5 — 2026-12-22
+
 ### Changed
 
 - **The Scala effect packages rename to avoid shadowing root `cats` and `ox`.**

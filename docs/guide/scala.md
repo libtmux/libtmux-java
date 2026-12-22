@@ -2,10 +2,9 @@
 
 Scala callers can use the Java API directly or the
 [Scala facades](../../libtmux-scala/README.md): native collections, optional
-values and opaque handles, with separate Cats/FS2 and Ox modules. The next
-release targets Scala 3.9+ LTS (cross-tested with 3.10.1) and publishes `_3`
-artifacts with the Java ones; the released `0.1.4` artifact was built on
-Scala 3.10.1. Start with
+values and opaque handles, with separate Cats/FS2 and Ox modules. It targets
+Scala 3.9+ LTS (cross-tested with 3.10.1) and publishes `_3` artifacts with
+the Java ones. Start with
 [getting started](scala/getting-started.md), then [recipes](scala/recipes.md),
 [queries](scala/query.md), [ownership](scala/ownership.md),
 [execution](scala/execution.md), [streaming](scala/streaming.md),
@@ -23,7 +22,7 @@ The Java artifact has no Scala binary-version suffix. Use a single `%`:
 
 <!-- snippet: scala-build: install-direct-java -->
 ```sbt
-libraryDependencies += "io.github.libtmux" % "libtmux" % "0.1.4"
+libraryDependencies += "io.github.libtmux" % "libtmux" % "0.1.5"
 ```
 
 Use `%%` for the Scala artifacts (`libtmux-scala`, `libtmux-scala-cats`,

@@ -41,7 +41,7 @@ API reference: [libtmux.org][reference] for the current trunk,
 
 <!-- snippet: scala-build: readme-install -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.5"
 ```
 
 From Gradle or Maven the coordinate is `io.github.libtmux:libtmux-scala_3`. The
@@ -92,9 +92,7 @@ The operation closes its client and leaves tmux running.
 
 ## Support and status
 
-- **Scala 3.9+ LTS and JDK 25 or newer.** The `0.1.4` release on Maven Central
-  was built on Scala 3.10.1; the next release targets Scala 3.9.0 and is
-  cross-tested with 3.10.1.
+- **Scala 3.9+ LTS and JDK 25 or newer.** Cross-tested with Scala 3.10.1.
 - **tmux 3.3a through 3.8**, the Java library's range.
   [Compatibility](../docs/guide/scala/compatibility.md) has the detail.
 - **Releases.** Releases are numbered `0.1.N`, and each release increments

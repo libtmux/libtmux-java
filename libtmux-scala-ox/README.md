@@ -51,7 +51,7 @@ shadow root `ox`. Plain `import ox.supervised` works directly even alongside
 
 <!-- snippet: scala-build: ox-readme-install -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.5"
 ```
 
 From Gradle or Maven the coordinate is `io.github.libtmux:libtmux-scala-ox_3`.

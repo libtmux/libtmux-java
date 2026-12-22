@@ -43,7 +43,7 @@ out](#what-it-leaves-out) · [Support](#support-and-status)
 <!-- snippet: skip: build configuration, not library code -->
 ```kotlin
 dependencies {
-    testImplementation(platform("io.github.libtmux:libtmux-bom:0.1.4"))
+    testImplementation(platform("io.github.libtmux:libtmux-bom:0.1.5"))
     testImplementation("io.github.libtmux:libtmux-junit5")
 }
 ```
