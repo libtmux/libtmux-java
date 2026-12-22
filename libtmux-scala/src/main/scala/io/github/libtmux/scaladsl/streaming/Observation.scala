@@ -273,11 +273,12 @@ object Observation {
   private[scaladsl] def mapped[J, T](
       sub: EventSubscription[J],
       wrap: J => T
-  ): Observation[T] =
+  ): Observation[T] = {
+    val poll: FiniteDuration => Option[Delivery[T]] = timeout =>
+      sub.next(timeout.toJava).toScala.map(Delivery.wrapMapped(_, wrap))
     new Observation(
       sub,
-      timeout =>
-        sub.next(timeout.toJava).toScala.map(Delivery.wrapMapped(_, wrap)),
+      poll,
       () => {
         val steps = sub.stream()
         new RawStream(
@@ -287,6 +288,7 @@ object Observation {
       },
       () => sub.close()
     )
+  }
 
   extension [A](steps: Iterator[Delivery[A]]) {
 
