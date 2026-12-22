@@ -21,7 +21,7 @@ import io.github.libtmux.transport.{
   ProcessTransport,
   TmuxTransport
 }
-import java.util.{List => JList, Optional}
+import java.util.{List as JList, Optional}
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 import munit.FunSuite
@@ -47,7 +47,7 @@ final class QueryInteropSuite extends FunSuite {
         override def close(): Unit = ()
       }
       val javaServer = fixture.own(JavaServer.using(fixture.config, counted))
-      val server = Server.fromJava(javaServer)
+      val server = Server.adopt(javaServer)
       val first = javaServer.sessions().get(0)
       val firstPane = first.windows().get(0).panes().get(0)
       firstPane.retitle("ScalaAlpha")
@@ -79,7 +79,7 @@ final class QueryInteropSuite extends FunSuite {
       val panes = windows.flatMap(_.panes)
       val clients = server.clients()
       val localRealmPane = Pane.wrap(
-        fixture.server.pane(panes.head.info.id).orElseThrow()
+        fixture.server.pane(panes.head.info.id.asJava).orElseThrow()
       )
       val before = calls.get()
       assertEquals(panes.size, 7)
@@ -121,7 +121,7 @@ final class QueryInteropSuite extends FunSuite {
       }
       assertEquals(
         Vector(panes.head, localRealmPane)
-          .matching(Expr(Pane_.id().is(panes.head.info.id.value()))),
+          .matching(Expr(Pane_.id().is(panes.head.info.id.value))),
         Vector(panes.head, localRealmPane)
       )
       assertEquals(
@@ -140,7 +140,7 @@ final class QueryInteropSuite extends FunSuite {
         sessions.matching(
           Expr(Session_.windows().any(Window_.index().is(4)))
         ),
-        sessions.filter(_.windows.exists(_.info.context.index().value() == 4))
+        sessions.filter(_.windows.exists(_.info.context.index.value == 4))
       )
       assertEquals(clients.nonEmpty, fixture.supportsControl)
       assertEquals(
@@ -207,6 +207,29 @@ final class QueryInteropSuite extends FunSuite {
         Fields.text[JavaPane]("pane_title", _ => "ScalaAlpha").is("ScalaAlpha")
       intercept[SchemaException](
         FilterJson.writeString(forged, LibTmuxModels.pane())
+      )
+      val paneExpr = Pane.id.is(panes.head.id)
+      assert(paneExpr.matches(panes.head))
+      assert(panes.head.matches(paneExpr))
+      assert(!paneExpr.matches(panes.last))
+      val winIdx = windows.head.info.context.index
+      assert(Window.index.is(winIdx).matches(windows.head))
+      assertEquals(
+        windows.matching(Window.index.is(winIdx)),
+        windows.filter(_.info.context.index == winIdx)
+      )
+      val firstTwoIds = panes.take(2).map(_.id)
+      assertEquals(
+        panes.matching(Pane.id.in(firstTwoIds)),
+        panes.filter(p => firstTwoIds.contains(p.id))
+      )
+      assertEquals(
+        panes.matching(Pane.id.in(firstTwoIds.head, firstTwoIds.last)),
+        panes.filter(p => firstTwoIds.contains(p.id))
+      )
+      assertEquals(
+        panes.matching(Pane.title.in("ScalaAlpha", "other")),
+        panes.filter(p => Set("ScalaAlpha", "other").contains(p.info.title))
       )
       assertEquals(calls.get(), before)
     }

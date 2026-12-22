@@ -276,7 +276,7 @@ jobs:
           p_kotlin=$!
           ./gradlew -p module-tests/scala run --stacktrace -PlibtmuxVersion="$VERSION" --no-daemon >"$RUNNER_TEMP/consumers/scala.log" 2>&1 &
           p_scala=$!
-          module-tests/sbt/sbtw -Dlibtmux.version="$VERSION" core/run cats/run ox/run direct/run >"$RUNNER_TEMP/consumers/sbt.log" 2>&1 &
+          module-tests/sbt/sbtw -Dlibtmux.version="$VERSION" '+core/run' '+cats/run' '+ox/run' '+direct/run' >"$RUNNER_TEMP/consumers/sbt.log" 2>&1 &
           p_sbt=$!
           ./gradlew -p module-tests/cli run --stacktrace -PlibtmuxVersion="$VERSION" --no-daemon >"$RUNNER_TEMP/consumers/cli.log" 2>&1 &
           p_cli=$!

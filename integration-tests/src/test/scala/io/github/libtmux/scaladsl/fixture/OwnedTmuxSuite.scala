@@ -1,11 +1,10 @@
 package io.github.libtmux.scaladsl.fixture
 
-import _root_.cats.effect.{Deferred, IO, Outcome, Resource}
-import _root_.cats.effect.unsafe.implicits.global
-import io.github.libtmux.control.ControlClient
+import cats.effect.{Deferred, IO, Outcome, Resource}
+import cats.effect.unsafe.implicits.global
 import java.nio.file.Files
 import munit.FunSuite
-import scala.jdk.CollectionConverters._
+import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 final class OwnedTmuxSuite extends FunSuite {

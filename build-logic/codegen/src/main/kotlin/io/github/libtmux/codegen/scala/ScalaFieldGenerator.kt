@@ -4,26 +4,35 @@ import io.github.libtmux.codegen.catalog.FieldRow
 
 /**
  * Generates `PaneFields`, `SessionFields`, `WindowFields` and `ClientFields` from the field catalog:
- * one `def` per row, forwarding to the Java descriptor (`Pane_.id()`, ...) the same catalog generates.
+ * one `val` per row, forwarding to the Java descriptor (`Pane_.id()`, ...) the same catalog generates.
  *
- * They live in their own package, `io.github.libtmux.scaladsl.generated`, rather than on the
- * handwritten `object Pane`: Scala 3 treats a class and an object as companions only when they share
- * a file, so `Pane.scala`'s `object Pane` re-exports them with `export generated.PaneFields.*`.
+ * Fields are parameterized on Scala handle types (`Pane`, `Session`, `Window`, `Client`) and use
+ * `IdField`/`IndexField` for typed identifier and window-index comparisons without `.value()`.
  */
 object ScalaFieldGenerator {
 
-    private data class Owner(val name: String, val javaAlias: String, val objectName: String)
+    private data class Owner(val name: String, val scalaHandle: String, val objectName: String)
 
     private val OWNERS = listOf(
-        Owner("Pane", "JavaPane", "PaneFields"),
-        Owner("Session", "JavaSession", "SessionFields"),
-        Owner("Window", "JavaWindow", "WindowFields"),
-        Owner("Client", "JavaClient", "ClientFields"),
+        Owner("Pane", "Pane", "PaneFields"),
+        Owner("Session", "Session", "SessionFields"),
+        Owner("Window", "Window", "WindowFields"),
+        Owner("Client", "Client", "ClientFields"),
     )
 
     private const val FIELDS = "_root_.io.github.libtmux.scaladsl.query.Fields"
 
-    /** One file: the four Java handle aliases imported once, then one `object ...Fields` per owner. */
+    private val ID_FIELDS: Map<Pair<String, String>, Pair<String, String>> = mapOf(
+        ("Pane" to "id") to ("PaneId" to "PaneId.formatOrString"),
+        ("Session" to "id") to ("SessionId" to "SessionId.formatOrString"),
+        ("Window" to "id") to ("WindowId" to "WindowId.formatOrString"),
+    )
+
+    private val INDEX_FIELDS: Map<Pair<String, String>, Pair<String, String>> = mapOf(
+        ("Window" to "index") to ("WindowIndex" to "WindowIndex.toIntOrSelf"),
+    )
+
+    /** One file: the Scala handle and ID aliases imported once, then one `object ...Fields` per owner. */
     fun combinedFields(rows: List<FieldRow>): String {
         val blocks = OWNERS.joinToString("\n\n") { fieldsObject(it, rows) }
         return """
@@ -31,11 +40,15 @@ object ScalaFieldGenerator {
             |
             |// Generated from field-catalog.tsv by build-logic/codegen (ScalaFieldGenerator). Not checked in.
             |
-            |import io.github.libtmux.{
-            |  Pane => JavaPane,
-            |  Session => JavaSession,
-            |  Window => JavaWindow,
-            |  Client => JavaClient
+            |import io.github.libtmux.scaladsl.{
+            |  Client,
+            |  Pane,
+            |  PaneId,
+            |  Session,
+            |  SessionId,
+            |  Window,
+            |  WindowId,
+            |  WindowIndex
             |}
             |
             |$blocks
@@ -47,23 +60,40 @@ object ScalaFieldGenerator {
         require(matching.isNotEmpty()) { "field-catalog.tsv has no rows for owner ${owner.name}" }
         val metamodel = "_root_.io.github.libtmux.${owner.name}_"
         val body = matching.joinToString("\n\n") { row ->
-            val type = wrapperType(row, owner.javaAlias)
-            val doc = if (row.javadoc.isEmpty()) "" else "  /** ${row.javadoc} */\n"
-            "$doc  def ${row.name}: $type =\n    new $type($metamodel.${row.name}())"
+            val key = owner.name to row.name
+            val doc = if (row.javadoc.isEmpty()) "" else "  /** ${ScalaOperationGenerator.translateJavadoc(row.javadoc)} */\n"
+            val idSpec = ID_FIELDS[key]
+            val idxSpec = INDEX_FIELDS[key]
+            when {
+                idSpec != null -> {
+                    val (idType, format) = idSpec
+                    val type = "$FIELDS.IdField[${owner.scalaHandle}, $idType]"
+                    "$doc  val ${row.name}: $type =\n    new $type($metamodel.${row.name}(), $format)"
+                }
+                idxSpec != null -> {
+                    val (idxType, toInt) = idxSpec
+                    val type = "$FIELDS.IndexField[${owner.scalaHandle}, $idxType]"
+                    "$doc  val ${row.name}: $type =\n    new $type($metamodel.${row.name}(), $toInt)"
+                }
+                else -> {
+                    val type = wrapperType(row, owner.scalaHandle)
+                    "$doc  val ${row.name}: $type =\n    new $type($metamodel.${row.name}())"
+                }
+            }
         }
         return "/** Typed fields for filtering captured ${owner.name.lowercase()} objects. */\n" +
             "object ${owner.objectName} {\n$body\n}"
     }
 
-    private fun wrapperType(row: FieldRow, javaOwner: String): String = when (row.kind) {
-        "TEXT" -> "$FIELDS.TextField[$javaOwner]"
-        "NUMBER" -> "$FIELDS.NumberField[$javaOwner]"
-        "FLAG" -> "$FIELDS.FlagField[$javaOwner]"
+    private fun wrapperType(row: FieldRow, scalaOwner: String): String = when (row.kind) {
+        "TEXT" -> "$FIELDS.TextField[$scalaOwner]"
+        "NUMBER" -> "$FIELDS.NumberField[$scalaOwner]"
+        "FLAG" -> "$FIELDS.FlagField[$scalaOwner]"
         "-" -> {
             val (kind, target) = row.relationTarget()
             when (kind) {
-                "to-many" -> "$FIELDS.ToManyRef[$javaOwner, Java$target]"
-                else -> "$FIELDS.ToOneRef[$javaOwner, Java$target]"
+                "to-many" -> "$FIELDS.ToManyRef[$scalaOwner, $target]"
+                else -> "$FIELDS.ToOneRef[$scalaOwner, $target]"
             }
         }
         else -> throw IllegalArgumentException("field-catalog.tsv kind must be TEXT, NUMBER, FLAG or -: ${row.kind}")

@@ -1,15 +1,15 @@
 package io.github.libtmux.scaladsl
 
-import _root_.cats.effect.IO
-import _root_.cats.effect.unsafe.implicits.global
-import io.github.libtmux.{ServerConfig, ServerEndpoint, SessionId}
+import cats.effect.IO
+import cats.effect.unsafe.implicits.global
+import io.github.libtmux.{ServerConfig, ServerEndpoint}
 import io.github.libtmux.exception.UnsupportedFeatureException
-import io.github.libtmux.scaladsl.cats.Control
+import io.github.libtmux.scaladsl.SessionId
+import io.github.libtmux.scaladsl.catseffect.ControlClient
 import java.nio.file.{Files, Path}
 import java.time.Duration
 import munit.FunSuite
-import scala.annotation.nowarn
-import scala.concurrent.duration._
+import scala.concurrent.duration.*
 
 /** Attaching a Cats control client to a real daemon below the floor is refused
   * as unsupported, promptly and twice over: a 3.0 or 3.1 daemon keeps the
@@ -53,11 +53,11 @@ final class OldDaemonControlSuite extends FunSuite {
         .defaultTimeout(Duration.ofSeconds(60))
         .build()
       for (_ <- 1 to 2) {
-        val attempt = Control
+        val attempt = ControlClient
           .attachUnfenced[IO](
-            config,
-            new SessionId("$0"),
-            Duration.ofSeconds(8)
+            io.github.libtmux.scaladsl.ServerConfig.fromJava(config),
+            SessionId("$0"),
+            8.seconds
           )
           .use(_ => IO.unit)
           .attempt
@@ -71,8 +71,8 @@ final class OldDaemonControlSuite extends FunSuite {
       }
     } finally {
       // A failing kill-server assertion must still allow socket cleanup.
-      (try raw(daemon, socket, "kill-server")
-      catch { case _: Throwable => () }): @nowarn("id=E235")
+      try raw(daemon, socket, "kill-server")
+      catch { case _: Throwable => () }
       Files.deleteIfExists(socket)
       Files.deleteIfExists(root)
     }

@@ -1,27 +1,29 @@
 package io.github.libtmux.scaladsl
 
-import _root_.cats.effect.{Deferred, IO}
-import _root_.cats.effect.unsafe.implicits.global
-import _root_.cats.syntax.all._
-import io.github.libtmux.{SessionId, WakeReason}
-import io.github.libtmux.control.{EventSubscription, Notification, PaneOutput}
-import io.github.libtmux.scaladsl.cats.{Control, Observation}
+import cats.effect.{Deferred, IO}
+import cats.effect.unsafe.implicits.global
+import cats.syntax.all.*
+import io.github.libtmux.WakeReason
+import io.github.libtmux.control.EventSubscription
+import io.github.libtmux.scaladsl.catseffect.ControlClient
 import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import java.io.BufferedWriter
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.{ArrayBlockingQueue, CompletableFuture, TimeUnit}
 import munit.FunSuite
-import scala.concurrent.duration._
-import scala.jdk.CollectionConverters._
+import scala.concurrent.duration.*
+import scala.jdk.CollectionConverters.*
+import scala.jdk.DurationConverters.*
 
 final class ControlObservationSuite extends FunSuite {
   private val deadline = Duration.ofMillis(800)
+  private val deadlineFD: FiniteDuration = deadline.toScala
 
-  private def attach(fixture: OwnedTmux) = Control.attachUnfenced[IO](
-    fixture.config,
-    fixture.server.sessions().get(0).id(),
-    deadline
+  private def attach(fixture: OwnedTmux) = ControlClient.attachUnfenced[IO](
+    io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config),
+    SessionId(fixture.server.sessions().get(0).id().value()),
+    deadlineFD
   )
 
   // Observation.stream suspends the fiber on EventSubscription's callback-based onReady, not a
@@ -43,13 +45,13 @@ final class ControlObservationSuite extends FunSuite {
     loop(2000)
   }
 
-  private def writer(control: Control[IO]): AnyRef = {
-    val field = control.underlying.getClass.getDeclaredField("writer")
+  private def writer(control: ControlClient[IO]): AnyRef = {
+    val field = control.asJava.getClass.getDeclaredField("writer")
     field.setAccessible(true)
-    field.get(control.underlying)
+    field.get(control.asJava)
   }
 
-  private def written(control: Control[IO]): IO[Unit] = {
+  private def written(control: ControlClient[IO]): IO[Unit] = {
     val completed = new CompletableFuture[Unit]()
     val target = writer(control)
     val field = target.getClass.getDeclaredField("output")
@@ -68,7 +70,7 @@ final class ControlObservationSuite extends FunSuite {
     IO.fromCompletableFuture(IO.pure(completed))
   }
 
-  private def enqueued(control: Control[IO]): IO[Unit] = {
+  private def enqueued(control: ControlClient[IO]): IO[Unit] = {
     val completed = new CompletableFuture[Unit]()
     val target = writer(control)
     val field = target.getClass.getDeclaredField("waiting")
@@ -105,13 +107,13 @@ final class ControlObservationSuite extends FunSuite {
         .filter(_.getName.startsWith("libtmux-control"))
         .map(_.threadId())
         .toSet
-      var subscription: EventSubscription[PaneOutput] = null
+      var subscription: EventSubscription[?] = null
       attach(fixture)
         .use { control =>
           control
-            .output(16)
+            .subscribeOutput(16)
             .use { observation =>
-              subscription = observation.underlying
+              subscription = observation.asJava
               for {
                 _ <- IO {
                   val workers = Thread.getAllStackTraces
@@ -125,12 +127,12 @@ final class ControlObservationSuite extends FunSuite {
                   assertEquals(workers.size, 3)
                 }
                 first <- Deferred[IO, Unit]
-                reader <- observation.stream
-                  .map(Observation.value)
-                  .unNone
-                  .evalTap(output => IO(assertEquals(output.pane(), pane.id())))
+                reader <- observation.values
+                  .evalTap(output =>
+                    IO(assertEquals(output.pane, PaneId(pane.id())))
+                  )
                   .scan(Vector.empty[String])((parts, output) =>
-                    parts :+ output.data()
+                    parts :+ output.data
                   )
                   .evalTap(parts =>
                     if (parts.mkString.contains("chunk-"))
@@ -172,8 +174,8 @@ final class ControlObservationSuite extends FunSuite {
       )
       attach(fixture)
         .use { control =>
-          control.output(4).use { observation =>
-            val awaited = parked(observation.underlying)
+          control.subscribeOutput(4).use { observation =>
+            val awaited = parked(observation.asJava)
             for {
               reader <- observation.stream.compile.drain.start
               _ <- awaited
@@ -192,7 +194,7 @@ final class ControlObservationSuite extends FunSuite {
               )
               output <- next.joinWithNever
               _ <- IO(
-                assert(Observation.value(output).exists(_.data().nonEmpty))
+                assert(output.toOption.exists(_.data.nonEmpty))
               )
             } yield ()
           }
@@ -209,22 +211,22 @@ final class ControlObservationSuite extends FunSuite {
         "managed control requires tmux 3.7+"
       )
       val before = fixture.server.clients().size()
-      val acquisition = Control
+      val acquisition = ControlClient
         .attachUnfenced[IO](
-          fixture.config,
-          new SessionId("$2147483647"),
-          deadline
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config),
+          SessionId("$2147483647"),
+          deadlineFD
         )
       assertEquals(fixture.server.clients().size(), before)
       val failed =
         acquisition.use(_ => IO.unit).attempt.timeout(1.second).unsafeRunSync()
       assert(failed.isLeft)
       assertEquals(fixture.server.clients().size(), before)
-      val invalid = Control
+      val invalid = ControlClient
         .attachUnfenced[IO](
-          fixture.config,
-          new SessionId("$2147483647"),
-          deadline,
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config),
+          SessionId("$2147483647"),
+          deadlineFD,
           maxConcurrentCalls = 0
         )
         .use(_ => IO.unit)
@@ -232,6 +234,36 @@ final class ControlObservationSuite extends FunSuite {
         .timeout(1.second)
         .unsafeRunSync()
       assert(invalid.left.exists(_.isInstanceOf[IllegalArgumentException]))
+      assertEquals(fixture.server.clients().size(), before)
+      val invalidNegative = ControlClient
+        .attachUnfenced[IO](
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config),
+          SessionId("$2147483647"),
+          deadlineFD,
+          maxConcurrentCalls = -1
+        )
+        .use(_ => IO.unit)
+        .attempt
+        .timeout(1.second)
+        .unsafeRunSync()
+      assert(
+        invalidNegative.left.exists(_.isInstanceOf[IllegalArgumentException])
+      )
+      assertEquals(fixture.server.clients().size(), before)
+      val higherCapacity = ControlClient
+        .attachUnfenced[IO](
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config),
+          SessionId("$2147483647"),
+          deadlineFD,
+          maxConcurrentCalls = 5
+        )
+        .use(_ => IO.unit)
+        .attempt
+        .timeout(1.second)
+        .unsafeRunSync()
+      assert(
+        !higherCapacity.left.exists(_.isInstanceOf[IllegalArgumentException])
+      )
       assertEquals(fixture.server.clients().size(), before)
     }
   }
@@ -247,44 +279,44 @@ final class ControlObservationSuite extends FunSuite {
       attach(fixture)
         .use { control =>
           val slowCapacity = 2
-          (control.events(slowCapacity), control.events(16)).tupled.use {
-            case (slow, witness) =>
-              val names = Vector.tabulate(5)(index => "overflow-" + index)
-              val minimumExpectedLoss = (names.size - slowCapacity).toLong
-              for {
-                _ <- names.traverse_ { name =>
-                  for {
-                    received <- witness.stream
-                      .map(Observation.value)
-                      .unNone
-                      .filter(_.notification() match {
-                        case event: Notification.WindowRenamed =>
-                          event.name() == name
-                        case _ => false
-                      })
-                      .take(1)
-                      .compile
-                      .lastOrError
-                      .start
-                    reply <- control.acknowledge(
-                      Vector("rename-window", "-t", window.id().value(), name),
-                      deadline
-                    )
-                    _ <- IO(assert(reply.accepted))
-                    _ <- received.joinWithNever
-                  } yield ()
-                }
-                loss <- slow.droppedCount
-                snapshot <- IO.interruptible(fixture.server.snapshot())
-                _ <- IO {
-                  assert(
-                    loss >= minimumExpectedLoss,
-                    "loss=" + loss + ", expected at least " +
-                      minimumExpectedLoss
+          (
+            control.subscribeEvents(slowCapacity),
+            control.subscribeEvents(16)
+          ).tupled.use { case (slow, witness) =>
+            val names = Vector.tabulate(5)(index => "overflow-" + index)
+            val minimumExpectedLoss = (names.size - slowCapacity).toLong
+            for {
+              _ <- names.traverse_ { name =>
+                for {
+                  received <- witness.values
+                    .filter(_.notification match {
+                      case event: Notification.WindowRenamed =>
+                        event.name == name
+                      case _ => false
+                    })
+                    .take(1)
+                    .compile
+                    .lastOrError
+                    .start
+                  reply <- control.send(
+                    Vector("rename-window", "-t", window.id().value(), name),
+                    deadlineFD
                   )
-                  assertEquals(snapshot.windows().get(0).name(), names.last)
-                }
-              } yield ()
+                  _ <- IO(assert(reply.succeeded))
+                  _ <- received.joinWithNever
+                } yield ()
+              }
+              loss <- slow.droppedCount
+              snapshot <- IO.interruptible(fixture.server.snapshot())
+              _ <- IO {
+                assert(
+                  loss >= minimumExpectedLoss,
+                  "loss=" + loss + ", expected at least " +
+                    minimumExpectedLoss
+                )
+                assertEquals(snapshot.windows().get(0).name(), names.last)
+              }
+            } yield ()
           }
         }
         .timeout(1.second)
@@ -301,37 +333,38 @@ final class ControlObservationSuite extends FunSuite {
         "managed control requires tmux 3.7+"
       )
       val result = attach(fixture).allocated.flatMap { case (control, close) =>
-        control.output(4).allocated.flatMap { case (observation, unsubscribe) =>
-          val awaited = parked(observation.underlying)
-          (for {
-            reader <- observation.stream.compile.drain.start
-            _ <- awaited
-            _ <- control.acknowledge(Vector("wait-for", "owner-gate"), deadline)
-            dispatched <- IO(written(control))
-            escaped <- control
-              .acknowledge(
-                Vector("display-message", "-p", "escaped"),
-                deadline
-              )
-              .start
-            _ <- dispatched
-            _ <- close
-            outcome <- reader.join
-            escapedOutcome <- escaped.join
-            _ <- IO {
-              assert(outcome.isSuccess)
-              assert(escapedOutcome.isCanceled)
-              assert(observation.underlying.isClosed())
-            }
-          } yield ()).guarantee(unsubscribe *> close)
+        control.subscribeOutput(4).allocated.flatMap {
+          case (observation, unsubscribe) =>
+            val awaited = parked(observation.asJava)
+            (for {
+              reader <- observation.stream.compile.drain.start
+              _ <- awaited
+              _ <- control.send(Vector("wait-for", "owner-gate"), deadlineFD)
+              dispatched <- IO(written(control))
+              escaped <- control
+                .send(
+                  Vector("display-message", "-p", "escaped"),
+                  deadlineFD
+                )
+                .start
+              _ <- dispatched
+              _ <- close
+              outcome <- reader.join
+              escapedOutcome <- escaped.join
+              _ <- IO {
+                assert(outcome.isSuccess)
+                assert(escapedOutcome.isCanceled)
+                assert(observation.asJava.isClosed())
+              }
+            } yield ()).guarantee(unsubscribe *> close)
         }
       }
       result.timeout(1.second).unsafeRunSync()
       assert(fixture.server.isAlive())
       attach(fixture)
         .use { control =>
-          control.output(4).use { observation =>
-            val awaited = parked(observation.underlying)
+          control.subscribeOutput(4).use { observation =>
+            val awaited = parked(observation.asJava)
             for {
               reader <- observation.stream.compile.drain.attempt.start
               _ <- awaited
@@ -346,7 +379,7 @@ final class ControlObservationSuite extends FunSuite {
                   ),
                   outcome.toString
                 )
-                assert(observation.underlying.isClosed())
+                assert(observation.asJava.isClosed())
               }
             } yield ()
           }
@@ -375,18 +408,18 @@ final class ControlObservationSuite extends FunSuite {
       val program = attach(fixture)
         .use { control =>
           for {
-            rejected <- control.acknowledge(
+            rejected <- control.send(
               Vector("no-such-scala-command"),
-              deadline
+              deadlineFD
             )
-            accepted <- control.acknowledge(
+            accepted <- control.send(
               Vector("run-shell", script),
-              deadline
+              deadlineFD
             )
             _ <- IO {
-              assert(!rejected.accepted)
-              assert(!rejected.asJava.lines().isEmpty())
-              assert(accepted.accepted)
+              assert(!rejected.succeeded)
+              assert(rejected.lines.nonEmpty)
+              assert(accepted.succeeded)
               assert(!Files.exists(marker))
             }
             _ <- IO.interruptible(
@@ -419,19 +452,19 @@ final class ControlObservationSuite extends FunSuite {
       attach(fixture)
         .use { control =>
           for {
-            gate <- control.acknowledge(
+            gate <- control.send(
               Vector("wait-for", "queued-gate"),
-              deadline
+              deadlineFD
             )
-            _ <- IO(assert(gate.accepted))
+            _ <- IO(assert(gate.succeeded))
             dispatched <- IO(written(control))
             active <- control
-              .acknowledge(Vector("display-message", "-p", "active"), deadline)
+              .send(Vector("display-message", "-p", "active"), deadlineFD)
               .start
             _ <- dispatched
             admitted <- IO(enqueued(control))
             queued <- control
-              .acknowledge(Vector("display-message", "-p", "queued"), deadline)
+              .send(Vector("display-message", "-p", "queued"), deadlineFD)
               .start
             _ <- admitted
             _ <- queued.cancel
@@ -442,26 +475,26 @@ final class ControlObservationSuite extends FunSuite {
             )
             reply <- active.joinWithNever
             _ <- IO(assertEquals(reply.lines, Vector("active")))
-            following <- control.acknowledge(
+            following <- control.send(
               Vector("display-message", "-p", "following"),
-              deadline
+              deadlineFD
             )
             _ <- IO(assertEquals(following.lines, Vector("following")))
-            _ <- control.acknowledge(
+            _ <- control.send(
               Vector("wait-for", "active-gate"),
-              deadline
+              deadlineFD
             )
             dispatchedAgain <- IO(written(control))
             canceledActive <- control
-              .acknowledge(
+              .send(
                 Vector("display-message", "-p", "unanswered"),
-                deadline
+                deadlineFD
               )
               .start
             _ <- dispatchedAgain
             admittedAgain <- IO(enqueued(control))
             peer <- control
-              .acknowledge(Vector("display-message", "-p", "peer"), deadline)
+              .send(Vector("display-message", "-p", "peer"), deadlineFD)
               .attempt
               .start
             _ <- admittedAgain
@@ -472,7 +505,7 @@ final class ControlObservationSuite extends FunSuite {
             )
             peerOutcome <- peer.joinWithNever
             after <- control
-              .acknowledge(Vector("display-message", "-p", "after"), deadline)
+              .send(Vector("display-message", "-p", "after"), deadlineFD)
             _ <- IO {
               assert(activeOutcome.isCanceled)
               assertEquals(peerOutcome.map(_.lines), Right(Vector("peer")))
@@ -482,6 +515,83 @@ final class ControlObservationSuite extends FunSuite {
         }
         .timeout(1.second)
         .unsafeRunSync()
+    }
+  }
+
+  test(
+    "catseffect.Server.control supervises attach under Execution and send accepts varargs timeout"
+  ) {
+    OwnedTmux.use { fixture =>
+      assume(
+        fixture.supportsControl,
+        "managed control requires tmux 3.7+"
+      )
+      val closedPair = catseffect.Server
+        .resource[IO](
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+        )
+        .use { server =>
+          server.newSession("cats-ctrl-supervise").flatMap { session =>
+            server
+              .control(session, timeout = deadlineFD, maxConcurrentCalls = 2)
+              .use { control =>
+                control
+                  .send(deadlineFD, "display-message", "-p", "cats-varargs")
+                  .map(reply =>
+                    assertEquals(reply.lines, Vector("cats-varargs"))
+                  )
+              }
+              .as((server, session))
+          }
+        }
+        .unsafeRunSync()
+      val (closedServer, escapedSession) = closedPair
+      val afterClose = closedServer
+        .control(escapedSession)
+        .use(_ => IO.unit)
+        .attempt
+        .unsafeRunSync()
+      assert(
+        afterClose.left.exists(
+          _.isInstanceOf[io.github.libtmux.exception.ServerClosedException]
+        ),
+        s"expected ServerClosedException after Server close, got $afterClose"
+      )
+      scala.util.Using.resource(
+        Server.open(
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+        )
+      ) { directServer =>
+        val directSession = directServer.sessions().head
+        scala.util.Using.resource(directServer.control(directSession)) { ctrl =>
+          val reply =
+            ctrl.send(deadlineFD, "display-message", "-p", "direct-varargs")
+          assertEquals(reply.lines, Vector("direct-varargs"))
+        }
+      }
+      OwnedTmux.use { other =>
+        assume(other.supportsControl, "managed control requires tmux 3.7+")
+        val crossServer = (
+          catseffect.Server.resource[IO](
+            io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+          ),
+          catseffect.Server.resource[IO](
+            io.github.libtmux.scaladsl.ServerConfig.fromJava(other.config)
+          )
+        ).tupled
+          .use { case (serverA, serverB) =>
+            serverB.newSession("cats-other-server").flatMap { sessionFromB =>
+              serverA.control(sessionFromB).use(_ => IO.unit).attempt
+            }
+          }
+          .unsafeRunSync()
+        assert(
+          crossServer.left.exists(
+            _.isInstanceOf[IllegalArgumentException]
+          ),
+          s"expected cross-server IllegalArgumentException, got $crossServer"
+        )
+      }
     }
   }
 }
