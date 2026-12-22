@@ -25,8 +25,8 @@ Add `io.github.libtmux/libtmux-clojure-core-async` (Maven coordinate
 [Maven Central](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure-core-async)):
 
 ```edn
-{:deps {io.github.libtmux/libtmux-clojure {:mvn/version "0.1.4"}
-        io.github.libtmux/libtmux-clojure-core-async {:mvn/version "0.1.4"}}}
+{:deps {io.github.libtmux/libtmux-clojure {:mvn/version "0.1.5"}
+        io.github.libtmux/libtmux-clojure-core-async {:mvn/version "0.1.5"}}}
 ```
 
 To build from a `libtmux-java` checkout instead, install the modules into your

@@ -14,6 +14,8 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+## 0.1.5 — 2026-12-22
+
 ### Breaking
 
 - **Companion-scoped extensions and zero-cost opaque value mirrors.** Moves

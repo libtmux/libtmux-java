@@ -46,7 +46,7 @@ shadow root `cats`. Plain `import cats.effect.IO` works directly even alongside
 
 <!-- snippet: scala-build: cats-readme-install -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.5"
 ```
 
 From Gradle or Maven the coordinate is `io.github.libtmux:libtmux-scala-cats_3`.
@@ -155,7 +155,7 @@ calls block.
 
 ## Support and status
 
-- **Scala 3.9+ LTS** (cross-tested on 3.10; `0.1.4` was built on 3.10.1), and
+- **Scala 3.9+ LTS** (cross-tested with 3.10.1), and
   the same JDK and tmux range as [`libtmux-scala`](../libtmux-scala/README.md).
 - **Releases.** Releases are numbered `0.1.N`, and each release increments
   `N`. The API is not settled: any release may change or remove exported

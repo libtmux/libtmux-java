@@ -1,9 +1,7 @@
 # Getting started
 
 The Scala facades need Scala 3.9+ LTS (cross-tested with 3.10.1) and JDK 25
-or newer, and tmux 3.3a through 3.8 on the machine they drive. The `0.1.4`
-release on Maven Central was built with Scala 3.10.1; use `3.10.1` for `0.1.4`
-and `3.9.0` (or newer) for the next release.
+or newer, and tmux 3.3a through 3.8 on the machine they drive.
 
 ## Install
 
@@ -20,28 +18,25 @@ For a new sbt project, save this as `build.sbt`:
 
 <!-- snippet: scala-build: install-core -->
 ```sbt
-scalaVersion := "3.10.1"
+scalaVersion := "3.9.0"
 scalacOptions += "-release:25"
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala" % "0.1.5"
 ```
-
-The `0.1.4` artifact on Maven Central was built with Scala `3.10.1`. The next
-release targets Scala `3.9.0` LTS and cross-builds on both `3.9.0` and `3.10.1`.
 
 For Cats Effect and FS2, or for Ox, add the matching module:
 
 <!-- snippet: scala-build: install-cats -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-cats" % "0.1.5"
 ```
 
 <!-- snippet: scala-build: install-ox -->
 ```sbt
-libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.4"
+libraryDependencies += "io.github.libtmux" %% "libtmux-scala-ox" % "0.1.5"
 ```
 
 From Gradle or Maven, name the suffixed artifact directly:
-`io.github.libtmux:libtmux-scala_3:0.1.4`. The core facade depends on
+`io.github.libtmux:libtmux-scala_3:0.1.5`. The core facade depends on
 `libtmux` and the Scala 3 library, and on nothing else.
 
 ## Packages

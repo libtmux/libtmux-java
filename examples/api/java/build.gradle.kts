@@ -5,7 +5,7 @@ plugins {
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.libtmux:libtmux:0.1.4-SNAPSHOT")
+    implementation("io.github.libtmux:libtmux:0.1.5-SNAPSHOT")
 }
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(25)) } }
