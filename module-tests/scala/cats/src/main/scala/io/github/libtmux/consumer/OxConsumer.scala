@@ -1,9 +1,8 @@
 package io.github.libtmux.consumer
 
-import io.github.libtmux.ServerConfig
 import io.github.libtmux.scaladsl.*
 import io.github.libtmux.scaladsl.live.LiveView
-import io.github.libtmux.scaladsl.ox.Flows
+import io.github.libtmux.scaladsl.oxdirect.Flows
 import io.github.libtmux.exception.UnsupportedFeatureException
 import scala.util.{Failure, Success, Try, Using}
 
@@ -22,6 +21,6 @@ object OxConsumer {
         case Failure(_: UnsupportedFeatureException) => ()
         case Failure(other) => throw other
       }
-      server.asJava.killServer()
+      server.killServer()
     }
 }

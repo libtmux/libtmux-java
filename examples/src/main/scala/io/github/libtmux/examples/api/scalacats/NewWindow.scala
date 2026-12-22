@@ -1,9 +1,14 @@
 package io.github.libtmux.examples.api.scalacats
 
-import io.github.libtmux.{SessionSpec, SplitSpec, WindowSpec}
-import io.github.libtmux.scaladsl.cats.*
-import _root_.cats.effect.{ExitCode, IO, IOApp}
-import _root_.cats.syntax.all.*
+import io.github.libtmux.scaladsl.{
+  SessionSpec,
+  PaneStart,
+  SplitSpec,
+  WindowSpec,
+  SplitDirection
+}
+import io.github.libtmux.scaladsl.catseffect.Server
+import cats.effect.{ExitCode, IO, IOApp}
 
 /** Create a window and read the updated session. */
 object NewWindow extends IOApp {
@@ -11,38 +16,38 @@ object NewWindow extends IOApp {
     val program = Server.start[IO]().use { server =>
       for {
         workOne <- server.newSession(
-          SessionSpec
-            .builder()
-            .named("work-one")
-            .firstWindowNamed("editor")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(
+            name = Some("work-one"),
+            firstWindowName = Some("editor"),
+            command = Seq("/bin/cat")
+          )
         )
         _ <- workOne.windows.head.split(
-          SplitSpec.builder().toRight().running("/bin/cat").build()
+          SplitSpec(
+            direction = SplitDirection.Right,
+            start = PaneStart.command("/bin/cat")
+          )
         )
         _ <- workOne.newWindow(
-          WindowSpec
-            .builder()
-            .named("logs")
-            .running("/bin/cat")
-            .detached()
-            .build()
+          WindowSpec(
+            name = Some("logs"),
+            command = Seq("/bin/cat"),
+            detached = true
+          )
         )
         _ <- server.newSession(
-          SessionSpec
-            .builder()
-            .named("work-two")
-            .firstWindowNamed("editor")
-            .running("/bin/cat")
-            .build()
+          SessionSpec(
+            name = Some("work-two"),
+            firstWindowName = Some("editor"),
+            command = Seq("/bin/cat")
+          )
         )
         found <- server.session("work-one")
         session <- IO.fromOption(found)(
           new IllegalStateException("missing work-one")
         )
         window <- session.newWindow(
-          WindowSpec.builder().named("api-window").running("/bin/cat").build()
+          WindowSpec(name = Some("api-window"), command = Seq("/bin/cat"))
         )
         _ <- IO.println(s"created=${window.name}")
         updated <- server.session("work-one")

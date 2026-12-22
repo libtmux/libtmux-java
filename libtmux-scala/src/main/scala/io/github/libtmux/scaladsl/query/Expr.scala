@@ -1,22 +1,70 @@
 package io.github.libtmux.scaladsl.query
 
-import io.github.libtmux.query.{FilterExpr => JavaFilterExpr}
+import io.github.libtmux.{
+  Client as JavaClient,
+  Pane as JavaPane,
+  Session as JavaSession,
+  Window as JavaWindow
+}
+import io.github.libtmux.query.FilterExpr as JavaFilterExpr
+import io.github.libtmux.scaladsl.{Client, Pane, Session, Window}
 
-/** A filter over `T`, both runnable and readable, opaque over Java's own
-  * `FilterExpr[T]` — lossless by construction, the same reasoning
-  * [[io.github.libtmux.scaladsl.Pane]] and its siblings rest on. `T` is the raw
-  * Java handle type a Java field metamodel (`Pane_`, `Session_`, ...) is built
-  * over, not this facade's opaque one: a query is a Java-shaped value that this
-  * facade's own `.matching` extensions apply to captured Scala handles.
+/** Typeclass bridging a Scala handle type `S` (`Pane`, `Session`, `Window`, or
+  * `Client`) to the Java handle type `Java` expected by Java's `FilterExpr`.
+  * Closed to the four wrapped handles so queries cannot target arbitrary types.
   */
-opaque type Expr[T] = JavaFilterExpr[T]
+sealed trait QueryTarget[S] {
+  type Java
+  def toJava(value: S): Java
+}
+
+object QueryTarget {
+
+  /** Refines [[QueryTarget]] with its associated Java handle type `J`. */
+  type Aux[S, J] = QueryTarget[S] { type Java = J }
+
+  given Aux[Pane, JavaPane] = new QueryTarget[Pane] {
+    type Java = JavaPane
+    def toJava(value: Pane): JavaPane = value.asJava
+  }
+
+  given Aux[Session, JavaSession] = new QueryTarget[Session] {
+    type Java = JavaSession
+    def toJava(value: Session): JavaSession = value.asJava
+  }
+
+  given Aux[Window, JavaWindow] = new QueryTarget[Window] {
+    type Java = JavaWindow
+    def toJava(value: Window): JavaWindow = value.asJava
+  }
+
+  given Aux[Client, JavaClient] = new QueryTarget[Client] {
+    type Java = JavaClient
+    def toJava(value: Client): JavaClient = value.asJava
+  }
+}
+
+/** A filter over a Scala handle `T` (`Pane`, `Session`, `Window`, or `Client`),
+  * opaque over Java's `FilterExpr` with zero allocation.
+  */
+opaque type Expr[T] = JavaFilterExpr[?]
 
 object Expr {
 
-  /** Wraps an existing Java expression, such as one a typed field method
-    * already produced.
-    */
-  def apply[T](java: JavaFilterExpr[T]): Expr[T] = java
+  given [T]: CanEqual[Expr[T], Expr[T]] = CanEqual.derived
+
+  /** Wraps an existing Java expression for the matching Scala handle `T`. */
+  def apply[T, J](java: JavaFilterExpr[J])(using
+      QueryTarget.Aux[T, J]
+  ): Expr[T] = java
+
+  private[scaladsl] def unsafeWrap[T](java: JavaFilterExpr[?]): Expr[T] = java
+
+  private[scaladsl] def testJava[T](e: Expr[T], javaValue: Any): Boolean =
+    rawJava(e).test(javaValue)
+
+  private[query] def rawJava[T](e: Expr[T]): JavaFilterExpr[Any] =
+    e.asInstanceOf[JavaFilterExpr[Any]]
 
   // Nested, not top-level: extension-method implicit scope for Expr[X] only reaches Expr's own
   // companion (found regardless of the caller's package), never a plain top-level def in this
@@ -24,16 +72,16 @@ object Expr {
   // otherwise need an explicit import for every one of these.
   extension [T](e: Expr[T]) {
 
-    /** The underlying Java expression. Opaque wrapping is free, so this never
-      * copies anything.
+    /** The underlying Java expression, typed for the corresponding Java handle.
       */
-    def asJava: JavaFilterExpr[T] = e
+    def asJava(using t: QueryTarget[T]): JavaFilterExpr[t.Java] =
+      e.asInstanceOf[JavaFilterExpr[t.Java]]
 
     def &&(other: Expr[T]): Expr[T] =
-      (e: JavaFilterExpr[T]).and(other: JavaFilterExpr[T])
+      rawJava(e).and(rawJava(other))
     def ||(other: Expr[T]): Expr[T] =
-      (e: JavaFilterExpr[T]).or(other: JavaFilterExpr[T])
-    def unary_! : Expr[T] = (e: JavaFilterExpr[T]).negate()
+      rawJava(e).or(rawJava(other))
+    def unary_! : Expr[T] = rawJava(e).negate()
 
     /** `&&`, spelled out. */
     def and(other: Expr[T]): Expr[T] = e && other
@@ -45,9 +93,10 @@ object Expr {
     def not: Expr[T] = !e
 
     /** Renders this expression as inspectable text. */
-    def describe: String = (e: JavaFilterExpr[T]).describe()
+    def describe: String = rawJava(e).describe()
 
-    /** Evaluates this expression against one value, with no tmux I/O. */
-    def matches(value: T): Boolean = (e: JavaFilterExpr[T]).test(value)
+    /** Evaluates this expression against one Scala handle, with no tmux I/O. */
+    def matches(value: T)(using t: QueryTarget[T]): Boolean =
+      asJava.test(t.toJava(value))
   }
 }

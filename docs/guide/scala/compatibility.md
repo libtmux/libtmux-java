@@ -5,9 +5,10 @@ they meet the same gates the Java library does.
 
 ## Compilers and runtimes
 
-Scala 3.9 only — there is no 2.13 build — compiled to JDK 25 bytecode. CI runs
-the facades' unit suites, their real-tmux suites, the documented Scala examples
-and the runnable programs on JDK 25 and 27 on Linux.
+Scala 3.9+ LTS (cross-tested with Scala 3.10.1) — there is no 2.13 build —
+compiled to JDK 25 bytecode. CI runs the facades' unit suites, their real-tmux
+suites, the documented Scala examples and the runnable programs on JDK 25 and
+27 on Linux. The `0.1.4` release on Maven Central was built on Scala 3.10.1.
 
 Every lane of the [tmux matrix][tmux-matrix] runs the real-tmux suites against
 its own tmux: `3.3a`, `3.4`, `3.5`, `3.6`, `3.6a`, `3.7`, `3.7a`, `3.7b`, `3.7c` and `3.8`.
@@ -26,23 +27,34 @@ on Jackson, JUnit, Kotlin, MCP or the workspace packages.
 
 The Scala artifacts release with the Java ones, at the same version, in the
 same Central deployment, signed and attested alike. `libtmux-bom` manages them
-too, so one BOM version selects a matching Java and Scala set.
+too, so one BOM version selects a matching Java and Scala set. Older LTS
+compiler lines cannot consume TASTy emitted by Scala 3.9.0.
 
 ## The generated and handwritten surface
 
 Every direct-style extension method and Cats per-operation forward that reaches
 tmux is generated from the operation catalog `libtmux` ships, by
 [`ScalaOperationGenerator`][generator] — never hand-copied per method, so it
-cannot drift from what Java exposes. `WAIT`, `STREAM` and `LIFECYCLE`
-operations are written by hand, for their cancellation or resource scoping:
-`Server.open`/`fromJava`/`within`/`control`, `Pane.awaitText`/`run`/`await`,
-`LiveView`, `LiveServer`, and both modules' `Observation`.
+cannot drift from what Java exposes. Wait, streaming, and lifecycle operations
+are written by hand, for their cancellation or resource scoping:
+`Server.open`/`start`/`borrow`/`adopt`/`within`/`control`/`cmd`/`run`/`batch`/
+`batchReservingCapacity`/`chain`/`chainReservingCapacity`/`channel`,
+`Pane.awaitText`/`watchText`/`run`/`runHere`/`await`/`batch`/`sendKeys`/
+`sendLiteral`/`respawn`, `Window.moveTo`, `Options` typed overloads,
+`Channel` (`name`/`signal`/`await`/`awaitReservingCapacity`/`drain`; Cats
+`Channel[F].await` always reserves capacity), `LiveView`, `ControlClient`
+(including `send`/`watch`/`unwatch`), `Batch`, `CommandChain`, and both modules'
+`Observation`. `ControlEvent.notification` returns Scala's `Notification` enum
+mirror for exhaustive pattern matching with Scala IDs and `Option` fields.
 
 Both facades generate from the same catalog through the same owner-and-kind
 branching, and the [generator's tests][generator-tests] hold the two to it: a
-captured operation forwards purely on both, and a mutation is effect-wrapped on
-the Cats side only. Nothing Scala has shipped yet, so there is no earlier
-release for MiMa or `tasty-mima` to compare against.
+zero-throw captured operation forwards purely on both facades, a throwing
+captured operation (such as `Pane[F].currentPath`) suspends in `F` via
+`F.delay` on Cats, and reads and mutations are effect-wrapped on Cats. Every published Scala module is checked against the `0.1.0`
+baseline by both `japicmp` (bytecode) and `tasty-mima` (TASTy signatures, via
+`tasty-query` 1.10.0), and every reported break must appear on an `api-break:`
+line in [`MIGRATION.md`](../../../MIGRATION.md).
 
 ## Inherited feature boundaries
 
@@ -60,8 +72,10 @@ requested output. Java's tmux matrix asserts these unsupported results rather
 than skip the contract or substitute an empty successful result.
 
 Capture and buffer reads retain Java's normalized text, including its handling
-of trailing empty lines. Observations retain decoded text chunks. These APIs
-do not promise arbitrary-byte round trips. Sparse hook listings preserve
+of trailing empty lines. In observations, `PaneOutput.data` retains decoded
+text chunks while `PaneOutput.bytes` (and `byteBuffer`) preserves raw wire
+bytes; capture and buffer reads do not promise arbitrary-byte round trips.
+Sparse hook listings preserve
 command order without inventing their original indices. Basic copy-mode entry,
 inspection, and exit are wrapped; advanced commands use explicit raw access.
 See [execution](execution.md) for control acknowledgement limits, and
@@ -73,8 +87,6 @@ See [execution](execution.md) for control acknowledgement limits, and
   ../../../build-logic/codegen/src/test/kotlin/io/github/libtmux/codegen/scala/ScalaOperationGeneratorTest.kt
 [tmux-matrix]:
   ../../../gradle/tmux-lanes.json
-[java-options]:
-  ../../../libtmux/src/main/java/io/github/libtmux/Options.java
 [buffers]:
   ../../../libtmux/src/main/java/io/github/libtmux/Buffers.java
 [java-shell]:

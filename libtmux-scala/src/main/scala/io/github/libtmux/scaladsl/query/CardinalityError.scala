@@ -2,12 +2,9 @@ package io.github.libtmux.scaladsl.query
 
 import io.github.libtmux.exception.CardinalityException
 
-/** Mirrors
-  * [[io.github.libtmux.exception.CardinalityException CardinalityException]]'s
-  * two leaves losslessly, including the match count Java's own
-  * `MultipleMatches.atLeast()` carries — dropping it would be exactly the
-  * hand-authored lossy projection this facade's opaque handles exist to make
-  * impossible everywhere else.
+/** Lossless Scala ADT mirror of
+  * [[io.github.libtmux.exception.CardinalityException CardinalityException]],
+  * preserving the match count on `MultipleMatches`.
   */
 enum CardinalityError derives CanEqual {
   case NoMatch
@@ -15,6 +12,8 @@ enum CardinalityError derives CanEqual {
 }
 
 object CardinalityError {
+
+  /** Maps a Java `CardinalityException` to its lossless Scala ADT leaf. */
   def from(e: CardinalityException): CardinalityError = e match {
     case _: CardinalityException.NoMatch            => CardinalityError.NoMatch
     case many: CardinalityException.MultipleMatches =>

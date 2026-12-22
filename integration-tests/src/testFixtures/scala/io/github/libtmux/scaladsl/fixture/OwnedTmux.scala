@@ -1,23 +1,16 @@
 package io.github.libtmux.scaladsl.fixture
 
-import io.github.libtmux.{
-  Server,
-  ServerConfig,
-  ServerEndpoint,
-  SessionSpec,
-  TmuxVersion
-}
+import io.github.libtmux.{Server, ServerConfig, ServerEndpoint, SessionSpec}
 import io.github.libtmux.junit5.NamedServerFixture
 import java.nio.file.{Files, LinkOption, Path}
 import java.time.Duration
 import java.util.concurrent.TimeUnit
-import scala.annotation.nowarn
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters._
 import scala.util.Using
 
 /** Owns one isolated daemon and every client explicitly registered with it. */
-private[scaladsl] final class OwnedTmux private (
+private[libtmux] final class OwnedTmux private (
     val directory: Path,
     val config: ServerConfig,
     private val baselineWorkers: Set[Long],
@@ -62,7 +55,6 @@ private[scaladsl] final class OwnedTmux private (
     var endpointReleased = false
     var failure: Throwable = null
     // Release every owned handle before rethrowing the first failure.
-    @nowarn("id=E235")
     def attempt(body: => Unit): Unit =
       try body
       catch {
@@ -110,7 +102,7 @@ private[scaladsl] final class OwnedTmux private (
   }
 }
 
-private[scaladsl] object OwnedTmux {
+private[libtmux] object OwnedTmux {
   private val Root = Path.of("/tmp/libtmux-java-test")
 
   /** The tmux the Java fixture would use: `libtmux.tmux`, which each matrix
@@ -143,7 +135,6 @@ private[scaladsl] object OwnedTmux {
   }
 
   // Even a failed assertion can leave a daemon or a temporary directory.
-  @nowarn("id=E235")
   def acquire(binary: String)(afterAcquired: OwnedTmux => Unit): OwnedTmux = {
     require(
       !sys.env.contains("TMUX") && !sys.env.contains("TMUX_PANE"),

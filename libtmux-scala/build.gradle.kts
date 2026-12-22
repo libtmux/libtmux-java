@@ -21,3 +21,22 @@ val generateScalaSources = tasks.register<GenerateScalaSources>("generateScalaSo
 }
 
 sourceSets.main { scala.srcDir(generateScalaSources.map { it.outputDirectory }) }
+
+// Internal test helper jar for sibling Scala unit tests (not added to Maven publications).
+val testSupportJar = tasks.register<Jar>("testSupportJar") {
+    archiveClassifier = "test-support"
+    from(sourceSets["test"].output)
+    include(
+        "io/github/libtmux/scaladsl/streaming/FakeControlEvents*.class",
+        "io/github/libtmux/scaladsl/streaming/FakeControlEvents*.tasty",
+    )
+}
+
+val testSupport = configurations.create("testSupport") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
+artifacts {
+    add(testSupport.name, testSupportJar)
+}

@@ -15,6 +15,7 @@ plugins {
     id("libtmux.scala-library")
     id("libtmux.publication")
     id("libtmux.sbom")
+    id("libtmux.api-diff")
 }
 
 mavenPublishing {
@@ -23,6 +24,16 @@ mavenPublishing {
 
 val sourceSets = extensions.getByType<SourceSetContainer>()
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
+
+// Stricter checks on published facade code only (tests and docs fences rely on fluent discards).
+tasks.named<ScalaCompile>("compileScala") {
+    scalaCompileOptions.additionalParameters =
+        scalaCompileOptions.additionalParameters.orEmpty() + listOf(
+            "-Yexplicit-nulls",
+            "-Wnonunit-statement",
+            "-Wvalue-discard",
+        )
+}
 
 // Scala 3's scaladoc, run directly. Gradle's ScalaDoc task hands it an argument file its own parser
 // misreads once the source-link template is in it, so this passes plain arguments, as the operation
@@ -56,19 +67,28 @@ val scaladocSite = tasks.register<JavaExec>("scaladocSite") {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     argumentProviders.add(CommandLineArgumentProvider {
         val ver = moduleVersion.get()
+        val docsVer = ver.removeSuffix("-SNAPSHOT")
         listOf(
             "-d", output.get().asFile.path,
-            "-classpath", compileCp.asPath,
+            "--classpath", compileCp.asPath,
             "-sourceroot", rootDirPath,
             "-project", moduleName,
             "-project-version", ver,
-            // Java types link to their Javadoc: the core's by the build path that holds its classes, the
-            // JDK's and the Scala library's by the package path scaladoc reports for them.
-            "-external-mappings:" + listOf(
-                ".*/libtmux/build/.*::javadoc::https://javadoc.io/doc/io.github.libtmux/libtmux/$ver/",
-                ".*java[.]base.*::javadoc::https://docs.oracle.com/en/java/javase/25/docs/api/java.base/",
-                "^scala/.*::scaladoc3::https://scala-lang.org/api/3.x/",
-            ).joinToString(","),
+            // Link Java, JDK, Scala, and sibling Scala modules cleanly instead of leaving
+            // unresolved cross-module spans in generated HTML.
+            "-external-mappings:" + buildList {
+                add(".*/libtmux/build/.*::javadoc::https://javadoc.io/doc/io.github.libtmux/libtmux/$docsVer/")
+                if (moduleName != "libtmux-scala") {
+                    add(".*/libtmux-scala/build/.*::scaladoc3::https://javadoc.io/doc/io.github.libtmux/libtmux-scala_3/$docsVer/")
+                }
+                add(".*java[.]base.*::javadoc::https://docs.oracle.com/en/java/javase/25/docs/api/java.base/")
+                add("^scala/.*::scaladoc3::https://scala-lang.org/api/3.x/")
+                add("^cats/effect/.*::scaladoc3::https://typelevel.org/cats-effect/api/3.x/")
+                add("^cats/kernel/.*::scaladoc3::https://typelevel.org/cats/api/cats-kernel/")
+                add("^cats/.*::scaladoc3::https://typelevel.org/cats/api/cats-core/")
+                add("^fs2/.*::scaladoc3::https://fs2.io/api/")
+                add("^ox/.*::scaladoc3::https://ox.softwaremill.com/api/")
+            }.joinToString(","),
         ) + ScaladocSourceBrowser.options(rootDirectory, roots) + classes.files.filter { it.isDirectory }.map { it.path }
     })
     // scaladoc reports an unresolved [[link]] as a warning and exits 0, and ignores -Werror, so its
@@ -83,8 +103,16 @@ val scaladocSite = tasks.register<JavaExec>("scaladocSite") {
     }
     doLast {
         standardOutput.close()
-        val unresolved = report.get().asFile.readLines().filter { "resolve a member for the given link query" in it }
+        val lines = report.get().asFile.readLines()
+        val unresolved = lines.filter { "resolve a member for the given link query" in it }
         check(unresolved.isEmpty()) { "scaladoc could not resolve ${unresolved.size} link(s): $unresolved" }
+        // Scala 3.9 scaladoc emits one benign "Option -classpath was updated" notice when merging TASTy classpaths.
+        val unexpected = lines.filterNot { line ->
+            line.isBlank() ||
+                line.trim() == "Option -classpath was updated" ||
+                line.trim() == "1 warning found" && lines.any { it.trim() == "Option -classpath was updated" }
+        }
+        check(unexpected.isEmpty()) { "scaladoc reported unexpected warning(s):\n${lines.joinToString("\n")}" }
         ScaladocSourceBrowser.complete(output.get().asFile, roots, sources.files)
     }
 }
@@ -106,7 +134,7 @@ the<PublishingExtension>().publications.withType<MavenPublication>().configureEa
 tasks.named("check") { dependsOn(scaladocJar) }
 
 /** Writes to the console and to [kept]; closing it closes only [kept]. */
-class Tee(private val console: OutputStream, private val kept: OutputStream) : OutputStream() {
+private class Tee(private val console: OutputStream, private val kept: OutputStream) : OutputStream() {
     override fun write(b: Int) {
         console.write(b)
         kept.write(b)

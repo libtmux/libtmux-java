@@ -19,11 +19,14 @@ concurrency on virtual threads.**
 
 </div>
 
-[`Flows.liveView`][flows] and [`Flows.subscription`][flows] turn pushed events
-into a cold `Flow`: a live view of a server, and a control client's
+[`Flows.liveView`][flows], [`Flows.output`][flows], [`Flows.events`][flows],
+[`Flows.observation`][flows], and [`Flows.subscription`][flows] turn pushed
+events into a cold `Flow`: a live view of a server, or a control client's
 subscription. Acquiring either requires tmux 3.7+ and a carrier-owned pinned
-socket; ordinary direct-style operations keep the core 3.3a minimum. The
-facade's handles work unchanged in an Ox `supervised` scope.
+socket; ordinary direct-style operations keep the core 3.3a minimum. Scoped
+helpers (`openInScope`, `startInScope`, `adoptInScope`, `liveViewInScope`,
+`controlInScope`, `controlUnfencedInScope`, `outputInScope`, `eventsInScope`)
+bind resources directly to an Ox `supervised` scope.
 
 `io.github.libtmux:libtmux-scala-ox_3` — on Maven Central, released with the
 Java artifacts.
@@ -37,6 +40,12 @@ API reference: [`Flows`][flows] on libtmux.org for the current trunk,
 **Contents** — [Quick start](#quick-start) · [What it leaves
 out](#what-it-leaves-out) · [Support](#support-and-status) ·
 [Documentation](#documentation)
+
+## Package layout
+
+This module lives in `io.github.libtmux.scaladsl.oxdirect`, so it does not
+shadow root `ox`. Plain `import ox.supervised` works directly even alongside
+`import io.github.libtmux.scaladsl.*`.
 
 ## Quick start
 
@@ -58,28 +67,35 @@ is busy; this is a live state view, not a history of every change. Here
 
 <!-- snippet: scala-sync-control: ox-readme-live-view -->
 ```scala
-import _root_.ox.{supervised, useCloseableInScope}
-import io.github.libtmux.scaladsl.{config => _, *}
-import io.github.libtmux.scaladsl.live.LiveView
-import io.github.libtmux.scaladsl.ox.Flows
+import ox.supervised
+import io.github.libtmux.scaladsl.oxdirect.{Flows, liveViewInScope, openInScope}
 
 supervised {
-  val server = useCloseableInScope(Server.open(config))
-  val live = useCloseableInScope(LiveView.attach(server.sessions().head))
+  val server = openInScope(config)
+  val live = liveViewInScope(server.sessions().head)
   val first = Flows.liveView(live).take(1).runToList()
-  assert(first.head.snapshot.sessions().size() == 1)
+  assert(first.head.snapshot.sessions.size == 1)
 }
 ```
 
-Both flows are cold: nothing is read until the flow runs.
+`Flows.output`, `Flows.events`, and `Flows.liveView` are cold: nothing
+subscribes or reads until collection starts. `Flows.observation` and
+`Flows.subscription` defer reading, over a subscription created ahead of time.
+`import io.github.libtmux.scaladsl.oxdirect.*` brings in the scoped helpers,
+the direct handle/subsystem/mirror re-exports (including `Server`, `Session`,
+`Window`, `Pane`, `ControlClient`, `LiveView`, `Observation`, and value types),
+plus `.values` (drops gaps), `.failOnGap` (throws on overflow), and
+`.decodeUtf8()` (incremental UTF-8 decoding) on `Flow[Delivery[A]]`.
 
 [`WatchWithOx`][example] is a runnable program: a supervised fork collects a
 live view's flow while the main body adds a window.
 
-### [`Flows.subscription`][flows]: a subscription step by step
+### [`Flows.observation`][flows] and [`Flows.subscription`][flows]: step by step
 
-It emits one element per step of an [`EventSubscription`][subscription]: an
-event it kept, or a gap naming how many were lost.
+`Flows.observation` adapts a Scala `Observation[T]` (such as one acquired via
+`outputInScope` or `eventsInScope`); `Flows.subscription` is the low-level
+escape hatch over a raw Java [`EventSubscription`][subscription]. Each emits
+one element per step: an event it kept, or a gap naming how many were lost.
 
 - Collecting it takes the subscription for good and closes it when the
   collection ends.
@@ -95,8 +111,8 @@ event it kept, or a gap naming how many were lost.
 
 ## Support and status
 
-- **Scala 3 on virtual threads**, with the same JDK and tmux range as
-  [`libtmux-scala`](../libtmux-scala/README.md).
+- **Scala 3.9+ LTS (cross-tested on 3.10) on virtual threads**, with the same
+  JDK and tmux range as [`libtmux-scala`](../libtmux-scala/README.md).
 - **Releases.** Releases are numbered `0.1.N`, and each release increments
   `N`. The API is not settled: any release may change or remove exported
   identifiers, and the changelog marks each break. Pin an exact version to
@@ -108,13 +124,17 @@ event it kept, or a gap naming how many were lost.
   and the facades' contracts.
 - [Streaming](../docs/guide/scala/streaming.md) covers subscriptions, loss and
   cancellation.
-- Source: [`Flows`][flows-source].
+- [Ox guide](../docs/guide/scala/ox.md) covers scoped helpers, cold flows, and
+  package layout.
+- Source: [`Flows`][flows-source] and [`Scoped`][scoped-source].
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
 [example]:
   ../examples/src/main/scala/io/github/libtmux/scaladsl/examples/WatchWithOx.scala
-[flows]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-ox-flows/
+[flows]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-oxdirect-flows/
 [flows-source]:
-  src/main/scala/io/github/libtmux/scaladsl/ox/Flows.scala
+  src/main/scala/io/github/libtmux/scaladsl/oxdirect/Flows.scala
+[scoped-source]:
+  src/main/scala/io/github/libtmux/scaladsl/oxdirect/Scoped.scala
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-ox_3
 [subscription]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-eventsubscription-eventsubscription/

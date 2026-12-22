@@ -1,7 +1,7 @@
 package io.github.libtmux.scaladsl
 
 import io.github.libtmux.exception.{ServerClosedException, TargetGoneException}
-import io.github.libtmux.{Server => JavaServer, SessionSpec, WindowSpec}
+import io.github.libtmux.{Server as JavaServer, SessionSpec}
 import io.github.libtmux.junit5.NamedServerFixture
 import java.util.concurrent.TimeUnit
 import io.github.libtmux.scaladsl.fixture.OwnedTmux
@@ -24,7 +24,7 @@ final class SnapshotIdentitySuite extends FunSuite {
     OwnedTmux.use { fixture =>
       val counted = fixture.own(new CountedTransport)
       val java = fixture.own(JavaServer.using(fixture.config, counted))
-      val server = Server.fromJava(java)
+      val server = Server.adopt(java)
       val first = java.sessions().get(0)
       val second = java.newSession(
         SessionSpec.builder().named("second").running("cat").build()
@@ -50,7 +50,7 @@ final class SnapshotIdentitySuite extends FunSuite {
       assertEquals(windows.map(_.info.context).distinct.size, 4)
       assertEquals(panes.size, 4)
       assertEquals(panes.map(_.info.id).distinct.size, 2)
-      val links = windows.filter(_.info.context.window().value() == physical)
+      val links = windows.filter(_.info.context.window.value == physical)
       assertEquals(links.distinct.size, 3)
       assertEquals(links.flatMap(_.panes).distinct.size, 1)
       panes.foreach { pane =>
@@ -69,17 +69,16 @@ final class SnapshotIdentitySuite extends FunSuite {
       server.close()
       intercept[IllegalStateException](captured.refresh())
       intercept[IllegalStateException](server.panes())
-      // Server.fromJava is opaque, so closing a borrowed Server closes the
-      // client it borrowed too; the Cats facade's fromJava leaves it open. A
-      // closed client's isAlive throws rather than answering false, since that
-      // asks about reachability, not this client's own state.
+      // Server.adopt transfers ownership, so closing it closes the Java client
+      // it adopted. A closed client's isAlive throws rather than answering
+      // false, since that asks about reachability, not this client's own state.
       intercept[ServerClosedException](java.isAlive())
     }
   }
 
   test("captured window placement rejects a replacement in the same slot") {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val session = server.sessions().head
       val first = session.windows.head
       assertEquals(
@@ -87,23 +86,22 @@ final class SnapshotIdentitySuite extends FunSuite {
           .cmd(
             "link-window",
             "-s",
-            first.info.context.window().value(),
+            first.info.context.window.value,
             "-t",
-            session.info.id.value() + ":5"
+            session.info.id.value + ":5"
           )
           .exitCode,
         0
       )
-      val stale = server.windows().find(_.info.context.index().value() == 5).get
+      val stale = server.windows().find(_.info.context.index.value == 5).get
       stale.unlink()
       val replacement = session.newWindow(
-        WindowSpec
-          .builder()
-          .named("replacement")
-          .atIndex(5)
-          .detached()
-          .running("cat")
-          .build()
+        io.github.libtmux.scaladsl.WindowSpec(
+          name = Some("replacement"),
+          index = Some(5),
+          detached = true,
+          command = Seq("cat")
+        )
       )
       intercept[TargetGoneException](stale.select())
       intercept[TargetGoneException](stale.unlink())
@@ -124,7 +122,7 @@ final class SnapshotIdentitySuite extends FunSuite {
     "server replacement and other endpoints cannot inherit captured handles"
   ) {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val before = server.panes().head
       OwnedTmux.use { other =>
         val otherPane = Pane.wrap(other.server.panes().get(0))
