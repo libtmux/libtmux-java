@@ -32,9 +32,14 @@ final class OptionKey[T] private (
 
 object OptionKey {
 
-  private enum ValueKind derives CanEqual {
-    case StringKind, IntKind, BooleanKind
-    case JavaKind(key: JavaOptionKey[?])
+  private sealed trait ValueKind
+  private object ValueKind {
+    case object StringKind extends ValueKind
+    case object IntKind extends ValueKind
+    case object BooleanKind extends ValueKind
+    final case class JavaKind(key: JavaOptionKey[?]) extends ValueKind
+
+    given CanEqual[ValueKind, ValueKind] = CanEqual.derived
   }
 
   given [T]: CanEqual[OptionKey[T], OptionKey[T]] = CanEqual.derived
@@ -135,19 +140,21 @@ object OptionKey {
   private def int(
       name: String,
       raw: JavaOptionKey[java.lang.Integer]
-  ): OptionKey[Int] =
+  ): OptionKey[Int] = {
+    val read: io.github.libtmux.Options => Option[Int] = opts =>
+      scala.jdk.OptionConverters
+        .RichOptional(opts.get(raw))
+        .toScala
+        .map(_.intValue())
     new OptionKey[Int](
       name,
       raw,
-      opts =>
-        scala.jdk.OptionConverters
-          .RichOptional(opts.get(raw))
-          .toScala
-          .map(_.intValue()),
+      read,
       (opts, value) => opts.set(raw, Integer.valueOf(value)),
       _.toString,
       ValueKind.IntKind
     )
+  }
 
   /** Defines an unboxed `Boolean`-valued option key named `name`. */
   def boolean(name: String): OptionKey[Boolean] =
@@ -156,17 +163,19 @@ object OptionKey {
   private def boolean(
       name: String,
       raw: JavaOptionKey[java.lang.Boolean]
-  ): OptionKey[Boolean] =
+  ): OptionKey[Boolean] = {
+    val read: io.github.libtmux.Options => Option[Boolean] = opts =>
+      scala.jdk.OptionConverters
+        .RichOptional(opts.get(raw))
+        .toScala
+        .map(_.booleanValue())
     new OptionKey[Boolean](
       name,
       raw,
-      opts =>
-        scala.jdk.OptionConverters
-          .RichOptional(opts.get(raw))
-          .toScala
-          .map(_.booleanValue()),
+      read,
       (opts, value) => opts.set(raw, java.lang.Boolean.valueOf(value)),
       value => if (value) "on" else "off",
       ValueKind.BooleanKind
     )
+  }
 }
