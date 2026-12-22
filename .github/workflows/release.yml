@@ -62,7 +62,12 @@ jobs:
     needs: [check-matrix, tmux-matrix]
     # A tag push is already a tag ref by construction; a dispatch is refused unless the ref it runs
     # against is one too, so signing and Central secrets are never reachable from a branch.
+    # `always()` is required so a skipped tmux-matrix (when reuse == 'true') does not make GitHub
+    # Actions skip publish via its implicit success() guard; !cancelled() and explicit result
+    # checks preserve strict gating.
     if: >-
+      always() && !cancelled() &&
+      needs.check-matrix.result == 'success' &&
       (github.event_name == 'push' || startsWith(github.ref, 'refs/tags/v')) &&
       (needs.tmux-matrix.result == 'success' ||
         (needs.tmux-matrix.result == 'skipped' && needs.check-matrix.outputs.reuse == 'true'))

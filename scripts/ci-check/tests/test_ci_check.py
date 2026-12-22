@@ -317,6 +317,9 @@ class CheckTest(unittest.TestCase):
             "true",
         )
         self.assertFlags("does not require tmux-matrix or verified full reuse")
+        (self.root / check.RELEASE).write_text(original)
+        self.edit(check.RELEASE, "always() && ", "")
+        self.assertFlags("does not guard a skipped tmux-matrix with always()")
 
     def test_a_release_that_trusts_an_old_run_is_flagged(self) -> None:
         """Run history proves only what that run covered."""

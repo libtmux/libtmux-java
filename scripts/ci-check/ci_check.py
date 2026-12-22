@@ -330,9 +330,16 @@ def check_release(text: str) -> list[str]:
             problems.append("release.yml skips tmux-matrix without full-matrix-passed")
         if "check-matrix" not in needs_list:
             problems.append("the publish job does not wait for check-matrix")
+        publish_code = _code(publish)
         if (
-            "needs.tmux-matrix.result == 'success'" not in publish
-            or "needs.check-matrix.outputs.reuse == 'true'" not in publish
+            "always()" not in publish_code
+            or "!cancelled()" not in publish_code
+            or "needs.check-matrix.result == 'success'" not in publish_code
+        ):
+            problems.append("the publish job does not guard a skipped tmux-matrix with always()")
+        if (
+            "needs.tmux-matrix.result == 'success'" not in publish_code
+            or "needs.check-matrix.outputs.reuse == 'true'" not in publish_code
         ):
             problems.append("the publish job does not require tmux-matrix or verified full reuse")
     if "--workflow tmux-matrix.yml" in text:
