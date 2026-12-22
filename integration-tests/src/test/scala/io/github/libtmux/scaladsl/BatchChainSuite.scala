@@ -1,11 +1,18 @@
 package io.github.libtmux.scaladsl
 
-import io.github.libtmux.exception.{TargetGoneException, DispatchException}
-import _root_.cats.effect.IO
-import _root_.cats.effect.unsafe.implicits.global
-import _root_.cats.syntax.all._
-import io.github.libtmux.{Server => JavaServer, SessionSpec, WakeReason}
-import io.github.libtmux.batch.OperationOutcome
+import io.github.libtmux.exception.{
+  DispatchException,
+  ServerClosedException,
+  TargetGoneException
+}
+import cats.effect.IO
+import cats.effect.unsafe.implicits.global
+import cats.syntax.all.*
+import io.github.libtmux.{
+  Server => JavaServer,
+  SessionSpec,
+  WakeReason => JavaWakeReason
+}
 import io.github.libtmux.junit5.NamedServerFixture
 import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import io.github.libtmux.transport.{
@@ -21,52 +28,50 @@ import java.time.Duration
 import java.util.concurrent.{ExecutionException, FutureTask, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 import munit.FunSuite
-import scala.jdk.CollectionConverters._
-import scala.jdk.DurationConverters._
-import scala.jdk.OptionConverters._
+import scala.concurrent.duration.FiniteDuration
+import scala.jdk.CollectionConverters.*
+import scala.jdk.DurationConverters.*
 
-/** `Batch`/`BatchResult`/`OperationResult`/`CommandChain` remain unwrapped raw
-  * Java types on the direct facade, so these tests call their real Java
-  * accessors directly through the opaque `Server`/`Pane` handles' generated
-  * `batch()`/`chain()` captures, converting Java collections/`Optional` at the
-  * boundary. The two Cats-specific cases route through
-  * `cats.Batch`/`cats.CommandChain`: a fresh Java plan built and dispatched
-  * through `Execution` on every `run`, so cancelling one run never touches a
-  * concurrent one.
+/** Verifies immutable `Batch` and `CommandChain` plans on both the direct
+  * facade and `catseffect.Batch`/`catseffect.CommandChain`: each run builds and
+  * dispatches a fresh Java plan, preserving order, output rows, and unproven
+  * failure reports, while cancelling one Cats run never affects a concurrent
+  * one.
   */
 final class BatchChainSuite extends FunSuite {
   private val deadline = Duration.ofMillis(800)
+  private val deadlineFD: FiniteDuration = deadline.toScala
 
   test(
     "batches preserve order, output rows and unproven Java failure reports"
   ) {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val pane = server.panes().head
       val batch = pane.batch
         .add("display-message", "-p", "first; still one argument")
-        .add(Vector("capture-pane", "-p", "-t", pane.info.id.value()).asJava)
+        .add(Vector("capture-pane", "-p", "-t", pane.info.id.value))
         .add("display-message", "-p", "last")
-      assertEquals(batch.size(), 3)
-      assert(batch.length() > 0)
+      assertEquals(batch.size, 3)
+      assert(batch.length > 0)
       val result = batch.run()
-      assert(result.succeeded())
+      assert(result.succeeded)
       assertEquals(
-        result.operations.asScala.toVector.map(_.outcome()),
-        Vector.fill(3)(OperationOutcome.COMPLETE)
+        result.operations.map(_.outcome),
+        Vector.fill(3)(OperationOutcome.Complete)
       )
       assertEquals(
-        result.operations.get(0).stdout.asScala.toVector,
+        result.operations.head.stdout,
         Vector("first; still one argument")
       )
-      assert(!result.operations.get(1).stdout.isEmpty)
-      assert(result.operations.get(1).stdout.asScala.forall(_.isEmpty))
+      assert(result.operations(1).stdout.nonEmpty)
+      assert(result.operations(1).stdout.forall(_.isEmpty))
       assertEquals(pane.capture(), Vector.empty[String])
       assertEquals(
-        result.operations.asScala.last.stdout.asScala.toVector,
+        result.operations.last.stdout,
         Vector("last")
       )
-      assertEquals(result.failure.toScala, None)
+      assertEquals(result.failure, None)
 
       val runtime = server.batch
         .add("display-message", "-p", "before")
@@ -74,19 +79,19 @@ final class BatchChainSuite extends FunSuite {
         .add("display-message", "-p", "after")
         .run()
       assertEquals(
-        runtime.operations.asScala.toVector.map(_.outcome()),
+        runtime.operations.map(_.outcome),
         Vector(
-          OperationOutcome.COMPLETE,
-          OperationOutcome.FAILED,
-          OperationOutcome.SKIPPED
+          OperationOutcome.Complete,
+          OperationOutcome.Failed,
+          OperationOutcome.Skipped
         )
       )
       assertEquals(
-        runtime.operations.get(0).stdout.asScala.toVector,
+        runtime.operations.head.stdout,
         Vector("before")
       )
       assertEquals(
-        runtime.failure.toScala.map(_.argv.get(0)),
+        runtime.failure.map(_.argv.head),
         Some("select-window")
       )
 
@@ -95,72 +100,66 @@ final class BatchChainSuite extends FunSuite {
         .add("no-such-scala-batch-command")
         .add("display-message", "-p", "after")
         .run()
-      assert(!rejected.succeeded())
+      assert(!rejected.succeeded)
       assertEquals(
-        rejected.operations.asScala.toVector.map(_.outcome()),
+        rejected.operations.map(_.outcome),
         Vector(
-          OperationOutcome.FAILED,
-          OperationOutcome.SKIPPED,
-          OperationOutcome.SKIPPED
+          OperationOutcome.Failed,
+          OperationOutcome.Skipped,
+          OperationOutcome.Skipped
         )
       )
       assertEquals(
-        rejected.failure.toScala.map(_.argv.get(0)),
+        rejected.failure.map(_.argv.head),
         Some("set-option")
       )
       assert(
-        rejected.operations
-          .get(0)
-          .stderr
-          .asScala
+        rejected.operations.head.stderr
           .exists(_.contains("no-such-scala-batch-command"))
       )
       assertEquals(
-        server
-          .cmd("show-options", "-gqv", "@scala-batch-parse")
-          .stdout
-          .asScala
-          .toVector,
+        server.cmd("show-options", "-gqv", "@scala-batch-parse").stdout,
         Vector.empty[String]
       )
       assertEquals(
-        server
-          .cmd("display-message", "-p", "following")
-          .stdout
-          .asScala
-          .toVector,
+        server.cmd("display-message", "-p", "following").stdout,
         Vector("following")
       )
-      // A second, throwaway client: server.fromJava borrows the fixture's own opaque identity, so
+      // A second, throwaway client: Server.adopt transfers ownership, so
       // closing server here would close the fixture's daemon connection out from under its own
       // teardown. This proves the same "closed transport fails a batch built before the close"
       // behavior against a client this test owns instead.
-      val throwaway = fixture.own(Server.open(fixture.config))
+      val throwaway = fixture.own(
+        Server.open(
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+        )
+      )
       val escaped = throwaway.batch.add("display-message", "-p", "closed")
       throwaway.close()
-      intercept[IllegalStateException](escaped.run())
+      val err = intercept[ServerClosedException](escaped.run())
+      assertEquals(err.outcome(), DispatchOutcome.NOT_DISPATCHED)
     }
   }
 
   test("chains act on the windows and panes created by preceding steps") {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val original = server.windows().head.info.context
       val result = server.chain
         .newWindow("created")
-        .splitLeftRight()
+        .splitLeftRight
         .renameWindow("renamed")
         .arrange("even-horizontal")
-        .`then`("select-pane", "-T", "chain-target")
-        .`then`(Vector("display-message", "-p", "#{pane_id}").asJava)
+        .step("select-pane", "-T", "chain-target")
+        .step(Vector("display-message", "-p", "#{pane_id}"))
         .run()
-      assert(result.succeeded())
+      assert(result.succeeded)
       val created = server.windows().find(_.info.name == "renamed").get
       assert(!created.info.context.equals(original))
       assertEquals(created.panes.size, 2)
       assertEquals(
-        result.operations.asScala.last.stdout.asScala.toVector,
-        Vector(created.activePane.get.info.id.value())
+        result.operations.last.stdout,
+        Vector(created.activePane.get.info.id.value)
       )
       assertEquals(
         created.activePane.get.expand("#{pane_title}"),
@@ -169,15 +168,14 @@ final class BatchChainSuite extends FunSuite {
       val prefix =
         fixture.config.endpointCommand().asScala.map(shell).mkString(" ")
       assert(
-        server.chain
-          .splitTopBottom()
+        server.chain.splitTopBottom
           .sendLine(prefix + " wait-for -S chain-line")
           .run()
-          .succeeded()
+          .succeeded
       )
       assertEquals(
-        server.channel("chain-line").await(deadline),
-        WakeReason.SIGNALLED
+        server.channel("chain-line").await(deadlineFD),
+        WakeReason.Signalled
       )
       assertEquals(
         server.windows().find(_.info.name == "renamed").get.panes.size,
@@ -185,21 +183,22 @@ final class BatchChainSuite extends FunSuite {
       )
       val failed = server.chain
         .newWindow("partial")
-        .`then`("select-pane", "-t", "__scala_chain_missing__")
+        .step("select-pane", "-t", "__scala_chain_missing__")
         .newWindow("unreachable")
         .run()
       assertEquals(
-        failed.operations.asScala.toVector.map(_.outcome()),
+        failed.operations.map(_.outcome),
         Vector(
-          OperationOutcome.COMPLETE,
-          OperationOutcome.FAILED,
-          OperationOutcome.SKIPPED
+          OperationOutcome.Complete,
+          OperationOutcome.Failed,
+          OperationOutcome.Skipped
         )
       )
       assert(server.windows().exists(_.info.name == "partial"))
       assert(!server.windows().exists(_.info.name == "unreachable"))
+      val invalidChain = server.chain.arrange("not-a-layout")
       intercept[IllegalArgumentException](
-        server.chain.arrange("not-a-layout")
+        invalidChain.run()
       )
     }
   }
@@ -208,7 +207,7 @@ final class BatchChainSuite extends FunSuite {
     "pane batches retain the captured incarnation guard across replacement"
   ) {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val pane = server.panes().head
       val batch =
         pane.batch.add("set-option", "-g", "@replacement", "must-not-run")
@@ -227,11 +226,7 @@ final class BatchChainSuite extends FunSuite {
       assert(server.panes().head.info.id.equals(pane.info.id))
       intercept[TargetGoneException](batch.run())
       assertEquals(
-        server
-          .cmd("show-options", "-gqv", "@replacement")
-          .stdout
-          .asScala
-          .toVector,
+        server.cmd("show-options", "-gqv", "@replacement").stdout,
         Vector.empty[String]
       )
     }
@@ -241,7 +236,7 @@ final class BatchChainSuite extends FunSuite {
     "process batches await deferred work without blocking following requests"
   ) {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val prefix =
         fixture.config.endpointCommand().asScala.map(shell).mkString(" ")
       val marker = fixture.directory.resolve("batch-completed")
@@ -255,24 +250,20 @@ final class BatchChainSuite extends FunSuite {
       )
       try {
         assertEquals(
-          server.channel("batch-entered").await(deadline),
-          WakeReason.SIGNALLED
+          server.channel("batch-entered").await(deadlineFD),
+          WakeReason.Signalled
         )
         assert(!result.isDone)
         assert(!Files.exists(marker))
         assertEquals(
-          server
-            .cmd("display-message", "-p", "following")
-            .stdout
-            .asScala
-            .toVector,
+          server.cmd("display-message", "-p", "following").stdout,
           Vector("following")
         )
         server.channel("batch-release").signal()
         val completed = result.get(800, TimeUnit.MILLISECONDS)
-        assert(completed.succeeded())
+        assert(completed.succeeded)
         assertEquals(
-          completed.operations.asScala.last.stdout.asScala.toVector,
+          completed.operations.last.stdout,
           Vector("after-deferred")
         )
         assert(Files.exists(marker))
@@ -289,7 +280,7 @@ final class BatchChainSuite extends FunSuite {
     "interrupted batches retain unknown dispatch and already applied effects"
   ) {
     OwnedTmux.use { fixture =>
-      val server = Server.fromJava(fixture.server)
+      val server = Server.adopt(fixture.server)
       val prefix =
         fixture.config.endpointCommand().asScala.map(shell).mkString(" ")
       val script = prefix + " wait-for -S cancel-entered; " + prefix +
@@ -303,8 +294,8 @@ final class BatchChainSuite extends FunSuite {
       )
       try {
         assertEquals(
-          server.channel("cancel-entered").await(deadline),
-          WakeReason.SIGNALLED
+          server.channel("cancel-entered").await(deadlineFD),
+          WakeReason.Signalled
         )
         worker.interrupt()
         val failure = intercept[ExecutionException](
@@ -317,25 +308,17 @@ final class BatchChainSuite extends FunSuite {
         )
         assert(failure.getCause.isInstanceOf[InterruptedException])
         assertEquals(
-          server
-            .cmd("show-options", "-gqv", "@scala-partial")
-            .stdout
-            .asScala
-            .toVector,
+          server.cmd("show-options", "-gqv", "@scala-partial").stdout,
           Vector("applied")
         )
         assertEquals(
-          server
-            .cmd("display-message", "-p", "following-cancel")
-            .stdout
-            .asScala
-            .toVector,
+          server.cmd("display-message", "-p", "following-cancel").stdout,
           Vector("following-cancel")
         )
         server.channel("cancel-release").signal()
         assertEquals(
-          server.channel("cancel-finished").await(deadline),
-          WakeReason.SIGNALLED
+          server.channel("cancel-finished").await(deadlineFD),
+          WakeReason.Signalled
         )
       } finally {
         server.channel("cancel-release").signal()
@@ -356,14 +339,15 @@ final class BatchChainSuite extends FunSuite {
         }
         override def close(): Unit = delegate.close()
       })
-      val java = fixture.own(JavaServer.using(fixture.config, transport))
-      cats.Server
-        .fromJava[IO](java)
+      val java = fixture.own(
+        JavaServer.using(
+          fixture.config,
+          transport
+        )
+      )
+      catseffect.Server
+        .borrow[IO](java)
         .use { server =>
-          // Scoped to this Cats block: a file-wide wildcard import of the Cats generated
-          // extensions would shadow this same file's own direct-style ones of the same name
-          // (panes, cmd, windows, ...), which the tests above call throughout.
-          import io.github.libtmux.scaladsl.cats.{windows, info}
           val base = server.batch
           val plan = base.add("new-window", "-n", "lazy-batch", "cat")
           val chain =
@@ -380,12 +364,12 @@ final class BatchChainSuite extends FunSuite {
             second <- runBatch
             chainFirst <- runChain
             chainSecond <- runChain
-            windows <- server.windows()
+            windows <- server.windows
             _ <- IO {
-              assertEquals(first.operations.size(), 1)
-              assertEquals(second.operations.size(), 1)
-              assertEquals(chainFirst.operations.size(), 2)
-              assertEquals(chainSecond.operations.size(), 2)
+              assertEquals(first.operations.size, 1)
+              assertEquals(second.operations.size, 1)
+              assertEquals(chainFirst.operations.size, 2)
+              assertEquals(chainSecond.operations.size, 2)
               assertEquals(windows.count(_.info.name == "lazy-batch"), 2)
               assertEquals(windows.count(_.info.name == "lazy-chain"), 2)
             }
@@ -395,12 +379,25 @@ final class BatchChainSuite extends FunSuite {
           (batch.run.attempt, chain.run.attempt).tupled.flatMap {
             case (batchResult, chainResult) =>
               IO {
+                val batchErr = batchResult.left.toOption
+                val chainErr = chainResult.left.toOption
                 assert(
-                  batchResult.left.exists(_.isInstanceOf[IllegalStateException])
+                  batchErr.exists(_.isInstanceOf[ServerClosedException]),
+                  s"expected ServerClosedException, got $batchErr"
+                )
+                assertEquals(
+                  batchErr.get.asInstanceOf[ServerClosedException].outcome(),
+                  DispatchOutcome.NOT_DISPATCHED
                 )
                 assert(
-                  chainResult.left.exists(_.isInstanceOf[IllegalStateException])
+                  chainErr.exists(_.isInstanceOf[ServerClosedException]),
+                  s"expected ServerClosedException, got $chainErr"
                 )
+                assertEquals(
+                  chainErr.get.asInstanceOf[ServerClosedException].outcome(),
+                  DispatchOutcome.NOT_DISPATCHED
+                )
+                assert(batch.length > 0)
               }
           }
         }
@@ -426,11 +423,9 @@ final class BatchChainSuite extends FunSuite {
             .build()
         )
       )
-      cats.Server
-        .fromJava[IO](observed)
+      catseffect.Server
+        .borrow[IO](observed)
         .use { server =>
-          // Scoped to this Cats block: see the immutable-plans test's own note above.
-          import io.github.libtmux.scaladsl.cats.cmd
           val plan = server.batch
             .add("set-option", "-g", "@cats-batch-partial", "applied")
             .add("run-shell", script)
@@ -440,7 +435,7 @@ final class BatchChainSuite extends FunSuite {
             entered <- IO.interruptible(
               fixture.server.channel("cats-batch-entered").await(deadline)
             )
-            _ <- IO(assertEquals(entered, WakeReason.SIGNALLED))
+            _ <- IO(assertEquals(entered, JavaWakeReason.SIGNALLED))
             _ <- fiber.cancel
             outcome <- fiber.join
             before <- server.cmd("show-options", "-gqv", "@cats-batch-partial")
@@ -454,17 +449,14 @@ final class BatchChainSuite extends FunSuite {
                 ),
                 reports.asScala.map(_.toString).mkString("\n")
               )
-              assertEquals(before.stdout.asScala.toVector, Vector("applied"))
-              assertEquals(
-                following.stdout.asScala.toVector,
-                Vector("cats-following")
-              )
+              assertEquals(before.stdout, Vector("applied"))
+              assertEquals(following.stdout, Vector("cats-following"))
             }
             _ <- server.channel("cats-batch-release").signal
             finished <- server
               .channel("cats-batch-finished")
               .await(deadline.toScala)
-            _ <- IO(assertEquals(finished, WakeReason.SIGNALLED))
+            _ <- IO(assertEquals(finished, WakeReason.Signalled))
           } yield ()
           work.guarantee(
             IO.interruptible(

@@ -14,19 +14,39 @@ class ScalaFieldGeneratorTest {
         row("id", "Pane", "TEXT", javadoc = "The pane id."),
         row("windows", "Session", "-", relation = "to-many:Window"),
         row("active", "Window", "FLAG"),
+        row("index", "Window", "NUMBER"),
         row("width", "Client", "NUMBER"),
     )
 
     @Test
-    fun `each row forwards to the Java descriptor with its wrapper type`() {
+    fun `each row forwards to the Java descriptor with Scala handle and typed ID wrappers`() {
         val source = ScalaFieldGenerator.combinedFields(rows)
-        assertTrue(source.contains("  /** The pane id. */\n  def id: _root_.io.github.libtmux.scaladsl.query.Fields.TextField[JavaPane] =\n    new _root_.io.github.libtmux.scaladsl.query.Fields.TextField[JavaPane](_root_.io.github.libtmux.Pane_.id())"), source)
-        assertTrue(source.contains("def windows: _root_.io.github.libtmux.scaladsl.query.Fields.ToManyRef[JavaSession, JavaWindow] ="), source)
-        assertTrue(source.contains("def active: _root_.io.github.libtmux.scaladsl.query.Fields.FlagField[JavaWindow] ="), source)
+        assertTrue(
+            source.contains(
+                "  /** The pane id. */\n  val id: _root_.io.github.libtmux.scaladsl.query.Fields.IdField[Pane, PaneId] =\n" +
+                    "    new _root_.io.github.libtmux.scaladsl.query.Fields.IdField[Pane, PaneId](_root_.io.github.libtmux.Pane_.id(), PaneId.formatOrString)"
+            ),
+            source,
+        )
+        assertTrue(source.contains("val windows: _root_.io.github.libtmux.scaladsl.query.Fields.ToManyRef[Session, Window] ="), source)
+        assertTrue(source.contains("val active: _root_.io.github.libtmux.scaladsl.query.Fields.FlagField[Window] ="), source)
+        assertTrue(source.contains("val index: _root_.io.github.libtmux.scaladsl.query.Fields.IndexField[Window, WindowIndex] ="), source)
+        assertTrue(!source.contains("JavaPane"), source)
+        assertTrue(!source.contains("def "), source)
     }
 
     @Test
     fun `an owner with no rows fails`() {
         assertThrows<IllegalArgumentException> { ScalaFieldGenerator.combinedFields(rows.filterNot { it.owner == "Client" }) }
+    }
+
+    @Test
+    fun `field javadoc translates inline code and link tags`() {
+        val withTags = rows.map {
+            if (it.name == "id") it.copy(javadoc = "See {@code pane_id} and {@link #active active flag}.") else it
+        }
+        val source = ScalaFieldGenerator.combinedFields(withTags)
+        assertTrue(!source.contains("{@"), "raw Javadoc tag left in field output:\n$source")
+        assertTrue(source.contains("/** See `pane_id` and `active flag`. */"), source)
     }
 }

@@ -2,9 +2,8 @@ package io.github.libtmux.scaladsl
 
 import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import io.github.libtmux.scaladsl.live.LiveView
-import java.time.Duration
 import munit.FunSuite
-import scala.concurrent.duration._
+import scala.concurrent.duration.*
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Using
 
@@ -27,15 +26,22 @@ final class LiveStateSuite extends FunSuite {
         fixture.supportsControl,
         "managed control requires tmux 3.7+"
       )
-      Using.resource(Server.open(fixture.config)) { server =>
+      Using.resource(
+        Server.open(
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+        )
+      ) { server =>
         val session = server.newSession("live-direct")
         Using.resource(LiveView.attach(session)) { live =>
           val initial = live.current
-          val initialWindows = initial.snapshot.windows().size()
+          val initialCapture = live.currentCapture
+          assertEquals(initialCapture.epoch, initial.epoch)
+          assert(initialCapture.capture.sessions.exists(_.id == session.id))
+          val initialWindows = initial.snapshot.windows.size
 
           session.newWindow("second")
           assert(
-            live.awaitNewer(initial.epoch, Duration.ofSeconds(10)).isDefined,
+            live.awaitNewer(initial.epoch, 10.seconds).isDefined,
             "the mirror never published the new window"
           )
 
@@ -44,7 +50,7 @@ final class LiveStateSuite extends FunSuite {
             next.epoch > initial.epoch,
             s"expected a newer epoch, got ${next.epoch} after ${initial.epoch}"
           )
-          assertEquals(next.snapshot.windows().size(), initialWindows + 1)
+          assertEquals(next.snapshot.windows.size, initialWindows + 1)
 
           val after = Await.result(
             Future(live.snapshotsAfter(initial.epoch).next()),
@@ -70,7 +76,11 @@ final class LiveStateSuite extends FunSuite {
         fixture.supportsControl,
         "managed control requires tmux 3.7+"
       )
-      Using.resource(Server.open(fixture.config)) { server =>
+      Using.resource(
+        Server.open(
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+        )
+      ) { server =>
         server.newSession("live-keep")
         val anchor = server.newSession("live-anchor")
         Using.resource(LiveView.attach(anchor)) { live =>
@@ -85,6 +95,27 @@ final class LiveStateSuite extends FunSuite {
           )
           assert(live.isEnded)
           assertEquals(live.cause, Some(failed))
+        }
+      }
+    }
+  }
+
+  test("ControlClient.attach attaches to the captured session's server") {
+    OwnedTmux.use { fixture =>
+      assume(
+        fixture.supportsControl,
+        "managed control requires tmux 3.7+"
+      )
+      Using.resource(
+        Server.open(
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(fixture.config)
+        )
+      ) { server =>
+        val session = server.newSession("control-attach-direct")
+        Using.resource(ControlClient.attach(session, 10.seconds)) { control =>
+          assert(control.isAlive)
+          val reply = control.send("list-sessions", "-F", "#{session_name}")
+          assert(reply.succeeded, s"unexpected reply: $reply")
         }
       }
     }

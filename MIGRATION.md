@@ -102,6 +102,135 @@ configuration you want; the one it wrote set `exit-empty off` and `status off`.
 It accepts `LIBTMUX_SOCKET` and `LIBTMUX_SOCKET_PATH` together, with the path
 winning, and treats either one as unset when it is empty.
 
+### Scala facades adopt companion extensions, value mirrors, and Scala 3.9+ LTS
+
+api-break: Batch
+api-break: Buffers
+api-break: Channel
+api-break: Client
+api-break: ClientFields
+api-break: CommandChain
+api-break: Commands
+api-break: Control
+api-break: Environment
+api-break: Execution
+api-break: Expr
+api-break: Fields
+api-break: FlagField
+api-break: Flows
+api-break: GeneratedOperations
+api-break: Hooks
+api-break: Instances
+api-break: Keys
+api-break: LiveServer
+api-break: LiveView
+api-break: MessageLog
+api-break: NumberField
+api-break: Observation
+api-break: Options
+api-break: PaneFields
+api-break: Prompt
+api-break: Server
+api-break: Session
+api-break: SessionFields
+api-break: Shell
+api-break: TextField
+api-break: ToManyRef
+api-break: ToOneRef
+api-break: UnknownCause
+api-break: Window
+api-break: WindowFields
+
+The Scala modules (`libtmux-scala_3`, `libtmux-scala-cats_3`, and
+`libtmux-scala-ox_3`) move to Scala 3.9.0 LTS (binary-compatible with 3.10+)
+and tighten the Scala-first API:
+
+- Generated operations now live on companion traits (`generated.*Ops`) rather
+  than top-level package extensions, so named imports resolve operations without
+  wildcard imports or shadowing.
+- Java IDs, geometry types, value records, and all 12 enums are mirrored in
+  `io.github.libtmux.scaladsl` with companion `CanEqual` givens and `PascalCase`
+  enum cases (for example `TextOutcome.TimedOut`, `Layout.EvenHorizontal`).
+- `Server.fromJava` is replaced by `Server.borrow` (leaves Java open) and
+  `Server.adopt` (transfers ownership and closes Java) on both direct and Cats.
+- `cats.LiveServer` is renamed to `cats.LiveView` (non-blocking `onNewer` via
+  `F.async`) and shares `direct.live.LiveView.View`.
+- `cats.Control` is renamed to `cats.ControlClient`, drops `Control.Ack`, uses
+  `send`/`subscribeOutput`/`subscribeEvents` with `FiniteDuration`, and throws
+  `ServerClosedException` on closed scopes (as does `Execution`).
+- Nullary Cats `READ`/`MUTATION` methods omit empty `()`, and unused `Async[F]`
+  constructor/extension constraints are removed.
+- `Pane.run` on Cats uses ordinary admission (`execution`) so
+  `maxConcurrentCalls = 1` works.
+- Direct style wraps all 9 subsystems (`Hooks` through `Keys`), `Channel`,
+  `ControlClient`, and immutable `Batch`/`CommandChain` plans; `CommandChain`
+  renames `` `then` `` to `step` on both facades.
+- All Scala wait/timeout/poll/refresh signatures use `FiniteDuration`.
+- `io.github.libtmux.scaladsl.Delivery` is a Scala 3 `enum` used by direct,
+  Cats, and Ox streaming (`Flows.observation`, `Flows.subscription`,
+  `Flows.output`, `Flows.events`).
+- `Expr[T]` and generated `*Fields` (`PaneFields`, `SessionFields`,
+  `WindowFields`, `ClientFields`) are parameterized on Scala handles rather than
+  Java handles, use `val` fields, and expose `IdField` and `IndexField` for
+  typed ID and index queries (for example `Pane.id.is(pane.id)`).
+- Specs, configs, endpoints, reports, and `PaneStart` are Scala-native opaque
+  types or enums (`SessionSpec`, `WindowSpec`, `SplitSpec`, `CaptureSpec`,
+  `ServerConfig`, `ServerLaunch`, `ServerEndpoint`, `OperationReport`,
+  `PaneStart`) with `.fromJava` / `.asJava`. Mutable Java `*.Builder` callback
+  overloads and `Server.toBuilder` are omitted.
+- `Delivery.kept`, `cats.failOnGap`, and `ox.Flows.failOnGap` throw
+  `ObservationGapException` (carrying `.missed`).
+- `maxConcurrentCalls` on `cats.Server` and `cats.ControlClient` now accepts
+  any positive integer (default `4`).
+- `TmuxVersion.unapply` returns all five fields (`major`, `minor`, `patch`,
+  `development`, `preRelease`).
+- Generated list parameters take `Seq[T]` (while return values stay `Vector[T]`),
+  and `Fields.TextField.matches` accepts a Scala `Regex` alongside `Pattern`.
+- `cats.Instances` no longer duplicates instances hosted on handle companions.
+- Pure value mirrors (`PaneId`, `SessionId`, `WindowId`, `WindowIndex`,
+  `Dimensions`, `PanePosition`, `PaneEdges`, `BufferInfo`, `TmuxVersion`) are
+  unbounded opaque types exposing nullary Scala accessors (`.value`, `.width`,
+  `.major`, and so on); pass `.asJava` when calling Java methods directly.
+- `ServerEndpoint` is a Scala 3 `enum` (`Default`, `NamedSocket`, `SocketPath`)
+  supporting exhaustive pattern matching. `OptionKey.formatJavaValue` fails fast
+  on unsupported types, and `QueryTarget` only resolves for `Pane`, `Session`,
+  `Window`, and `Client`.
+- `ControlEvent.notification` returns Scala's `Notification` enum (21 cases,
+  using Scala IDs, `WindowLayout`, and `Option` instead of Java
+  `io.github.libtmux.control.Notification`). `Specs` types expose Scala getters
+  and `ServerConfig.with*` copy helpers, and `.matching` accepts any `Seq[T]`.
+- `WindowLayout` is a Scala 3 `enum` (`Classic(value)`, `Json(value)`) instead
+  of re-exporting Java's sealed records, and `CardinalityError`, `exactlyOne`,
+  and `atMostOne` are re-exported from `io.github.libtmux.scaladsl`.
+  `SessionSpec`, `WindowSpec`, and `SplitSpec` return `VectorMap` from
+  `.environment`, and record mirrors add `fromJava` and cross-Java `CanEqual`.
+- `SessionSpec`, `WindowSpec`, `SplitSpec`, and `CaptureSpec` replace mutually
+  exclusive flat parameters with Scala 3 enums (`SessionSizing`,
+  `WindowCollision`, `CaptureStart`, `CaptureEnd`, `TrailingSpace`) and
+  `SplitSpec(size: Option[PaneSize], start: PaneStart)`. All ID, geometry,
+  version, and enum mirrors expose `fromJava`; `Pane` adds varargs
+  `sendKeys(first, rest*)` and `sendLiteral(first, rest*)`;
+  `catseffect.LiveView` adds `asJava` and `isEnded`.
+- `SessionSpec`, `WindowSpec`, `SplitSpec`, and `ServerLaunch` add `with*` copy
+  helpers; `Pane` co-locates `respawn`/`respawn(Seq[String])`/`respawn(first,
+  rest*)` on direct and Cats; `catseffect.Observation` adds `asJava` and
+  tightens `underlying` to `private[catseffect]` (alongside
+  `catseffect.ControlClient.underlying`); `catseffect.Instances` adds
+  `Hash`/`Show` for `PaneRun.Outcome`.
+- `Observation` adds `droppedBytes` and `retainedBytes` on direct and Cats;
+  `catseffect.Pane.await` narrows its synchronous polling predicate from
+  `Pane[F]` to `io.github.libtmux.scaladsl.PaneState` so ignored `F` effects cannot
+  be built; `catseffect.Instances` adds `Hash` on `TmuxVersion` and
+  `Hash`/`Show` for record, result, and spec mirrors; `catseffect.LiveView`
+  adds `Hash`/`Show`; `Specs` adds cross-Java `CanEqual`.
+- `libtmux-scala-cats` moves from `io.github.libtmux.scaladsl.cats` to
+  `io.github.libtmux.scaladsl.catseffect`, and `libtmux-scala-ox` moves from
+  `io.github.libtmux.scaladsl.ox` to `io.github.libtmux.scaladsl.oxdirect`, so
+  neither shadows root `cats` or `ox`. `PaneSize` becomes a `sealed trait` with
+  eager validation in `Cells`/`Percent`, `SessionSpec.windowName` is renamed to
+  `firstWindowName`, and `WindowIndex` gains `Ordering`, comparison operators,
+  and `Order`.
+
 ## 0.0.1-alpha.19
 
 Upgrading from alpha.18 keeps the 3.3a core floor: ordinary subprocess

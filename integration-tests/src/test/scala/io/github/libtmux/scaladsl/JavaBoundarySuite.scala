@@ -8,8 +8,8 @@ import io.github.libtmux.scaladsl.fixture.OwnedTmux
 import java.nio.file.Files
 import java.time.Duration
 import munit.FunSuite
-import scala.jdk.CollectionConverters._
-import scala.jdk.OptionConverters._
+import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
 
 final class JavaBoundarySuite extends FunSuite {
   private val deadline = Duration.ofSeconds(1)

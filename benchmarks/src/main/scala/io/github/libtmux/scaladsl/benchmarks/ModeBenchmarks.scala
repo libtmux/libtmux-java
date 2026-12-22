@@ -1,21 +1,19 @@
 package io.github.libtmux.scaladsl.benchmarks
 
-import _root_.cats.effect.IO
-import _root_.cats.effect.unsafe.implicits.global
-import _root_.cats.syntax.all._
+import cats.effect.IO
+import cats.effect.unsafe.implicits.global
+import cats.syntax.all.*
 import fs2.Stream
-import io.github.libtmux.{
-  Server => JavaServer,
-  ServerConfig,
-  ServerEndpoint,
+import io.github.libtmux.{Server => JavaServer, ServerConfig, ServerEndpoint}
+import io.github.libtmux.scaladsl.{
+  Pane,
+  PaneStart,
+  Server,
   SessionId,
   SessionSpec,
   SplitSpec
 }
-import io.github.libtmux.scaladsl.{Pane, Server}
-import io.github.libtmux.scaladsl.{config => _, *}
-import io.github.libtmux.scaladsl.cats.{Control, Observation}
-import io.github.libtmux.scaladsl.cats.{config => _, *}
+import io.github.libtmux.scaladsl.catseffect.ControlClient
 import java.lang.management.ManagementFactory
 import java.nio.file.{Files, Path}
 import java.security.MessageDigest
@@ -23,7 +21,8 @@ import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import scala.concurrent.duration._
-import scala.jdk.CollectionConverters._
+import scala.jdk.CollectionConverters.*
+import scala.jdk.DurationConverters.JavaDurationOps
 import scala.util.Using
 
 /** Measures equivalent, verified tmux workloads. The JSON is descriptive raw
@@ -77,13 +76,12 @@ object ModeBenchmarks {
     val java = JavaServer.open(config)
     var daemon: Option[ProcessHandle] = None
     try {
-      val blocking = Server.fromJava(java)
+      val blocking = Server.adopt(java)
       val session = blocking.newSession(
-        SessionSpec
-          .builder()
-          .named("scala-benchmark-" + UUID.randomUUID().toString.take(8))
-          .running("/bin/sh")
-          .build()
+        SessionSpec(
+          name = Some("scala-benchmark-" + UUID.randomUUID().toString.take(8)),
+          command = Seq("/bin/sh")
+        )
       )
       daemon = Some(
         ProcessHandle
@@ -92,7 +90,7 @@ object ModeBenchmarks {
           )
           .orElseThrow()
       )
-      try run(input, java, blocking, session.info.id())
+      try run(input, java, blocking, session.info.id)
       finally session.kill()
     } finally {
       try java.killServer()
@@ -118,9 +116,9 @@ object ModeBenchmarks {
       session: SessionId
   ): Unit = {
     val first = blocking.panes().head
-    first.split(SplitSpec.builder().running("/bin/sh").build())
-    first.split(SplitSpec.builder().running("/bin/sh").build())
-    val expected = blocking.panes().map(_.info.id().value())
+    first.split(SplitSpec(start = PaneStart.command("/bin/sh")))
+    first.split(SplitSpec(start = PaneStart.command("/bin/sh")))
+    val expected = blocking.panes().map(_.info.id.value)
     require(expected.size == 3, "benchmark topology must contain three panes")
     val markers = expected.map(id => "scala-benchmark-ready-" + id)
     blocking.panes().zip(markers).foreach { case (pane, marker) =>
@@ -143,7 +141,7 @@ object ModeBenchmarks {
     )
 
     val listCommand =
-      Vector("list-panes", "-t", session.value(), "-F", "#{pane_id}")
+      Vector("list-panes", "-t", session.value, "-F", "#{pane_id}")
     val results = Vector.newBuilder[Result]
     results += measure("java_process_capture", input, blocking) { () =>
       val panes = java.panes().asScala.toVector
@@ -156,19 +154,18 @@ object ModeBenchmarks {
       capture(blocking.panes())
     }(ready)
 
-    val cats = io.github.libtmux.scaladsl.cats.Server
-      .fromJava[IO](java, maxConcurrentCalls = 4)
+    val cats = io.github.libtmux.scaladsl.catseffect.Server
+      .borrow[IO](java, maxConcurrentCalls = 4)
       .allocated
       .unsafeRunSync()
     val catsServer = cats._1
     val releaseCats = cats._2
     try {
       results += measure("cats_serial_capture", input, blocking) { () =>
-        catsServer
-          .panes()
+        catsServer.panes
           .flatMap { panes =>
             panes.toList.traverse(pane =>
-              pane.capture().map(lines => pane.info.id().value() -> lines)
+              pane.capture.map(lines => pane.info.id.value -> lines)
             )
           }
           .map(values =>
@@ -177,14 +174,13 @@ object ModeBenchmarks {
           .unsafeRunSync()
       }(ready)
       results += measure("cats_bounded_capture", input, blocking) { () =>
-        catsServer
-          .panes()
+        catsServer.panes
           .flatMap { panes =>
             Stream
               .emits(panes)
               .covary[IO]
               .parEvalMap(2)(pane =>
-                pane.capture().map(lines => pane.info.id().value() -> lines)
+                pane.capture.map(lines => pane.info.id.value -> lines)
               )
               .compile
               .toVector
@@ -193,8 +189,12 @@ object ModeBenchmarks {
           .unsafeRunSync()
       }(ready)
 
-      val control = Control
-        .attachUnfenced[IO](inputConfig(input), session, deadline)
+      val control = ControlClient
+        .attachUnfenced[IO](
+          io.github.libtmux.scaladsl.ServerConfig.fromJava(inputConfig(input)),
+          session,
+          deadline.toScala
+        )
         .allocated
         .unsafeRunSync()
       val attachment = control._1
@@ -202,15 +202,15 @@ object ModeBenchmarks {
       try {
         results += measure("admitted_control_list", input, blocking) { () =>
           val reply =
-            attachment.acknowledge(listCommand, deadline).unsafeRunSync()
-          require(reply.accepted, "control command was rejected")
+            attachment.send(listCommand, deadline.toScala).unsafeRunSync()
+          require(reply.succeeded, "control command was rejected")
           Captured(reply.lines, Vector.empty)
         }(Captured(expected, Vector.empty))
         results += measure("control_idle_subscription", input, blocking) { () =>
           Captured(
             expected,
             Vector.empty,
-            attachment.output(1).use(_.droppedCount).unsafeRunSync()
+            attachment.subscribeOutput(1).use(_.droppedCount).unsafeRunSync()
           )
         }(Captured(expected, Vector.empty))
         results += measure("polling_marker", input, blocking) { () =>
@@ -222,13 +222,11 @@ object ModeBenchmarks {
         results += measure("pushed_marker", input, blocking) { () =>
           val marker = markerFor("push")
           val dropped = attachment
-            .output(32)
+            .subscribeOutput(32)
             .use { observation =>
-              val observed = observation.stream
-                .map(Observation.value)
-                .unNone
-                .filter(_.pane().value() == first.info.id().value())
-                .map(_.data())
+              val observed = observation.values
+                .filter(_.pane.value == first.info.id.value)
+                .map(_.data)
                 .scan("")((text, chunk) => (text + chunk).takeRight(512))
                 .filter(_.contains(marker))
                 .take(1)
@@ -248,7 +246,7 @@ object ModeBenchmarks {
         results += measure("subscription_cancel_and_close", input, blocking) {
           () =>
             attachment
-              .output(1)
+              .subscribeOutput(1)
               .use { observation =>
                 observation.stream.compile.drain.start.flatMap { reader =>
                   reader.cancel *> observation.isClosed.map(_ => ())
@@ -269,7 +267,7 @@ object ModeBenchmarks {
   ) derives CanEqual
 
   private def capture(panes: Vector[Pane]): Captured =
-    Captured(panes.map(_.info.id().value()), panes.map(_.capture()))
+    Captured(panes.map(_.info.id.value), panes.map(_.capture()))
 
   private def poll(pane: Pane, marker: String): Unit = {
     val stop = System.nanoTime() + deadline.toNanos
