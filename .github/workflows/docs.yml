@@ -89,7 +89,7 @@ jobs:
   build:
     needs: changes
     if: needs.changes.outputs.should_run == 'true'
-    uses: libtmux/docs/.github/workflows/port-docs.yml@3be2794d13747aba270d363826a313bd56d6831f
+    uses: libtmux/docs/.github/workflows/port-docs.yml@dcc874e19c84b6722fc8b59f8466333bc3d8408c
     with:
       port: ${{ inputs.language && inputs.language != 'all' && inputs.language || 'java' }}
       include-wrappers: ${{ inputs.language == '' || inputs.language == 'all' }}
@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@3be2794d13747aba270d363826a313bd56d6831f
+    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@dcc874e19c84b6722fc8b59f8466333bc3d8408c
     with:
       # Unprefixed by locale: reusable-deploy prepends <locale>/ itself when
       # `port` is set, so each language gets its own version tree.
