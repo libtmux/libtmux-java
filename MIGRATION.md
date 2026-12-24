@@ -9,98 +9,7 @@ full change history.
 A breaking type is named on its own `api-break:` line. Mentioning the type in
 the prose is not that line.
 
-### Guarded pane input hooks moved to `PaneInput`
-
-api-break: Pane
-
-The pre-dispatch ownership-check overloads `Pane.sendKeys(List, Runnable)`,
-`Pane.sendLiteral(List, Runnable)`, and `Pane.paste(String, Runnable)` moved
-to static methods on `@Advanced` `PaneInput`: `PaneInput.sendKeys`,
-`PaneInput.sendLiteral`, and `PaneInput.paste`. They no longer appear in
-`operation-catalog.json` or the generated Kotlin and Scala facades.
-
-### Create Clojure resources through ownership APIs
-
-The Clojure façade keeps raw task, runtime, adapter, and events-port
-constructor vars private. Use `libtmux.async/runtime!`, `submit!`, and
-`libtmux.core-async/observe!`; these establish bounded workers and cleanup.
-Returned resource classes remain usable in type hints and `with-open`.
-
-### Unified Clojure contracts (guarded maps, `Duration`, namespaced keys)
-
-The Clojure façade now enforces consistent contracts across all namespaces:
-
-- **Timeouts:** `libtmux.async/runtime!` takes `:close-timeout` (positive
-  `java.time.Duration`) and `libtmux.async/submit!` takes `:timeout` (positive
-  `java.time.Duration`). `:close-timeout-ms` and `:timeout-ms` are rejected.
-- **Overload:** `libtmux.async/submit!` throws `ex-info` with
-  `:tmux/error :tmux/busy` instead of returning `{:status :busy :kind ...}`.
-- **Error keywords:** `libtmux.async` uses `:tmux/timeout`, `:tmux/cancelled`,
-  `:tmux/busy`, `:tmux/cleanup-pending`, and `:tmux/invalid-task-kind`.
-- **Return keys:** `libtmux.core/raw!` returns `:command/exit-code`,
-  `:command/stdout`, and `:command/stderr`. `libtmux.core/environment!` returns
-  `:environment/values` and `:environment/removed`.
-- **Targets:** effect functions accept either a raw Java handle or an unedited
-  captured map carrying `:tmux/ref`; edited observations fail with
-  `:tmux/reason :edited-observation` and detached maps fail with
-  `:tmux/reason :missing-ref`.
-
-### Output subscriptions bound payload bytes
-
-`ControlClient.subscribeOutput(int)` now bounds queued unescaped payload at
-16 MiB as well as the requested event count. Use
-`ControlClient.subscribeOutput(int, long)` to choose another byte limit.
-Oldest events are discarded until both limits fit; a chunk larger than the
-byte limit discards the buffered prefix and itself. Read `Delivery.Gap`
-before processing the retained suffix. `droppedBytes()` counts payload loss,
-while `retainedBytes()` excludes JVM object overhead and bytes already read.
-
-For text that follows one subscriber's observed bytes, pass each `PaneOutput`
-to a `PaneOutputDecoder`, call `reset()` after every gap, and call `finish()`
-at termination. This prevents bytes on opposite sides of a subscriber gap
-from forming a character. Decoder capacity eviction increments `resetCount()`.
-The existing `PaneOutput.data()` remains the client's predecoded view.
-
-`EventSubscription.termination()` records the first end classification and
-original cause. A control exit describes that client, not daemon death;
-bare EOF remains unknown. Later close does not replace that record.
-Explicitly closing a subscription discards its queued payload even after a
-remote end; it preserves the recorded cause and loss counts.
-
-### With no socket chosen, tmux picks the server
-
-The core, `tmux-workspace` and `libtmux-mcp` now take the same steps to find a
-server: an explicit option or flag, then `LIBTMUX_SOCKET_PATH` (passed as `-S`),
-then `LIBTMUX_SOCKET` (`-L`), and else no socket at all, which leaves the choice
-to tmux. The path wins when both variables are set, and a blank variable counts
-as unset. `TMUX` is never turned into a socket; tmux follows it by itself.
-
-**Core.** `ServerConfig.builder().build()` and `Server.builder().build()` read
-the two variables from the process environment once, when they build. A program
-that must not follow its operator's environment states a server:
-`ServerEndpoint.socketPath(path)`, `ServerEndpoint.namedSocket(name)`, or
-`ServerEndpoint.defaultSocket()` for tmux's own pick. A `LIBTMUX_SOCKET` that
-holds a `/` now makes `build()` throw `IllegalArgumentException`; use
-`LIBTMUX_SOCKET_PATH` for a path. `ServerEndpoint.fromEnvironment(Map)` applies
-the same rules to any map, and `TmuxEnvironment.config()` is still the way to
-select the server in `TMUX` by its path.
-
-**`tmux-workspace`.** `-S` and `-L` come first, then the variables, and with none
-of them no socket is passed. It used to pass the `TMUX` socket as `-S`. Inside a
-tmux pane a plain `tmux-workspace load -d` still reaches the pane's server,
-because tmux follows `TMUX`; a variable now wins over it. An attached `load`
-and `--append` still refuse a server other than the one in `TMUX`, so with a
-variable set, pass `-S` or `-L` of the pane's server or unset the variable to
-use them.
-
-**`libtmux-mcp`.** It no longer starts a server on the socket `libtmux-mcp` with
-its minimal configuration, and it enables `inspect`, `manage` and `execute`
-whichever server it reaches. To serve the old socket, pass
-`--socket-name libtmux-mcp` and `LIBTMUX_TOOLSETS=inspect,manage,execute,teardown`.
-The launcher no longer starts that server, so start it yourself with the
-configuration you want; the one it wrote set `exit-empty off` and `status off`.
-It accepts `LIBTMUX_SOCKET` and `LIBTMUX_SOCKET_PATH` together, with the path
-winning, and treats either one as unset when it is empty.
+## 0.1.5
 
 ### Scala facades adopt companion extensions, value mirrors, and Scala 3.9+ LTS
 
@@ -230,6 +139,105 @@ and tighten the Scala-first API:
   eager validation in `Cells`/`Percent`, `SessionSpec.windowName` is renamed to
   `firstWindowName`, and `WindowIndex` gains `Ordering`, comparison operators,
   and `Order`.
+
+## 0.1.4
+
+### Unified Clojure contracts (guarded maps, `Duration`, namespaced keys)
+
+The Clojure façade now enforces consistent contracts across all namespaces:
+
+- **Timeouts:** `libtmux.async/runtime!` takes `:close-timeout` (positive
+  `java.time.Duration`) and `libtmux.async/submit!` takes `:timeout` (positive
+  `java.time.Duration`). `:close-timeout-ms` and `:timeout-ms` are rejected.
+- **Overload:** `libtmux.async/submit!` throws `ex-info` with
+  `:tmux/error :tmux/busy` instead of returning `{:status :busy :kind ...}`.
+- **Error keywords:** `libtmux.async` uses `:tmux/timeout`, `:tmux/cancelled`,
+  `:tmux/busy`, `:tmux/cleanup-pending`, and `:tmux/invalid-task-kind`.
+- **Return keys:** `libtmux.core/raw!` returns `:command/exit-code`,
+  `:command/stdout`, and `:command/stderr`. `libtmux.core/environment!` returns
+  `:environment/values` and `:environment/removed`.
+- **Targets:** effect functions accept either a raw Java handle or an unedited
+  captured map carrying `:tmux/ref`; edited observations fail with
+  `:tmux/reason :edited-observation` and detached maps fail with
+  `:tmux/reason :missing-ref`.
+
+## 0.1.3
+
+### Guarded pane input hooks moved to `PaneInput`
+
+api-break: Pane
+
+The pre-dispatch ownership-check overloads `Pane.sendKeys(List, Runnable)`,
+`Pane.sendLiteral(List, Runnable)`, and `Pane.paste(String, Runnable)` moved
+to static methods on `@Advanced` `PaneInput`: `PaneInput.sendKeys`,
+`PaneInput.sendLiteral`, and `PaneInput.paste`. They no longer appear in
+`operation-catalog.json` or the generated Kotlin and Scala facades.
+
+### Create Clojure resources through ownership APIs
+
+The Clojure façade keeps raw task, runtime, adapter, and events-port
+constructor vars private. Use `libtmux.async/runtime!`, `submit!`, and
+`libtmux.core-async/observe!`; these establish bounded workers and cleanup.
+Returned resource classes remain usable in type hints and `with-open`.
+
+### Output subscriptions bound payload bytes
+
+`ControlClient.subscribeOutput(int)` now bounds queued unescaped payload at
+16 MiB as well as the requested event count. Use
+`ControlClient.subscribeOutput(int, long)` to choose another byte limit.
+Oldest events are discarded until both limits fit; a chunk larger than the
+byte limit discards the buffered prefix and itself. Read `Delivery.Gap`
+before processing the retained suffix. `droppedBytes()` counts payload loss,
+while `retainedBytes()` excludes JVM object overhead and bytes already read.
+
+For text that follows one subscriber's observed bytes, pass each `PaneOutput`
+to a `PaneOutputDecoder`, call `reset()` after every gap, and call `finish()`
+at termination. This prevents bytes on opposite sides of a subscriber gap
+from forming a character. Decoder capacity eviction increments `resetCount()`.
+The existing `PaneOutput.data()` remains the client's predecoded view.
+
+`EventSubscription.termination()` records the first end classification and
+original cause. A control exit describes that client, not daemon death;
+bare EOF remains unknown. Later close does not replace that record.
+Explicitly closing a subscription discards its queued payload even after a
+remote end; it preserves the recorded cause and loss counts.
+
+## 0.1.1
+
+### With no socket chosen, tmux picks the server
+
+The core, `tmux-workspace` and `libtmux-mcp` now take the same steps to find a
+server: an explicit option or flag, then `LIBTMUX_SOCKET_PATH` (passed as `-S`),
+then `LIBTMUX_SOCKET` (`-L`), and else no socket at all, which leaves the choice
+to tmux. The path wins when both variables are set, and a blank variable counts
+as unset. `TMUX` is never turned into a socket; tmux follows it by itself.
+
+**Core.** `ServerConfig.builder().build()` and `Server.builder().build()` read
+the two variables from the process environment once, when they build. A program
+that must not follow its operator's environment states a server:
+`ServerEndpoint.socketPath(path)`, `ServerEndpoint.namedSocket(name)`, or
+`ServerEndpoint.defaultSocket()` for tmux's own pick. A `LIBTMUX_SOCKET` that
+holds a `/` now makes `build()` throw `IllegalArgumentException`; use
+`LIBTMUX_SOCKET_PATH` for a path. `ServerEndpoint.fromEnvironment(Map)` applies
+the same rules to any map, and `TmuxEnvironment.config()` is still the way to
+select the server in `TMUX` by its path.
+
+**`tmux-workspace`.** `-S` and `-L` come first, then the variables, and with none
+of them no socket is passed. It used to pass the `TMUX` socket as `-S`. Inside a
+tmux pane a plain `tmux-workspace load -d` still reaches the pane's server,
+because tmux follows `TMUX`; a variable now wins over it. An attached `load`
+and `--append` still refuse a server other than the one in `TMUX`, so with a
+variable set, pass `-S` or `-L` of the pane's server or unset the variable to
+use them.
+
+**`libtmux-mcp`.** It no longer starts a server on the socket `libtmux-mcp` with
+its minimal configuration, and it enables `inspect`, `manage` and `execute`
+whichever server it reaches. To serve the old socket, pass
+`--socket-name libtmux-mcp` and `LIBTMUX_TOOLSETS=inspect,manage,execute,teardown`.
+The launcher no longer starts that server, so start it yourself with the
+configuration you want; the one it wrote set `exit-empty off` and `status off`.
+It accepts `LIBTMUX_SOCKET` and `LIBTMUX_SOCKET_PATH` together, with the path
+winning, and treats either one as unset when it is empty.
 
 ## 0.0.1-alpha.19
 
