@@ -403,7 +403,7 @@ def classify_changes(paths: Sequence[str]) -> dict[str, bool]:
     """Classify changed repository paths into workflow surface flags."""
     flags = dict.fromkeys(CHANGE_KEYS, False)
     for raw in paths:
-        path = raw.strip().lstrip("./")
+        path = raw.strip().removeprefix("./")
         if not path:
             continue
         if (

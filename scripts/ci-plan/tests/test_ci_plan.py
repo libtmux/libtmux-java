@@ -687,6 +687,23 @@ class ChangesTest(unittest.TestCase):
             "release_rehearsal": True,
         }
 
+    def test_workflow_and_action_edits_run_what_they_configure(self) -> None:
+        """Editing a workflow or shared action runs the jobs that use it."""
+        for path, expected in (
+            (".github/workflows/ci.yml", {"jvm", "release_rehearsal"}),
+            (".github/workflows/clojure-compatibility.yml", {"clojure"}),
+            (".github/workflows/tmux-matrix.yml", {"tmux_matrix"}),
+            (".github/workflows/docs.yml", {"docs"}),
+            (".github/workflows/release.yml", {"release_rehearsal"}),
+            (
+                ".github/actions/workspace-python/action.yml",
+                {"scripts", "jvm", "tmux_matrix", "release_rehearsal"},
+            ),
+        ):
+            with self.subTest(path=path):
+                flags = plan.classify_changes([path])
+                assert {name for name, enabled in flags.items() if enabled} == expected
+
     def test_non_pr_and_missing_diff_fail_open(self) -> None:
         """Push, merge_group, and failed git diffs enable every surface."""
         for event in ("push", "merge_group", "schedule", "workflow_dispatch"):
