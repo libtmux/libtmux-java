@@ -12,7 +12,7 @@ internal data class CompileResult(val exitCode: ExitCode, val diagnostics: Strin
 }
 
 /**
- * Compiles a Kotlin source fixture with the real, embedded 2.4.x compiler this module is compiled
+ * Compiles a Kotlin source fixture with the real, embedded 2.5.x compiler this module is compiled
  * with, against this module's own real compiled classes — so a compile-test proves the compiler
  * enforces what it claims (exhaustiveness, `@DslMarker` scoping) against the real sealed tree and the
  * real builders, not a hand-rolled stand-in that could quietly drift from them.
