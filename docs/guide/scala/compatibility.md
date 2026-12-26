@@ -51,8 +51,9 @@ Both facades generate from the same catalog through the same owner-and-kind
 branching, and the [generator's tests][generator-tests] hold the two to it: a
 zero-throw captured operation forwards purely on both facades, a throwing
 captured operation (such as `Pane[F].currentPath`) suspends in `F` via
-`F.delay` on Cats, and reads and mutations are effect-wrapped on Cats. Every published Scala module is checked against the `0.1.0`
-baseline by both `japicmp` (bytecode) and `tasty-mima` (TASTy signatures, via
+`F.delay` on Cats, and reads and mutations are effect-wrapped on Cats. Every
+published Scala module is checked against the published `libtmuxApiBaseline`
+release by both `japicmp` (bytecode) and `tasty-mima` (TASTy signatures, via
 `tasty-query` 1.10.0), and every reported break must appear on an `api-break:`
 line in [`MIGRATION.md`](../../../MIGRATION.md).
 
