@@ -33,8 +33,6 @@ kotlin {
         // a mismatch against a @NullMarked type into an error here, so this module compiling is
         // itself evidence that the annotations downstairs are correct.
         freeCompilerArgs.addAll("-Xjspecify-annotations=strict")
-        // Kotlin 2.5 deprecates language version 2.2, which keeps this module readable from 2.1.
-        freeCompilerArgs.addAll("-Xsuppress-version-warnings")
         // A hand-written member of the same name as a catalog-generated extension silently wins (EXTENSION_SHADOWED_BY_MEMBER), so that warning has to fail the
         // build rather than ship a dead generated function no caller can ever reach.
         allWarningsAsErrors.set(true)
