@@ -71,12 +71,11 @@ final class ControlProtocol {
         }
 
         if (matcher.matches() && opening.matches(matcher)) {
-            OperationOutcome outcome =
-                    switch (matcher.group(1)) {
-                        case "end" -> OperationOutcome.COMPLETE;
-                        case "error" -> OperationOutcome.FAILED;
-                        default -> null;
-                    };
+            OperationOutcome outcome = switch (matcher.group(1)) {
+                case "end" -> OperationOutcome.COMPLETE;
+                case "error" -> OperationOutcome.FAILED;
+                default -> null;
+            };
             if (outcome != null) {
                 Reply reply = new Reply(outcome, lines, !opening.flags().equals("0"));
                 opening = null;

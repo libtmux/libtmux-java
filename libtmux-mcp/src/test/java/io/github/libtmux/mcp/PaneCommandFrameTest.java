@@ -180,13 +180,12 @@ final class PaneCommandFrameTest {
         // Short: intendedRoot is already unique per test, and a unix socket path is capped near 104
         // bytes — tighter still once macOS resolves /tmp to /private/tmp.
         String socketName = "frame";
-        ServerEndpoint endpoint =
-                switch (kind) {
-                    case "default" -> ServerEndpoint.defaultSocket();
-                    case "named" -> ServerEndpoint.namedSocket(socketName);
-                    case "path" -> ServerEndpoint.socketPath(intendedSocket);
-                    default -> throw new AssertionError(kind);
-                };
+        ServerEndpoint endpoint = switch (kind) {
+            case "default" -> ServerEndpoint.defaultSocket();
+            case "named" -> ServerEndpoint.namedSocket(socketName);
+            case "path" -> ServerEndpoint.socketPath(intendedSocket);
+            default -> throw new AssertionError(kind);
+        };
         writeWrapper(wrapper, kind, realTmux, intendedRoot, decoyRoot, intendedSocket);
         String configured = kind.equals("default")
                 ? workingDirectory.relativize(wrapper.toAbsolutePath()).toString()
@@ -293,16 +292,14 @@ final class PaneCommandFrameTest {
     private static void writeWrapper(
             Path wrapper, String kind, String realTmux, Path intendedRoot, Path decoyRoot, Path socket)
             throws IOException {
-        String javaRoute =
-                switch (kind) {
-                    case "default" ->
-                        "exec " + Shell.quote(realTmux) + " -S " + Shell.quote(socket.toString()) + " \"$@\"";
-                    case "named" ->
-                        "TMUX_TMPDIR=" + Shell.quote(intendedRoot.toString()) + "; export TMUX_TMPDIR; exec "
-                                + Shell.quote(realTmux) + " \"$@\"";
-                    case "path" -> "exec " + Shell.quote(realTmux) + " \"$@\"";
-                    default -> throw new AssertionError(kind);
-                };
+        String javaRoute = switch (kind) {
+            case "default" -> "exec " + Shell.quote(realTmux) + " -S " + Shell.quote(socket.toString()) + " \"$@\"";
+            case "named" ->
+                "TMUX_TMPDIR=" + Shell.quote(intendedRoot.toString()) + "; export TMUX_TMPDIR; exec "
+                        + Shell.quote(realTmux) + " \"$@\"";
+            case "path" -> "exec " + Shell.quote(realTmux) + " \"$@\"";
+            default -> throw new AssertionError(kind);
+        };
         String script = """
                 #!/bin/sh
                 set -eu

@@ -218,13 +218,12 @@ final class PaneEcho {
         int from = 0;
         for (int at = 0; at < text.length(); at++) {
             char character = text.charAt(at);
-            KeyEffect effect =
-                    switch (character) {
-                        case '\r', '\n' -> KeyEffect.SUBMIT;
-                        case '\b', '\u007f' -> KeyEffect.ERASE;
-                        case '\u0003', '\u0015' -> KeyEffect.KILL;
-                        default -> Character.isISOControl(character) ? KeyEffect.UNKNOWN : null;
-                    };
+            KeyEffect effect = switch (character) {
+                case '\r', '\n' -> KeyEffect.SUBMIT;
+                case '\b', '\u007f' -> KeyEffect.ERASE;
+                case '\u0003', '\u0015' -> KeyEffect.KILL;
+                default -> Character.isISOControl(character) ? KeyEffect.UNKNOWN : null;
+            };
             if (effect != null) {
                 if (at > from) {
                     effects.add(KeyEffect.text(text.substring(from, at)));

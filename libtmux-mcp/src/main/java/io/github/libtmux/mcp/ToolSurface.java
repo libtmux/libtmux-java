@@ -179,12 +179,11 @@ final class ToolSurface {
     private record Selection(String provenance, String selector) {}
 
     static Map<String, Object> socket(Server server) {
-        Selection chosen =
-                switch (server.config().endpoint()) {
-                    case ServerEndpoint.Default _ -> new Selection("inherited", "inherit");
-                    case ServerEndpoint.NamedSocket named -> new Selection("operator-current", "name:" + named.name());
-                    case ServerEndpoint.SocketPath path -> new Selection("operator-current", "path:" + path.path());
-                };
+        Selection chosen = switch (server.config().endpoint()) {
+            case ServerEndpoint.Default _ -> new Selection("inherited", "inherit");
+            case ServerEndpoint.NamedSocket named -> new Selection("operator-current", "name:" + named.name());
+            case ServerEndpoint.SocketPath path -> new Selection("operator-current", "path:" + path.path());
+        };
         Map<String, Object> socket = new LinkedHashMap<>();
         socket.put("selector", chosen.selector());
         socket.put("selectionProvenance", chosen.provenance());

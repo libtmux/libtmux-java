@@ -117,11 +117,10 @@ final class Answers {
             case CardinalityException.MultipleMatches e ->
                 new Classified("MULTIPLE_MATCHES", false, String.valueOf(e.getMessage()));
             case DispatchException e -> {
-                String code =
-                        switch (e) {
-                            case DispatchException.Failed failed -> "DISPATCH_FAILED";
-                            case DispatchException.TimedOut timedOut -> "DISPATCH_TIMED_OUT";
-                        };
+                String code = switch (e) {
+                    case DispatchException.Failed failed -> "DISPATCH_FAILED";
+                    case DispatchException.TimedOut timedOut -> "DISPATCH_TIMED_OUT";
+                };
                 yield new Classified(code, e.safeToRetry(), String.valueOf(e.getMessage()));
             }
             case MalformedResponseException e ->

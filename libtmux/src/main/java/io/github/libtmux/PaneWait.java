@@ -63,13 +63,12 @@ final class PaneWait {
                 true,
                 System::nanoTime,
                 TimeUnit.NANOSECONDS::sleep);
-        TextOutcome outcome =
-                switch (ended) {
-                    case SIGNALLED -> reading[1] ? TextOutcome.PRESENT_AT_ENTRY : TextOutcome.APPEARED;
-                    case TIMED_OUT -> TextOutcome.TIMED_OUT;
-                    case SERVER_GONE -> TextOutcome.SERVER_GONE;
-                    case PANE_GONE -> TextOutcome.PANE_GONE;
-                };
+        TextOutcome outcome = switch (ended) {
+            case SIGNALLED -> reading[1] ? TextOutcome.PRESENT_AT_ENTRY : TextOutcome.APPEARED;
+            case TIMED_OUT -> TextOutcome.TIMED_OUT;
+            case SERVER_GONE -> TextOutcome.SERVER_GONE;
+            case PANE_GONE -> TextOutcome.PANE_GONE;
+        };
         return new TextWait(outcome, withoutTrailingBlanks(seen.get()));
     }
 

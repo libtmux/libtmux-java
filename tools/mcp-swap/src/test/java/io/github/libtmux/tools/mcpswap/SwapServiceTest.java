@@ -746,12 +746,11 @@ final class SwapServiceTest {
         Map<String, byte[]> originals = new LinkedHashMap<>();
         for (var client : clients) {
             Files.createDirectories(client.configPath().getParent());
-            var raw =
-                    switch (client.format()) {
-                        case JSON -> "{\n  \"unrelated\": true\n}\n";
-                        case JSONC -> "{\n  // keep\n  \"unrelated\": true,\n}\n";
-                        case TOML -> "title = \"keep\"\n";
-                    };
+            var raw = switch (client.format()) {
+                case JSON -> "{\n  \"unrelated\": true\n}\n";
+                case JSONC -> "{\n  // keep\n  \"unrelated\": true,\n}\n";
+                case TOML -> "title = \"keep\"\n";
+            };
             var bytes = raw.getBytes(StandardCharsets.UTF_8);
             Files.write(client.configPath(), bytes);
             Files.setPosixFilePermissions(client.configPath(), PosixFilePermissions.fromString("rw-r-----"));

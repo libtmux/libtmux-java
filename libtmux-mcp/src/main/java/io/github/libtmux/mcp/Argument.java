@@ -151,33 +151,27 @@ record Argument(
     }
 
     private void validate(Object value) {
-        boolean valid =
-                switch (type) {
-                    case "string" -> value instanceof String;
-                    case "boolean" -> value instanceof Boolean;
-                    case "number" -> value instanceof Number;
-                    case "integer" ->
-                        value instanceof Byte
-                                || value instanceof Short
-                                || value instanceof Integer
-                                || value instanceof Long
-                                || value instanceof java.math.BigInteger
-                                || (value instanceof java.math.BigDecimal decimal
-                                        && decimal.stripTrailingZeros().scale() <= 0)
-                                || (value instanceof Float number
-                                        && Float.isFinite(number)
-                                        && number == Math.rint(number))
-                                || (value instanceof Double number
-                                        && Double.isFinite(number)
-                                        && number == Math.rint(number));
-                    case "array" ->
-                        value instanceof String
-                                || (value instanceof List<?> list
-                                        && list.stream().allMatch(String.class::isInstance));
-                    case "object-array" ->
-                        value instanceof List<?> list && list.stream().allMatch(Map.class::isInstance);
-                    default -> false;
-                };
+        boolean valid = switch (type) {
+            case "string" -> value instanceof String;
+            case "boolean" -> value instanceof Boolean;
+            case "number" -> value instanceof Number;
+            case "integer" ->
+                value instanceof Byte
+                        || value instanceof Short
+                        || value instanceof Integer
+                        || value instanceof Long
+                        || value instanceof java.math.BigInteger
+                        || (value instanceof java.math.BigDecimal decimal
+                                && decimal.stripTrailingZeros().scale() <= 0)
+                        || (value instanceof Float number && Float.isFinite(number) && number == Math.rint(number))
+                        || (value instanceof Double number && Double.isFinite(number) && number == Math.rint(number));
+            case "array" ->
+                value instanceof String
+                        || (value instanceof List<?> list && list.stream().allMatch(String.class::isInstance));
+            case "object-array" ->
+                value instanceof List<?> list && list.stream().allMatch(Map.class::isInstance);
+            default -> false;
+        };
         if (!valid) {
             throw new IllegalArgumentException("argument '" + name + "' must match schema type " + type);
         }

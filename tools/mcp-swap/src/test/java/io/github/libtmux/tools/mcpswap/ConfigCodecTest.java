@@ -34,12 +34,11 @@ final class ConfigCodecTest {
                 new ServerSpec(SERVER.command(), SERVER.arguments(), Map.of("LIBTMUX_TOOLSETS", "inspect,execute"));
 
         for (var client : clients) {
-            var original =
-                    switch (client.format()) {
-                        case JSON -> "{}\n";
-                        case JSONC -> "{\n  // keep\n}\n";
-                        case TOML -> "title = \"keep\"\n";
-                    };
+            var original = switch (client.format()) {
+                case JSON -> "{}\n";
+                case JSONC -> "{\n  // keep\n}\n";
+                case TOML -> "title = \"keep\"\n";
+            };
             var updated =
                     ConfigCodec.update(client, original.getBytes(StandardCharsets.UTF_8), "name.with.dot", routed);
             assertEquals(

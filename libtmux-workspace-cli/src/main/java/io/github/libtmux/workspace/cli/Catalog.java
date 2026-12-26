@@ -123,14 +123,12 @@ final class Catalog {
     static Path resolve(Main.Context context, String name, String importer) throws IOException {
         Path path = Path.of(expand(context, name));
         boolean bare = path.getNameCount() == 1 && !name.startsWith(".") && !name.contains("/");
-        Path global =
-                switch (importer) {
-                    case "teamocil" -> home(context).resolve(".teamocil");
-                    case "tmuxinator" ->
-                        Path.of(expand(
-                                context, context.environment().getOrDefault("TMUXINATOR_CONFIG", "~/.tmuxinator")));
-                    default -> active(context);
-                };
+        Path global = switch (importer) {
+            case "teamocil" -> home(context).resolve(".teamocil");
+            case "tmuxinator" ->
+                Path.of(expand(context, context.environment().getOrDefault("TMUXINATOR_CONFIG", "~/.tmuxinator")));
+            default -> active(context);
+        };
         Optional<Path> found = bare && extension(path).isEmpty() ? candidate(global.resolve(path)) : Optional.empty();
         if (found.isEmpty()) found = candidate(context.directory().resolve(path));
         if (found.isEmpty() && bare) found = candidate(global.resolve(path));

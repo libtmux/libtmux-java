@@ -92,12 +92,11 @@ final class GroupedTmux {
         }
         Matcher fence = FENCED.matcher(argv.get(condition));
         while (fence.find()) {
-            String live =
-                    switch (fence.group(1)) {
-                        case "pid" -> Long.toString(livePid);
-                        case "start_time" -> Long.toString(liveStart);
-                        default -> liveVersion;
-                    };
+            String live = switch (fence.group(1)) {
+                case "pid" -> Long.toString(livePid);
+                case "start_time" -> Long.toString(liveStart);
+                default -> liveVersion;
+            };
             if (!fence.group(2).equals(live)) {
                 return new CommandResult(1, List.of(), List.of("unknown command: " + stale));
             }

@@ -188,13 +188,12 @@ public final class Main {
                     if (parsed.hasMatchedOption("--generate")) {
                         if (parsed.hasSubcommand()) throw usage("--generate cannot accompany a command");
                         String target = parsed.matchedOptionValue("--generate", "schema");
-                        String script =
-                                switch (target) {
-                                    case "bash" -> picocli.AutoComplete.bash("tmux-workspace", command);
-                                    case "zsh" -> Completions.zsh("tmux-workspace", command.getCommandSpec());
-                                    case "fish" -> Completions.fish("tmux-workspace", command.getCommandSpec());
-                                    default -> null;
-                                };
+                        String script = switch (target) {
+                            case "bash" -> picocli.AutoComplete.bash("tmux-workspace", command);
+                            case "zsh" -> Completions.zsh("tmux-workspace", command.getCommandSpec());
+                            case "fish" -> Completions.fish("tmux-workspace", command.getCommandSpec());
+                            default -> null;
+                        };
                         if (script != null) {
                             if (report.machine()) {
                                 var artifact = Documents.JSON

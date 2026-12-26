@@ -38,19 +38,18 @@ final class CreationIntegrationTest {
     @ValueSource(strings = {"session", "window", "split"})
     void aDashPrefixedProgramReachesTheCreatedPane(String kind, Server server) {
         server.globalOptions().set("remain-on-exit", "on");
-        Pane pane =
-                switch (kind) {
-                    case "session" ->
-                        server.newSession(s -> s.running("-d")).activePane().orElseThrow();
-                    case "window" ->
-                        server.sessions()
-                                .getFirst()
-                                .newWindow(w -> w.running("-d"))
-                                .activePane()
-                                .orElseThrow();
-                    case "split" -> server.panes().getFirst().split(s -> s.running("-d"));
-                    default -> throw new IllegalArgumentException(kind);
-                };
+        Pane pane = switch (kind) {
+            case "session" ->
+                server.newSession(s -> s.running("-d")).activePane().orElseThrow();
+            case "window" ->
+                server.sessions()
+                        .getFirst()
+                        .newWindow(w -> w.running("-d"))
+                        .activePane()
+                        .orElseThrow();
+            case "split" -> server.panes().getFirst().split(s -> s.running("-d"));
+            default -> throw new IllegalArgumentException(kind);
+        };
 
         assertEquals("-d", pane.expand("#{pane_start_command}"));
     }

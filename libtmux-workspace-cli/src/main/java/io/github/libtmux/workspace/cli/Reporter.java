@@ -234,15 +234,14 @@ final class Reporter implements AutoCloseable {
     }
 
     static String style(String role, String text, boolean color) {
-        String code =
-                switch (role) {
-                    case "heading" -> "1;96";
-                    case "subject" -> "1;35";
-                    case "success" -> "32";
-                    case "warning" -> "33";
-                    case "error" -> "31";
-                    default -> "36";
-                };
+        String code = switch (role) {
+            case "heading" -> "1;96";
+            case "subject" -> "1;35";
+            case "success" -> "32";
+            case "warning" -> "33";
+            case "error" -> "31";
+            default -> "36";
+        };
         return color ? "\u001b[" + code + "m" + safe(text) + "\u001b[0m" : safe(text);
     }
 

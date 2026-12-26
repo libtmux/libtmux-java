@@ -118,71 +118,66 @@ public sealed interface Notification {
         String afterFirst = rest.indexOf(' ') < 0 ? "" : rest.substring(rest.indexOf(' ') + 1);
         String second = words.length > 1 ? words[1] : "";
         String afterSecond = afterFirst.indexOf(' ') < 0 ? "" : afterFirst.substring(afterFirst.indexOf(' ') + 1);
-        Notification read =
-                switch (kind) {
-                    case "window-add", "unlinked-window-add" ->
-                        window(first)
-                                .map(w -> (Notification) new WindowAdded(w, kind.equals("window-add")))
-                                .orElse(null);
-                    case "window-close", "unlinked-window-close" ->
-                        window(first)
-                                .map(w -> (Notification) new WindowClosed(w, kind.equals("window-close")))
-                                .orElse(null);
-                    case "window-renamed", "unlinked-window-renamed" ->
-                        window(first)
-                                .map(w ->
-                                        (Notification) new WindowRenamed(w, afterFirst, kind.equals("window-renamed")))
-                                .orElse(null);
-                    case "window-pane-changed" ->
-                        window(first)
-                                .flatMap(w -> pane(second).map(p -> (Notification) new WindowPaneChanged(w, p)))
-                                .orElse(null);
-                    case "layout-change" ->
-                        window(first)
-                                .map(w -> (Notification) new LayoutChanged(w, WindowLayout.of(second)))
-                                .orElse(null);
-                    case "session-changed" ->
-                        session(first)
-                                .map(s -> (Notification) new SessionChanged(s, afterFirst))
-                                .orElse(null);
-                    case "session-renamed" ->
-                        session(first)
-                                .map(s -> (Notification) new SessionRenamed(s, afterFirst))
-                                .orElse(null);
-                    case "sessions-changed" -> new SessionsChanged();
-                    case "session-window-changed" ->
-                        session(first)
-                                .flatMap(s -> window(second).map(w -> (Notification) new SessionWindowChanged(s, w)))
-                                .orElse(null);
-                    case "client-session-changed" ->
-                        session(second)
-                                .map(s -> (Notification) new ClientSessionChanged(first, s, afterSecond))
-                                .orElse(null);
-                    case "client-detached" -> first.isEmpty() ? null : new ClientDetached(rest);
-                    case "pane-mode-changed" ->
-                        pane(first)
-                                .map(p -> (Notification) new PaneModeChanged(p))
-                                .orElse(null);
-                    case "paste-buffer-changed" -> first.isEmpty() ? null : new PasteBufferChanged(rest);
-                    case "paste-buffer-deleted" -> first.isEmpty() ? null : new PasteBufferDeleted(rest);
-                    case "subscription-changed" ->
-                        first.isEmpty()
-                                ? null
-                                : new SubscriptionChanged(
-                                        first,
-                                        value.orElse(""),
-                                        words.length > 1 ? session(words[1]) : Optional.empty(),
-                                        words.length > 2 ? window(words[2]) : Optional.empty(),
-                                        words.length > 4 ? pane(words[4]) : Optional.empty());
-                    case "pause" ->
-                        pane(first).map(p -> (Notification) new Pause(p)).orElse(null);
-                    case "continue" ->
-                        pane(first).map(p -> (Notification) new Continue(p)).orElse(null);
-                    case "message" -> new Message(rest);
-                    case "config-error" -> new ConfigError(rest);
-                    case "exit" -> new Exit(rest.isEmpty() ? Optional.empty() : Optional.of(rest));
-                    default -> null;
-                };
+        Notification read = switch (kind) {
+            case "window-add", "unlinked-window-add" ->
+                window(first)
+                        .map(w -> (Notification) new WindowAdded(w, kind.equals("window-add")))
+                        .orElse(null);
+            case "window-close", "unlinked-window-close" ->
+                window(first)
+                        .map(w -> (Notification) new WindowClosed(w, kind.equals("window-close")))
+                        .orElse(null);
+            case "window-renamed", "unlinked-window-renamed" ->
+                window(first)
+                        .map(w -> (Notification) new WindowRenamed(w, afterFirst, kind.equals("window-renamed")))
+                        .orElse(null);
+            case "window-pane-changed" ->
+                window(first)
+                        .flatMap(w -> pane(second).map(p -> (Notification) new WindowPaneChanged(w, p)))
+                        .orElse(null);
+            case "layout-change" ->
+                window(first)
+                        .map(w -> (Notification) new LayoutChanged(w, WindowLayout.of(second)))
+                        .orElse(null);
+            case "session-changed" ->
+                session(first)
+                        .map(s -> (Notification) new SessionChanged(s, afterFirst))
+                        .orElse(null);
+            case "session-renamed" ->
+                session(first)
+                        .map(s -> (Notification) new SessionRenamed(s, afterFirst))
+                        .orElse(null);
+            case "sessions-changed" -> new SessionsChanged();
+            case "session-window-changed" ->
+                session(first)
+                        .flatMap(s -> window(second).map(w -> (Notification) new SessionWindowChanged(s, w)))
+                        .orElse(null);
+            case "client-session-changed" ->
+                session(second)
+                        .map(s -> (Notification) new ClientSessionChanged(first, s, afterSecond))
+                        .orElse(null);
+            case "client-detached" -> first.isEmpty() ? null : new ClientDetached(rest);
+            case "pane-mode-changed" ->
+                pane(first).map(p -> (Notification) new PaneModeChanged(p)).orElse(null);
+            case "paste-buffer-changed" -> first.isEmpty() ? null : new PasteBufferChanged(rest);
+            case "paste-buffer-deleted" -> first.isEmpty() ? null : new PasteBufferDeleted(rest);
+            case "subscription-changed" ->
+                first.isEmpty()
+                        ? null
+                        : new SubscriptionChanged(
+                                first,
+                                value.orElse(""),
+                                words.length > 1 ? session(words[1]) : Optional.empty(),
+                                words.length > 2 ? window(words[2]) : Optional.empty(),
+                                words.length > 4 ? pane(words[4]) : Optional.empty());
+            case "pause" -> pane(first).map(p -> (Notification) new Pause(p)).orElse(null);
+            case "continue" ->
+                pane(first).map(p -> (Notification) new Continue(p)).orElse(null);
+            case "message" -> new Message(rest);
+            case "config-error" -> new ConfigError(rest);
+            case "exit" -> new Exit(rest.isEmpty() ? Optional.empty() : Optional.of(rest));
+            default -> null;
+        };
         return read == null ? new Unknown(kind) : read;
     }
 

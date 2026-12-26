@@ -122,13 +122,12 @@ final class Formats {
                         .map(operand -> expand(operand, variables))
                         .toList();
                 int order = Long.compare(number(operands, 0), number(operands, 1));
-                boolean result =
-                        switch (operator) {
-                            case "e|<=|:" -> order <= 0;
-                            case "e|>=|:" -> order >= 0;
-                            case "e|<|:" -> order < 0;
-                            default -> order > 0;
-                        };
+                boolean result = switch (operator) {
+                    case "e|<=|:" -> order <= 0;
+                    case "e|>=|:" -> order >= 0;
+                    case "e|<|:" -> order < 0;
+                    default -> order > 0;
+                };
                 return result ? "1" : "0";
             }
         }
@@ -139,13 +138,12 @@ final class Formats {
                         .toList();
                 String left = operands.isEmpty() ? "" : operands.get(0);
                 String right = operands.size() < 2 ? "" : operands.get(1);
-                boolean result =
-                        switch (operator) {
-                            case "==:" -> left.equals(right);
-                            case "!=:" -> !left.equals(right);
-                            case "&&:" -> truthy(left) && truthy(right);
-                            default -> truthy(left) || truthy(right);
-                        };
+                boolean result = switch (operator) {
+                    case "==:" -> left.equals(right);
+                    case "!=:" -> !left.equals(right);
+                    case "&&:" -> truthy(left) && truthy(right);
+                    default -> truthy(left) || truthy(right);
+                };
                 return result ? "1" : "0";
             }
         }

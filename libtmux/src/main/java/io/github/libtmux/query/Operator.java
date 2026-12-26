@@ -33,14 +33,12 @@ public enum Operator {
         if (!supports(kind)) {
             throw new IllegalArgumentException(name() + " does not support " + kind + " fields");
         }
-        boolean valid =
-                switch (this) {
-                    case MATCHES -> operand instanceof Pattern;
-                    case IN ->
-                        operand instanceof Collection<?> values
-                                && values.stream().allMatch(value -> scalar(kind, value));
-                    default -> scalar(kind, operand);
-                };
+        boolean valid = switch (this) {
+            case MATCHES -> operand instanceof Pattern;
+            case IN ->
+                operand instanceof Collection<?> values && values.stream().allMatch(value -> scalar(kind, value));
+            default -> scalar(kind, operand);
+        };
         if (!valid) {
             throw new IllegalArgumentException(name() + " has an invalid operand for a " + kind + " field");
         }

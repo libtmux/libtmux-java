@@ -246,13 +246,12 @@ final class SnapshotCapture {
     ServerSnapshot sessionsWhere(String format, String... command) {
         ServerProcess process = process()
                 .orElseThrow(() -> new ServerUnavailableException("no tmux server is answering on this endpoint"));
-        String holding =
-                switch (command[0]) {
-                    case "list-sessions" -> format;
-                    case "list-windows" -> "#{W:#{?" + format + ",1,}}";
-                    case "list-panes" -> "#{W:#{P:#{?" + format + ",1,}}}";
-                    default -> throw new IllegalArgumentException("not a hierarchy listing: " + command[0]);
-                };
+        String holding = switch (command[0]) {
+            case "list-sessions" -> format;
+            case "list-windows" -> "#{W:#{?" + format + ",1,}}";
+            case "list-panes" -> "#{W:#{P:#{?" + format + ",1,}}}";
+            default -> throw new IllegalArgumentException("not a hierarchy listing: " + command[0]);
+        };
         return hydrate(process, holding, session -> true)
                 .orElseGet(() -> snapshotOf(process, List.of(), List.of(), List.of(), List.of()));
     }
