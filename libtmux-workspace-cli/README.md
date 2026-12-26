@@ -114,6 +114,9 @@ It recovers topology, directories, focus and options. It does not recover
 command history.
 Writing the capture to a file takes `--save-to`.
 
+[Recover a parcel board][parcel-board] runs three panes over a SQLite queue,
+stops the server, and checks the screens after restoring the saved layout.
+
 ## Find, convert, and import
 
 ### [`tmux-workspace ls`][cli-ls]: what is saved
@@ -268,6 +271,7 @@ Then the agent can:
 [cli-search]: https://libtmux.org/en/java/latest/workspace/cli/search/
 [cli-shell]: https://libtmux.org/en/java/latest/workspace/cli/shell/
 [configuration]: https://libtmux.org/en/java/latest/workspace/configuration/
+[parcel-board]: ../docs/guide/parcel-board.md
 [output-reference]: https://libtmux.org/en/java/latest/workspace/reference/output/
 [ref]: ../docs/guide/workspace-cli.md
 [ref-imports]: ../docs/guide/workspace-cli.md#imports
