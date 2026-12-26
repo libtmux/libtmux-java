@@ -213,7 +213,7 @@ final class SerializedTransportProvider implements McpServerTransportProvider {
                 pending.clear();
                 admitted = 0;
                 admittedBytes = 0;
-                return abandoned;
+                return List.copyOf(abandoned);
             }
         }
 
