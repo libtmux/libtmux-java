@@ -17,10 +17,10 @@ The root `README.md` and each module `README.md` are the door; the guides under
 `docs/guide/`, `libtmux.org`, and Javadoc are the manual.
 
 - **Header.** Open with the logo block, a centered `# libtmux for Java` title,
-  a subtitle surfacing [Java](https://libtmux.org/en/java/),
-  [Kotlin](https://libtmux.org/en/kotlin/),
-  [Scala](https://libtmux.org/en/scala/), and
-  [Clojure](https://libtmux.org/en/clojure/) on `libtmux.org`, and the four
+  a subtitle surfacing [Java](https://libtmux.org/java/),
+  [Kotlin](https://libtmux.org/kotlin/),
+  [Scala](https://libtmux.org/scala/), and
+  [Clojure](https://libtmux.org/clojure/) on `libtmux.org`, and the four
   badges (CI, Maven Central, `libtmux.org`, license). Link only pages that
   return 200.
 - **Quick start first.** Show `io.github.libtmux:libtmux-bom` coordinates for

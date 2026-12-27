@@ -14,7 +14,7 @@
 **Coroutine wrapper classes, a session/window/split DSL, and `Flow`/`StateFlow`
 bridges over the Java API.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/kotlin/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/kotlin/)
 [![libtmux-kotlin](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-kotlin?label=libtmux-kotlin)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-kotlin)
 
 </div>
@@ -395,32 +395,32 @@ withServer(config) { server ->
 - [Root README](../README.md)
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[cardinality]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-cardinalityexception-cardinalityexception/
-[channel]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-channel-channel/
-[client]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-client/
-[control-client]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-controlclient/
-[delivery]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-delivery-delivery/
-[dispatch]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-dispatchexception-dispatchexception/
-[execution-policy]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-executionpolicy/
-[hooks]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-hooks/
-[is-true]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-query-flagfield-istrue/
-[keys]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-keys/
+[cardinality]: https://libtmux.org/java/reference/io-github-libtmux-exception-cardinalityexception-cardinalityexception/
+[channel]: https://libtmux.org/java/reference/io-github-libtmux-channel-channel/
+[client]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-client/
+[control-client]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-controlclient/
+[delivery]: https://libtmux.org/java/reference/io-github-libtmux-control-delivery-delivery/
+[dispatch]: https://libtmux.org/java/reference/io-github-libtmux-exception-dispatchexception-dispatchexception/
+[execution-policy]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-executionpolicy/
+[hooks]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-hooks/
+[is-true]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-query-flagfield-istrue/
+[keys]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-keys/
 [kt-47417]: https://youtrack.jetbrains.com/projects/KT/issues/KT-47417/Emit-jspecify-annotations-for-types-in-Kotlin-binaries
-[libtmux-exception]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-libtmuxexception-libtmuxexception/
-[options]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-options/
-[ornull]: https://libtmux.org/en/kotlin/latest/reference/java-util-optionalint-ornull/
-[pane]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-pane/
-[reference]: https://libtmux.org/en/kotlin/latest/reference/
-[retry-if-safe]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-retryifsafe/
-[server]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-server/
-[server-mirror]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-snapshot-servermirror-servermirror/
-[server-newsession]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-server-newsession/
-[session]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-session/
-[session-builder]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-sessionbuilder/
-[split-builder]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-splitbuilder/
-[subscription]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
-[text-field]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-query-textfield/
-[window]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-window/
-[window-builder]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-windowbuilder/
-[with-control]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-withcontrol/
-[with-server]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-withserver/
+[libtmux-exception]: https://libtmux.org/java/reference/io-github-libtmux-exception-libtmuxexception-libtmuxexception/
+[options]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-options/
+[ornull]: https://libtmux.org/kotlin/reference/java-util-optionalint-ornull/
+[pane]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-pane/
+[reference]: https://libtmux.org/kotlin/reference/
+[retry-if-safe]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-retryifsafe/
+[server]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-server/
+[server-mirror]: https://libtmux.org/java/reference/io-github-libtmux-snapshot-servermirror-servermirror/
+[server-newsession]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-server-newsession/
+[session]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-session/
+[session-builder]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-sessionbuilder/
+[split-builder]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-splitbuilder/
+[subscription]: https://libtmux.org/java/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
+[text-field]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-query-textfield/
+[window]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-window/
+[window-builder]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-windowbuilder/
+[with-control]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-withcontrol/
+[with-server]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-withserver/

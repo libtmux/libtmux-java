@@ -13,7 +13,7 @@
 
 **Scala 3 collections and opaque handles over libtmux for Java.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/scala/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/scala/)
 [![libtmux-scala_3](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-scala_3?label=libtmux-scala_3)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-scala_3)
 
 </div>
@@ -131,10 +131,10 @@ changes to existing APIs, see the repository's [migration notes](../MIGRATION.md
 [cats-server]:
   ../libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Server.scala
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala_3
-[pane]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-pane/
-[reference]: https://libtmux.org/en/scala/latest/reference/
-[server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-server/
-[session]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-session/
+[pane]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-pane/
+[reference]: https://libtmux.org/scala/reference/
+[server]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-server/
+[session]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-session/
 [source-server]:
   src/main/scala/io/github/libtmux/scaladsl/Server.scala
-[window]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-window/
+[window]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-window/

@@ -13,7 +13,7 @@
 
 **Builds a session from a tmuxp-shaped YAML description.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/latest/workspace/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/workspace/)
 [![libtmux-workspace](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-workspace?label=libtmux-workspace)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-workspace)
 
 </div>
@@ -194,12 +194,12 @@ A window with no panes stated still gets the one tmux makes for it.
 - [Root README](../README.md)
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[build]: https://libtmux.org/en/java/latest/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-build/
+[build]: https://libtmux.org/java/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-build/
 [cli]: ../libtmux-workspace-cli/README.md
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-workspace
-[parse]: https://libtmux.org/en/java/latest/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-parse/
-[read]: https://libtmux.org/en/java/latest/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-read/
-[reference]: https://libtmux.org/en/java/latest/workspace/reference/
-[server]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server/
-[session]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-session-session/
-[workspace]: https://libtmux.org/en/java/latest/workspace/reference/io-github-libtmux-workspace-workspace-workspace/
+[parse]: https://libtmux.org/java/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-parse/
+[read]: https://libtmux.org/java/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-read/
+[reference]: https://libtmux.org/java/workspace/reference/
+[server]: https://libtmux.org/java/reference/io-github-libtmux-server-server/
+[session]: https://libtmux.org/java/reference/io-github-libtmux-session-session/
+[workspace]: https://libtmux.org/java/workspace/reference/io-github-libtmux-workspace-workspace-workspace/

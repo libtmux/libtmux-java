@@ -763,7 +763,7 @@ final class CapabilityRegistryTest {
     }
 
     /** Where libtmux.org documents each tool; the README links every tool it names here. */
-    private static final String TOOL_PAGES = "https://libtmux.org/en/java/latest/mcp/tools/";
+    private static final String TOOL_PAGES = "https://libtmux.org/java/mcp/tools/";
 
     /**
      * A tool the README names outside a code block is a link to its page, whether it sits in a

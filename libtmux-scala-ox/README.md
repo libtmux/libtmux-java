@@ -14,7 +14,7 @@
 **An Ox `Flow` over libtmux subscriptions and live views, for structured
 concurrency on virtual threads.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/scala/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/scala/)
 [![libtmux-scala-ox_3](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-scala-ox_3?label=libtmux-scala-ox_3)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-scala-ox_3)
 
 </div>
@@ -131,10 +131,10 @@ one element per step: an event it kept, or a gap naming how many were lost.
 
 [example]:
   ../examples/src/main/scala/io/github/libtmux/scaladsl/examples/WatchWithOx.scala
-[flows]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-oxdirect-flows/
+[flows]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-oxdirect-flows/
 [flows-source]:
   src/main/scala/io/github/libtmux/scaladsl/oxdirect/Flows.scala
 [scoped-source]:
   src/main/scala/io/github/libtmux/scaladsl/oxdirect/Scoped.scala
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-ox_3
-[subscription]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
+[subscription]: https://libtmux.org/java/reference/io-github-libtmux-control-eventsubscription-eventsubscription/

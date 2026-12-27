@@ -13,7 +13,7 @@
 
 **A tmux server, exposed to a model over the Model Context Protocol.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/latest/mcp/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/mcp/)
 [![libtmux-mcp](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-mcp?label=libtmux-mcp)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-mcp)
 
 </div>
@@ -496,10 +496,10 @@ The complete frozen inventory below is generated from the code registry.
 
 | toolset | public tools |
 | --- | --- |
-| `inspect` | [`list_sessions`](https://libtmux.org/en/java/latest/mcp/tools/list_sessions/) · [`list_windows`](https://libtmux.org/en/java/latest/mcp/tools/list_windows/) · [`list_panes`](https://libtmux.org/en/java/latest/mcp/tools/list_panes/) · [`get_server_info`](https://libtmux.org/en/java/latest/mcp/tools/get_server_info/) · [`get_session_info`](https://libtmux.org/en/java/latest/mcp/tools/get_session_info/) · [`get_window_info`](https://libtmux.org/en/java/latest/mcp/tools/get_window_info/) · [`get_pane_info`](https://libtmux.org/en/java/latest/mcp/tools/get_pane_info/) · [`capture_pane`](https://libtmux.org/en/java/latest/mcp/tools/capture_pane/) · [`capture_since`](https://libtmux.org/en/java/latest/mcp/tools/capture_since/) · [`snapshot_pane`](https://libtmux.org/en/java/latest/mcp/tools/snapshot_pane/) · [`search_panes`](https://libtmux.org/en/java/latest/mcp/tools/search_panes/) · [`find_pane_by_position`](https://libtmux.org/en/java/latest/mcp/tools/find_pane_by_position/) · [`wait_for_text`](https://libtmux.org/en/java/latest/mcp/tools/wait_for_text/) · [`get_tmux_variables`](https://libtmux.org/en/java/latest/mcp/tools/get_tmux_variables/) · [`show_option`](https://libtmux.org/en/java/latest/mcp/tools/show_option/) · [`show_environment`](https://libtmux.org/en/java/latest/mcp/tools/show_environment/) · [`show_hooks`](https://libtmux.org/en/java/latest/mcp/tools/show_hooks/) · [`call_read_tools_batch`](https://libtmux.org/en/java/latest/mcp/tools/call_read_tools_batch/) |
-| `manage` | [`rename_session`](https://libtmux.org/en/java/latest/mcp/tools/rename_session/) · [`rename_window`](https://libtmux.org/en/java/latest/mcp/tools/rename_window/) · [`select_window`](https://libtmux.org/en/java/latest/mcp/tools/select_window/) · [`select_pane`](https://libtmux.org/en/java/latest/mcp/tools/select_pane/) · [`select_layout`](https://libtmux.org/en/java/latest/mcp/tools/select_layout/) · [`resize_window`](https://libtmux.org/en/java/latest/mcp/tools/resize_window/) · [`resize_pane`](https://libtmux.org/en/java/latest/mcp/tools/resize_pane/) · [`move_window`](https://libtmux.org/en/java/latest/mcp/tools/move_window/) · [`swap_pane`](https://libtmux.org/en/java/latest/mcp/tools/swap_pane/) · [`set_pane_title`](https://libtmux.org/en/java/latest/mcp/tools/set_pane_title/) · [`wait_for_channel`](https://libtmux.org/en/java/latest/mcp/tools/wait_for_channel/) · [`signal_channel`](https://libtmux.org/en/java/latest/mcp/tools/signal_channel/) · [`set_mouse_enabled`](https://libtmux.org/en/java/latest/mcp/tools/set_mouse_enabled/) · [`set_history_limit`](https://libtmux.org/en/java/latest/mcp/tools/set_history_limit/) |
-| `execute` | [`create_session`](https://libtmux.org/en/java/latest/mcp/tools/create_session/) · [`create_window`](https://libtmux.org/en/java/latest/mcp/tools/create_window/) · [`split_window`](https://libtmux.org/en/java/latest/mcp/tools/split_window/) · [`respawn_pane`](https://libtmux.org/en/java/latest/mcp/tools/respawn_pane/) · [`run_shell_command`](https://libtmux.org/en/java/latest/mcp/tools/run_shell_command/) · [`send_keys`](https://libtmux.org/en/java/latest/mcp/tools/send_keys/) · [`send_keys_batch`](https://libtmux.org/en/java/latest/mcp/tools/send_keys_batch/) · [`paste_text`](https://libtmux.org/en/java/latest/mcp/tools/paste_text/) · [`set_synchronize_panes`](https://libtmux.org/en/java/latest/mcp/tools/set_synchronize_panes/) |
-| `teardown` | [`clear_pane_scrollback`](https://libtmux.org/en/java/latest/mcp/tools/clear_pane_scrollback/) · [`kill_pane`](https://libtmux.org/en/java/latest/mcp/tools/kill_pane/) · [`kill_window`](https://libtmux.org/en/java/latest/mcp/tools/kill_window/) · [`kill_session`](https://libtmux.org/en/java/latest/mcp/tools/kill_session/) |
+| `inspect` | [`list_sessions`](https://libtmux.org/java/mcp/tools/list_sessions/) · [`list_windows`](https://libtmux.org/java/mcp/tools/list_windows/) · [`list_panes`](https://libtmux.org/java/mcp/tools/list_panes/) · [`get_server_info`](https://libtmux.org/java/mcp/tools/get_server_info/) · [`get_session_info`](https://libtmux.org/java/mcp/tools/get_session_info/) · [`get_window_info`](https://libtmux.org/java/mcp/tools/get_window_info/) · [`get_pane_info`](https://libtmux.org/java/mcp/tools/get_pane_info/) · [`capture_pane`](https://libtmux.org/java/mcp/tools/capture_pane/) · [`capture_since`](https://libtmux.org/java/mcp/tools/capture_since/) · [`snapshot_pane`](https://libtmux.org/java/mcp/tools/snapshot_pane/) · [`search_panes`](https://libtmux.org/java/mcp/tools/search_panes/) · [`find_pane_by_position`](https://libtmux.org/java/mcp/tools/find_pane_by_position/) · [`wait_for_text`](https://libtmux.org/java/mcp/tools/wait_for_text/) · [`get_tmux_variables`](https://libtmux.org/java/mcp/tools/get_tmux_variables/) · [`show_option`](https://libtmux.org/java/mcp/tools/show_option/) · [`show_environment`](https://libtmux.org/java/mcp/tools/show_environment/) · [`show_hooks`](https://libtmux.org/java/mcp/tools/show_hooks/) · [`call_read_tools_batch`](https://libtmux.org/java/mcp/tools/call_read_tools_batch/) |
+| `manage` | [`rename_session`](https://libtmux.org/java/mcp/tools/rename_session/) · [`rename_window`](https://libtmux.org/java/mcp/tools/rename_window/) · [`select_window`](https://libtmux.org/java/mcp/tools/select_window/) · [`select_pane`](https://libtmux.org/java/mcp/tools/select_pane/) · [`select_layout`](https://libtmux.org/java/mcp/tools/select_layout/) · [`resize_window`](https://libtmux.org/java/mcp/tools/resize_window/) · [`resize_pane`](https://libtmux.org/java/mcp/tools/resize_pane/) · [`move_window`](https://libtmux.org/java/mcp/tools/move_window/) · [`swap_pane`](https://libtmux.org/java/mcp/tools/swap_pane/) · [`set_pane_title`](https://libtmux.org/java/mcp/tools/set_pane_title/) · [`wait_for_channel`](https://libtmux.org/java/mcp/tools/wait_for_channel/) · [`signal_channel`](https://libtmux.org/java/mcp/tools/signal_channel/) · [`set_mouse_enabled`](https://libtmux.org/java/mcp/tools/set_mouse_enabled/) · [`set_history_limit`](https://libtmux.org/java/mcp/tools/set_history_limit/) |
+| `execute` | [`create_session`](https://libtmux.org/java/mcp/tools/create_session/) · [`create_window`](https://libtmux.org/java/mcp/tools/create_window/) · [`split_window`](https://libtmux.org/java/mcp/tools/split_window/) · [`respawn_pane`](https://libtmux.org/java/mcp/tools/respawn_pane/) · [`run_shell_command`](https://libtmux.org/java/mcp/tools/run_shell_command/) · [`send_keys`](https://libtmux.org/java/mcp/tools/send_keys/) · [`send_keys_batch`](https://libtmux.org/java/mcp/tools/send_keys_batch/) · [`paste_text`](https://libtmux.org/java/mcp/tools/paste_text/) · [`set_synchronize_panes`](https://libtmux.org/java/mcp/tools/set_synchronize_panes/) |
+| `teardown` | [`clear_pane_scrollback`](https://libtmux.org/java/mcp/tools/clear_pane_scrollback/) · [`kill_pane`](https://libtmux.org/java/mcp/tools/kill_pane/) · [`kill_window`](https://libtmux.org/java/mcp/tools/kill_window/) · [`kill_session`](https://libtmux.org/java/mcp/tools/kill_session/) |
 <!-- END GENERATED TOOL INVENTORY -->
 
 The same tools by what they do:
@@ -614,57 +614,57 @@ shows their close order; use the launcher above for a standalone stdio process.
 [jackson]: ../libtmux-jackson/README.md
 [libtmux]: ../libtmux/README.md
 [mcp-guide]: ../docs/guide/mcp.md
-[mcp-reference]: https://libtmux.org/en/java/latest/mcp/reference/
-[mcp-server]: https://libtmux.org/en/java/latest/mcp/reference/io-github-libtmux-mcp-tmuxmcpserver-tmuxmcpserver/
-[mcp-tools]: https://libtmux.org/en/java/latest/mcp/tools/
-[mcp-topics]: https://libtmux.org/en/java/latest/mcp/topics/
+[mcp-reference]: https://libtmux.org/java/mcp/reference/
+[mcp-server]: https://libtmux.org/java/mcp/reference/io-github-libtmux-mcp-tmuxmcpserver-tmuxmcpserver/
+[mcp-tools]: https://libtmux.org/java/mcp/tools/
+[mcp-topics]: https://libtmux.org/java/mcp/topics/
 [migration]: ../MIGRATION.md#libtmux-mcp-toolsets-tool-names-and-resources-replace-the-earlier-surface
 [root]: ../README.md
-[server]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server/
+[server]: https://libtmux.org/java/reference/io-github-libtmux-server-server/
 [streaming]: ../docs/guide/streaming.md
-[tool-call-read-tools-batch]: https://libtmux.org/en/java/latest/mcp/tools/call_read_tools_batch/
-[tool-capture-pane]: https://libtmux.org/en/java/latest/mcp/tools/capture_pane/
-[tool-capture-since]: https://libtmux.org/en/java/latest/mcp/tools/capture_since/
-[tool-clear-pane-scrollback]: https://libtmux.org/en/java/latest/mcp/tools/clear_pane_scrollback/
-[tool-create-session]: https://libtmux.org/en/java/latest/mcp/tools/create_session/
-[tool-create-window]: https://libtmux.org/en/java/latest/mcp/tools/create_window/
-[tool-find-pane-by-position]: https://libtmux.org/en/java/latest/mcp/tools/find_pane_by_position/
-[tool-get-pane-info]: https://libtmux.org/en/java/latest/mcp/tools/get_pane_info/
-[tool-get-server-info]: https://libtmux.org/en/java/latest/mcp/tools/get_server_info/
-[tool-get-session-info]: https://libtmux.org/en/java/latest/mcp/tools/get_session_info/
-[tool-get-tmux-variables]: https://libtmux.org/en/java/latest/mcp/tools/get_tmux_variables/
-[tool-get-window-info]: https://libtmux.org/en/java/latest/mcp/tools/get_window_info/
-[tool-kill-pane]: https://libtmux.org/en/java/latest/mcp/tools/kill_pane/
-[tool-kill-session]: https://libtmux.org/en/java/latest/mcp/tools/kill_session/
-[tool-kill-window]: https://libtmux.org/en/java/latest/mcp/tools/kill_window/
-[tool-list-panes]: https://libtmux.org/en/java/latest/mcp/tools/list_panes/
-[tool-list-sessions]: https://libtmux.org/en/java/latest/mcp/tools/list_sessions/
-[tool-list-windows]: https://libtmux.org/en/java/latest/mcp/tools/list_windows/
-[tool-move-window]: https://libtmux.org/en/java/latest/mcp/tools/move_window/
-[tool-paste-text]: https://libtmux.org/en/java/latest/mcp/tools/paste_text/
-[tool-rename-session]: https://libtmux.org/en/java/latest/mcp/tools/rename_session/
-[tool-rename-window]: https://libtmux.org/en/java/latest/mcp/tools/rename_window/
-[tool-resize-pane]: https://libtmux.org/en/java/latest/mcp/tools/resize_pane/
-[tool-resize-window]: https://libtmux.org/en/java/latest/mcp/tools/resize_window/
-[tool-respawn-pane]: https://libtmux.org/en/java/latest/mcp/tools/respawn_pane/
-[tool-run-shell-command]: https://libtmux.org/en/java/latest/mcp/tools/run_shell_command/
-[tool-search-panes]: https://libtmux.org/en/java/latest/mcp/tools/search_panes/
-[tool-select-layout]: https://libtmux.org/en/java/latest/mcp/tools/select_layout/
-[tool-select-pane]: https://libtmux.org/en/java/latest/mcp/tools/select_pane/
-[tool-select-window]: https://libtmux.org/en/java/latest/mcp/tools/select_window/
-[tool-send-keys]: https://libtmux.org/en/java/latest/mcp/tools/send_keys/
-[tool-send-keys-batch]: https://libtmux.org/en/java/latest/mcp/tools/send_keys_batch/
-[tool-set-history-limit]: https://libtmux.org/en/java/latest/mcp/tools/set_history_limit/
-[tool-set-mouse-enabled]: https://libtmux.org/en/java/latest/mcp/tools/set_mouse_enabled/
-[tool-set-pane-title]: https://libtmux.org/en/java/latest/mcp/tools/set_pane_title/
-[tool-set-synchronize-panes]: https://libtmux.org/en/java/latest/mcp/tools/set_synchronize_panes/
-[tool-show-environment]: https://libtmux.org/en/java/latest/mcp/tools/show_environment/
-[tool-show-hooks]: https://libtmux.org/en/java/latest/mcp/tools/show_hooks/
-[tool-show-option]: https://libtmux.org/en/java/latest/mcp/tools/show_option/
-[tool-signal-channel]: https://libtmux.org/en/java/latest/mcp/tools/signal_channel/
-[tool-snapshot-pane]: https://libtmux.org/en/java/latest/mcp/tools/snapshot_pane/
-[tool-split-window]: https://libtmux.org/en/java/latest/mcp/tools/split_window/
-[tool-swap-pane]: https://libtmux.org/en/java/latest/mcp/tools/swap_pane/
-[tool-wait-for-channel]: https://libtmux.org/en/java/latest/mcp/tools/wait_for_channel/
-[tool-wait-for-text]: https://libtmux.org/en/java/latest/mcp/tools/wait_for_text/
+[tool-call-read-tools-batch]: https://libtmux.org/java/mcp/tools/call_read_tools_batch/
+[tool-capture-pane]: https://libtmux.org/java/mcp/tools/capture_pane/
+[tool-capture-since]: https://libtmux.org/java/mcp/tools/capture_since/
+[tool-clear-pane-scrollback]: https://libtmux.org/java/mcp/tools/clear_pane_scrollback/
+[tool-create-session]: https://libtmux.org/java/mcp/tools/create_session/
+[tool-create-window]: https://libtmux.org/java/mcp/tools/create_window/
+[tool-find-pane-by-position]: https://libtmux.org/java/mcp/tools/find_pane_by_position/
+[tool-get-pane-info]: https://libtmux.org/java/mcp/tools/get_pane_info/
+[tool-get-server-info]: https://libtmux.org/java/mcp/tools/get_server_info/
+[tool-get-session-info]: https://libtmux.org/java/mcp/tools/get_session_info/
+[tool-get-tmux-variables]: https://libtmux.org/java/mcp/tools/get_tmux_variables/
+[tool-get-window-info]: https://libtmux.org/java/mcp/tools/get_window_info/
+[tool-kill-pane]: https://libtmux.org/java/mcp/tools/kill_pane/
+[tool-kill-session]: https://libtmux.org/java/mcp/tools/kill_session/
+[tool-kill-window]: https://libtmux.org/java/mcp/tools/kill_window/
+[tool-list-panes]: https://libtmux.org/java/mcp/tools/list_panes/
+[tool-list-sessions]: https://libtmux.org/java/mcp/tools/list_sessions/
+[tool-list-windows]: https://libtmux.org/java/mcp/tools/list_windows/
+[tool-move-window]: https://libtmux.org/java/mcp/tools/move_window/
+[tool-paste-text]: https://libtmux.org/java/mcp/tools/paste_text/
+[tool-rename-session]: https://libtmux.org/java/mcp/tools/rename_session/
+[tool-rename-window]: https://libtmux.org/java/mcp/tools/rename_window/
+[tool-resize-pane]: https://libtmux.org/java/mcp/tools/resize_pane/
+[tool-resize-window]: https://libtmux.org/java/mcp/tools/resize_window/
+[tool-respawn-pane]: https://libtmux.org/java/mcp/tools/respawn_pane/
+[tool-run-shell-command]: https://libtmux.org/java/mcp/tools/run_shell_command/
+[tool-search-panes]: https://libtmux.org/java/mcp/tools/search_panes/
+[tool-select-layout]: https://libtmux.org/java/mcp/tools/select_layout/
+[tool-select-pane]: https://libtmux.org/java/mcp/tools/select_pane/
+[tool-select-window]: https://libtmux.org/java/mcp/tools/select_window/
+[tool-send-keys]: https://libtmux.org/java/mcp/tools/send_keys/
+[tool-send-keys-batch]: https://libtmux.org/java/mcp/tools/send_keys_batch/
+[tool-set-history-limit]: https://libtmux.org/java/mcp/tools/set_history_limit/
+[tool-set-mouse-enabled]: https://libtmux.org/java/mcp/tools/set_mouse_enabled/
+[tool-set-pane-title]: https://libtmux.org/java/mcp/tools/set_pane_title/
+[tool-set-synchronize-panes]: https://libtmux.org/java/mcp/tools/set_synchronize_panes/
+[tool-show-environment]: https://libtmux.org/java/mcp/tools/show_environment/
+[tool-show-hooks]: https://libtmux.org/java/mcp/tools/show_hooks/
+[tool-show-option]: https://libtmux.org/java/mcp/tools/show_option/
+[tool-signal-channel]: https://libtmux.org/java/mcp/tools/signal_channel/
+[tool-snapshot-pane]: https://libtmux.org/java/mcp/tools/snapshot_pane/
+[tool-split-window]: https://libtmux.org/java/mcp/tools/split_window/
+[tool-swap-pane]: https://libtmux.org/java/mcp/tools/swap_pane/
+[tool-wait-for-channel]: https://libtmux.org/java/mcp/tools/wait_for_channel/
+[tool-wait-for-text]: https://libtmux.org/java/mcp/tools/wait_for_text/
 [workspace]: ../libtmux-workspace/README.md
