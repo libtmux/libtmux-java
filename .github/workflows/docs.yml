@@ -1,105 +1,108 @@
 name: docs
 
-# Publishes the library family to libtmux.org, which describes master: each
-# language owns one folder, https://libtmux.org/java/, /kotlin/, /scala/ and /clojure/.
-# A `v*` release tag builds the same pages from master again, so their install
-# commands name the new release.
-#
-# libtmux/docs builds and publishes the tree, through two reusable workflows
-# pinned to one commit: port-docs.yml builds it from this repository's source,
-# and reusable-deploy.yml publishes it. Bump both pins together.
+# A trial of libtmux/docs' action: a push to the docs-action branch publishes to
+# the test sites, dev.libtmux.org and cf-dev.libtmux.org. A pull request is only
+# built and checked. A maintainer can put it online for three days:
+# gh workflow run docs.yml --ref docs-action -f pr=NUMBER
+# Not for the default branch.
 
 on:
-  pull_request:
   push:
-    branches: [master]
-    tags: ['v*']
-  merge_group:
+    branches: [docs-action]
+  pull_request:
   workflow_dispatch:
     inputs:
-      language:
-        description: Library to publish; all includes the parent and wrappers
-        required: true
-        type: choice
-        options: [all, java, kotlin, scala]
-        default: all
-      source-ref:
-        description: Exact source ref to build
-        required: true
-        default: master
-      publish:
-        description: Publish after the exact build passes
-        required: true
-        type: boolean
-        default: false
+      pr:
+        description: Pull request to preview. Empty builds and checks this branch.
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: docs-action-${{ inputs.pr || github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  changes:
-    name: classify changes
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    outputs:
-      should_run: ${{ steps.changes.outputs.docs }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.12.0'
-          enable-cache: true
-
-      - id: changes
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: >-
-          uv run scripts/ci-plan/ci_plan.py changes
-          --event "$EVENT"
-          --base-sha "$BASE_SHA"
-          --head-sha "$HEAD_SHA"
-          --github-output "$GITHUB_OUTPUT"
-
-  # A pull request builds the pages without publishing them; this port has no
-  # preview role.
-  build:
-    needs: changes
-    if: needs.changes.outputs.should_run == 'true'
-    uses: libtmux/docs/.github/workflows/port-docs.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
-    with:
-      port: ${{ inputs.language && inputs.language != 'all' && inputs.language || 'java' }}
-      include-wrappers: ${{ inputs.language == '' || inputs.language == 'all' }}
-      source-ref: ${{ inputs.source-ref }}
-      publish: ${{ inputs.publish == true }}
-
-  # One publication of a language at a time: every one writes the same folder.
-  # Sibling languages have separate folders and may publish concurrently.
-  # Queue every publication so a newer run cannot drop a release tag.
-  publish:
-    needs: [changes, build]
-    if: needs.changes.outputs.should_run == 'true' && needs.build.outputs.should-publish == 'true'
-    concurrency:
-      group: docs-deploy-${{ github.repository }}-${{ matrix.port }}
-      queue: max
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
+  docs:
+    if: ${{ !inputs.pr }}
+    # The runner CI uses, so that this can read the cache CI saves.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
-    with:
-      path-prefix: ${{ matrix.tree }}
-      artifact: docs-${{ matrix.port }}-${{ matrix.version }}
-      version-kind: ${{ matrix.kind }}
-      port: ${{ matrix.port }}
-      version: ${{ matrix.version }}
-      environment: docs
-    secrets:
-      role-arn: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
-      bucket: ${{ secrets.LIBTMUX_DOCS_BUCKET }}
+    strategy:
+      fail-fast: false
+      matrix:
+        port: [java, clojure, kotlin, scala]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
+        with:
+          version: 3.7c
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          # Reads what CI saved for this branch or master, and saves nothing. GitHub keeps a
+          # pull request's cache to that pull request, so it cannot reach a build that publishes.
+          cache-read-only: true
+      # The test site's role, in the account that production's role names.
+      - id: test-site
+        if: github.event_name == 'push'
+        env:
+          PRODUCTION_ROLE: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
+        run: |
+          account=${PRODUCTION_ROLE%%:role/*}
+          echo "::add-mask::${account##*:}"
+          echo "role-arn=$account:role/libtmux-org-dev-java-publisher" >> "$GITHUB_OUTPUT"
+      - id: docs
+        uses: libtmux/docs@c3340c3fb6754d513e8f0f83995a2c9d429b27c1
+        with:
+          port: ${{ matrix.port }}
+          publish: ${{ github.event_name == 'push' }}
+          site: https://dev.libtmux.org
+          role-arn: ${{ steps.test-site.outputs.role-arn }}
+          bucket: s3.dev.libtmux.org
+          cloudflare-worker: libtmux-org-cf-dev-${{ matrix.port }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # Runs none of the pull request's code: it publishes what the job above built.
+  preview:
+    if: inputs.pr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        port: [java, clojure, kotlin, scala]
+    steps:
+      - id: test-site
+        env:
+          PRODUCTION_ROLE: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
+        run: |
+          account=${PRODUCTION_ROLE%%:role/*}
+          echo "::add-mask::${account##*:}"
+          echo "role-arn=$account:role/libtmux-org-dev-java-preview-publisher" >> "$GITHUB_OUTPUT"
+      - uses: libtmux/docs/preview@c3340c3fb6754d513e8f0f83995a2c9d429b27c1
+        with:
+          port: ${{ matrix.port }}
+          pull-request: ${{ inputs.pr }}
+          site: https://dev.libtmux.org
+          role-arn: ${{ steps.test-site.outputs.role-arn }}
+          bucket: s3.dev.libtmux.org
