@@ -1,0 +1,32 @@
+{
+  "parent": "java",
+  "handles": [
+    "asJava",
+    "underlying"
+  ],
+  "generated": {
+    "under": [
+      "libtmux-scala/build/generated/",
+      "libtmux-scala-cats/build/generated/"
+    ],
+    "kinds": [
+      "CAPTURED",
+      "READ",
+      "MUTATION"
+    ],
+    "evidence": [
+      {
+        "at": "build-logic/codegen/src/main/kotlin/io/github/libtmux/codegen/scala/ScalaOperationGenerator.kt",
+        "has": [
+          "self.asJava.${op.name}("
+        ]
+      },
+      {
+        "at": "build-logic/codegen/src/main/kotlin/io/github/libtmux/codegen/scala/ScalaOperationGenerator.kt",
+        "has": [
+          "\"$javaReceiver.${op.name}(${sig.javaArgs})\""
+        ]
+      }
+    ]
+  }
+}

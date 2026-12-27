@@ -1,0 +1,158 @@
+[
+  {
+    "port": "scala",
+    "owner": "Client",
+    "names": [
+      "refresh"
+    ],
+    "commands": [
+      "refresh-client"
+    ],
+    "kind": "other-command",
+    "why": "refresh re-reads the client from a fresh listing; redraw sends refresh-client.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Client.java",
+        "has": [
+          "server.refresh(snapshot)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Client.java",
+        "has": [
+          "\"refresh-client\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "owner": "CommandChain",
+    "kind": "builds",
+    "why": "A CommandChain method adds a step to the chain, which runs them when run is called.",
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/CommandChain.scala",
+        "has": [
+          "private def append("
+        ]
+      },
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/CommandChain.scala",
+        "has": [
+          "steps :+ fn"
+        ]
+      },
+      {
+        "at": "libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/CommandChain.scala",
+        "has": [
+          "private def append("
+        ]
+      },
+      {
+        "at": "libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/CommandChain.scala",
+        "has": [
+          "steps :+ fn"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "owner": "Pane",
+    "names": [
+      "clearHistory"
+    ],
+    "commands": [
+      "clear-prompt-history"
+    ],
+    "kind": "other-command",
+    "why": "clearHistory sends clear-history; clear-prompt-history is a different command.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"clear-history\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "owner": "Server",
+    "names": [
+      "start"
+    ],
+    "commands": [
+      "start-server"
+    ],
+    "kind": "other-command",
+    "why": "Server.start calls Java's Server.start, which runs the tmux server process itself with -D and never sends tmux's start-server command.",
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Server.scala",
+        "has": [
+          "JavaServer.start(launch.asJava)"
+        ]
+      },
+      {
+        "at": "libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Server.scala",
+        "has": [
+          "direct.Server.start(launch)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PrivateDaemon.java",
+        "has": [
+          "command.add(2, \"-D\");"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PrivateDaemon.java",
+        "has": [
+          "new ProcessBuilder(daemonCommand(config))"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "owner": "BufferInfo",
+    "names": [
+      "apply"
+    ],
+    "commands": [
+      "set-buffer"
+    ],
+    "kind": "values",
+    "why": "BufferInfo.apply holds a buffer's name and size; Buffers.set is the method that sends set-buffer.",
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Values.scala",
+        "has": [
+          "new JavaBufferInfo(name, size)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "owner": "ServerSnapshot",
+    "names": [
+      "serverStartTime"
+    ],
+    "commands": [
+      "start-server"
+    ],
+    "kind": "values",
+    "why": "serverStartTime is the start time of the tmux process a capture came from; it does not start a server.",
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Snapshots.scala",
+        "has": [
+          "def serverStartTime: Option[Long] = self.serverStartTime().toScala"
+        ]
+      }
+    ]
+  }
+]

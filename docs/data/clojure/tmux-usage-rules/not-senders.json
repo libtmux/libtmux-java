@@ -1,0 +1,21 @@
+[
+  {
+    "port": "clojure",
+    "names": [
+      "clear-history!"
+    ],
+    "commands": [
+      "clear-prompt-history"
+    ],
+    "kind": "other-command",
+    "why": "clear-history! sends clear-history through Pane.clearHistory; clear-prompt-history is a different command.",
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.clearHistory p)"
+        ]
+      }
+    ]
+  }
+]

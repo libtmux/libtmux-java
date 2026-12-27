@@ -1,0 +1,18 @@
+{
+  "objects": {
+    "server": "io.github.libtmux.scaladsl.Server",
+    "session": "io.github.libtmux.scaladsl.Session",
+    "window": "io.github.libtmux.scaladsl.Window",
+    "pane": "io.github.libtmux.scaladsl.Pane"
+  },
+  "capabilities": {
+    "objects": "io.github.libtmux.scaladsl.Pane",
+    "queries": "io.github.libtmux.scaladsl.query.Expr",
+    "traversal": "io.github.libtmux.scaladsl.Server.panes",
+    "argv": "io.github.libtmux.scaladsl.Server.cmd",
+    "servers": "io.github.libtmux.scaladsl.Server.open",
+    "send-keys": "io.github.libtmux.scaladsl.Pane.sendKeys",
+    "control-mode": "io.github.libtmux.scaladsl.Server.control",
+    "capture": "io.github.libtmux.scaladsl.Pane.capture"
+  }
+}
