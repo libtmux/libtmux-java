@@ -539,7 +539,7 @@ final class DocumentationFactsTest {
             "libtmux-workspace-cli/README.md");
 
     /** Where libtmux.org keeps the reference page for each public type. */
-    private static final String REFERENCE = "https://libtmux.org/en/java/latest/reference/";
+    private static final String REFERENCE = "https://libtmux.org/java/reference/";
 
     /** The slug libtmux.org gives a type's page: the package, then the type's name twice. */
     private static String pageSlug(String javaPackage, String type) {

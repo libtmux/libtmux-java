@@ -467,4 +467,4 @@ $ ./gradlew :libtmux-workspace-cli:check \
 - The repository-wide `check` remains the full gate; a focused CLI check does
   not replace it.
 
-[commands]: https://libtmux.org/en/java/latest/workspace/cli/
+[commands]: https://libtmux.org/java/workspace/cli/

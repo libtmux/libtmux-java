@@ -13,7 +13,7 @@
 
 **`tmux-workspace` loads, captures, converts and imports tmux workspaces.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/latest/workspace/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/workspace/)
 [![libtmux-workspace-cli](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-workspace-cli?label=libtmux-workspace-cli)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-workspace-cli)
 
 </div>
@@ -254,21 +254,21 @@ Then the agent can:
   builds a workspace from Java.
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[cli-completion]: https://libtmux.org/en/java/latest/workspace/cli/completion/
-[cli-convert]: https://libtmux.org/en/java/latest/workspace/cli/convert/
-[cli-debug-info]: https://libtmux.org/en/java/latest/workspace/cli/debug-info/
-[cli-edit]: https://libtmux.org/en/java/latest/workspace/cli/edit/
-[cli-freeze]: https://libtmux.org/en/java/latest/workspace/cli/freeze/
-[cli-import]: https://libtmux.org/en/java/latest/workspace/cli/import/
-[cli-import-teamocil]: https://libtmux.org/en/java/latest/workspace/cli/import-teamocil/
-[cli-import-tmuxinator]: https://libtmux.org/en/java/latest/workspace/cli/import-tmuxinator/
-[cli-load]: https://libtmux.org/en/java/latest/workspace/cli/load/
-[cli-ls]: https://libtmux.org/en/java/latest/workspace/cli/ls/
-[cli-manual]: https://libtmux.org/en/java/latest/workspace/cli/
-[cli-search]: https://libtmux.org/en/java/latest/workspace/cli/search/
-[cli-shell]: https://libtmux.org/en/java/latest/workspace/cli/shell/
-[configuration]: https://libtmux.org/en/java/latest/workspace/configuration/
-[output-reference]: https://libtmux.org/en/java/latest/workspace/reference/output/
+[cli-completion]: https://libtmux.org/java/workspace/cli/completion/
+[cli-convert]: https://libtmux.org/java/workspace/cli/convert/
+[cli-debug-info]: https://libtmux.org/java/workspace/cli/debug-info/
+[cli-edit]: https://libtmux.org/java/workspace/cli/edit/
+[cli-freeze]: https://libtmux.org/java/workspace/cli/freeze/
+[cli-import]: https://libtmux.org/java/workspace/cli/import/
+[cli-import-teamocil]: https://libtmux.org/java/workspace/cli/import-teamocil/
+[cli-import-tmuxinator]: https://libtmux.org/java/workspace/cli/import-tmuxinator/
+[cli-load]: https://libtmux.org/java/workspace/cli/load/
+[cli-ls]: https://libtmux.org/java/workspace/cli/ls/
+[cli-manual]: https://libtmux.org/java/workspace/cli/
+[cli-search]: https://libtmux.org/java/workspace/cli/search/
+[cli-shell]: https://libtmux.org/java/workspace/cli/shell/
+[configuration]: https://libtmux.org/java/workspace/configuration/
+[output-reference]: https://libtmux.org/java/workspace/reference/output/
 [ref]: ../docs/guide/workspace-cli.md
 [ref-imports]: ../docs/guide/workspace-cli.md#imports
 [ref-loading]: ../docs/guide/workspace-cli.md#loading
@@ -276,8 +276,8 @@ Then the agent can:
 [ref-python]: ../docs/guide/workspace-cli.md#python
 [ref-rules]: ../docs/guide/workspace-cli.md#document-rules
 [tmuxp]: https://tmuxp.git-pull.com/
-[tool-capture-pane]: https://libtmux.org/en/java/latest/mcp/tools/capture_pane/
-[tool-list-panes]: https://libtmux.org/en/java/latest/mcp/tools/list_panes/
-[tool-list-sessions]: https://libtmux.org/en/java/latest/mcp/tools/list_sessions/
-[tool-list-windows]: https://libtmux.org/en/java/latest/mcp/tools/list_windows/
-[tool-wait-for-text]: https://libtmux.org/en/java/latest/mcp/tools/wait_for_text/
+[tool-capture-pane]: https://libtmux.org/java/mcp/tools/capture_pane/
+[tool-list-panes]: https://libtmux.org/java/mcp/tools/list_panes/
+[tool-list-sessions]: https://libtmux.org/java/mcp/tools/list_sessions/
+[tool-list-windows]: https://libtmux.org/java/mcp/tools/list_windows/
+[tool-wait-for-text]: https://libtmux.org/java/mcp/tools/wait_for_text/

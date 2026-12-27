@@ -12,12 +12,12 @@
 # libtmux for Java
 
 Typed access to [tmux](https://github.com/tmux/tmux) on the JVM —
-[Java](https://libtmux.org/en/java/), [Kotlin](https://libtmux.org/en/kotlin/),
-[Scala](https://libtmux.org/en/scala/), and [Clojure](https://libtmux.org/en/clojure/)
+[Java](https://libtmux.org/java/), [Kotlin](https://libtmux.org/kotlin/),
+[Scala](https://libtmux.org/scala/), and [Clojure](https://libtmux.org/clojure/)
 
 [![CI](https://github.com/libtmux/libtmux-java/actions/workflows/ci.yml/badge.svg)](https://github.com/libtmux/libtmux-java/actions/workflows/ci.yml)
 [![libtmux](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux?label=libtmux)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux)
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/libtmux/libtmux-java/blob/master/LICENSE)
 
 </div>
@@ -881,27 +881,27 @@ $ tmux-workspace load \
 MIT [`LICENSE`](LICENSE) · Part of the [libtmux.org](https://libtmux.org/)
 family of tmux libraries, alongside Python [libtmux][python-libtmux].
 
-[ai-policy]: https://libtmux.org/en/meta/ai-policy/
-[batch]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-batch-batch-batch/
-[batchresult]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-batch-batchresult-batchresult/
-[cardinality]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-cardinalityexception-cardinalityexception/
+[ai-policy]: https://libtmux.org/meta/ai-policy/
+[batch]: https://libtmux.org/java/reference/io-github-libtmux-batch-batch-batch/
+[batchresult]: https://libtmux.org/java/reference/io-github-libtmux-batch-batchresult-batchresult/
+[cardinality]: https://libtmux.org/java/reference/io-github-libtmux-exception-cardinalityexception-cardinalityexception/
 [central-bom]: https://central.sonatype.com/artifact/io.github.libtmux/libtmux-bom
 [central-namespace]: https://central.sonatype.com/namespace/io.github.libtmux
-[cli-freeze]: https://libtmux.org/en/java/latest/workspace/cli/freeze/
-[cli-load]: https://libtmux.org/en/java/latest/workspace/cli/load/
-[cli-manual]: https://libtmux.org/en/java/latest/workspace/cli/
-[command-chain]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-commandchain-commandchain/
-[commandresult]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-transport-commandresult-commandresult/
+[cli-freeze]: https://libtmux.org/java/workspace/cli/freeze/
+[cli-load]: https://libtmux.org/java/workspace/cli/load/
+[cli-manual]: https://libtmux.org/java/workspace/cli/
+[command-chain]: https://libtmux.org/java/reference/io-github-libtmux-commandchain-commandchain/
+[commandresult]: https://libtmux.org/java/reference/io-github-libtmux-transport-commandresult-commandresult/
 [contributing]: .github/CONTRIBUTING.md
-[controlclient]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-controlclient-controlclient/
-[dimensions]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-dimensions-dimensions/
-[direction]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-direction-direction/
-[environment]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-environment-environment/
-[fake-tmux]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-junit5-faketmux-faketmux/
-[filter-json]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-jackson-filterjson-filterjson/
-[filterexpr]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-filterexpr-filterexpr/
-[hooks]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-hooks-hooks/
-[java-reference]: https://libtmux.org/en/java/latest/reference/
+[controlclient]: https://libtmux.org/java/reference/io-github-libtmux-control-controlclient-controlclient/
+[dimensions]: https://libtmux.org/java/reference/io-github-libtmux-dimensions-dimensions/
+[direction]: https://libtmux.org/java/reference/io-github-libtmux-direction-direction/
+[environment]: https://libtmux.org/java/reference/io-github-libtmux-environment-environment/
+[fake-tmux]: https://libtmux.org/java/reference/io-github-libtmux-junit5-faketmux-faketmux/
+[filter-json]: https://libtmux.org/java/reference/io-github-libtmux-jackson-filterjson-filterjson/
+[filterexpr]: https://libtmux.org/java/reference/io-github-libtmux-query-filterexpr-filterexpr/
+[hooks]: https://libtmux.org/java/reference/io-github-libtmux-hooks-hooks/
+[java-reference]: https://libtmux.org/java/reference/
 [javadoc-jackson]: https://javadoc.io/doc/io.github.libtmux/libtmux-jackson
 [javadoc-junit5]: https://javadoc.io/doc/io.github.libtmux/libtmux-junit5
 [javadoc-kotlin]: https://javadoc.io/doc/io.github.libtmux/libtmux-kotlin
@@ -911,50 +911,50 @@ family of tmux libraries, alongside Python [libtmux][python-libtmux].
 [javadoc-scala-cats]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-cats_3
 [javadoc-scala-ox]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-ox_3
 [javadoc-workspace]: https://javadoc.io/doc/io.github.libtmux/libtmux-workspace
-[kotlin-reference]: https://libtmux.org/en/kotlin/latest/reference/
-[kotlin-session-builder]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-server-newsession/
-[kotlin-with-server]: https://libtmux.org/en/kotlin/latest/reference/io-github-libtmux-kotlin-withserver/
-[mcp-reference]: https://libtmux.org/en/java/latest/mcp/reference/
+[kotlin-reference]: https://libtmux.org/kotlin/reference/
+[kotlin-session-builder]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-server-newsession/
+[kotlin-with-server]: https://libtmux.org/kotlin/reference/io-github-libtmux-kotlin-withserver/
+[mcp-reference]: https://libtmux.org/java/mcp/reference/
 [mcp-spec]: https://github.com/modelcontextprotocol/modelcontextprotocol
-[mcp-tools]: https://libtmux.org/en/java/latest/mcp/tools/
+[mcp-tools]: https://libtmux.org/java/mcp/tools/
 [migration]: MIGRATION.md
 [optional]: https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html
-[options]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-options-options/
-[pane]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane/
-[pane-kill]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-kill/
-[pane-resize]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-resize/
-[pane-resizeto]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-resizeto/
-[pane-run]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-run/
-[panerun]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-panerun-panerun/
-[processtransport]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-transport-processtransport-processtransport/
+[options]: https://libtmux.org/java/reference/io-github-libtmux-options-options/
+[pane]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane/
+[pane-kill]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane-kill/
+[pane-resize]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane-resize/
+[pane-resizeto]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane-resizeto/
+[pane-run]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane-run/
+[panerun]: https://libtmux.org/java/reference/io-github-libtmux-panerun-panerun/
+[processtransport]: https://libtmux.org/java/reference/io-github-libtmux-transport-processtransport-processtransport/
 [python-libtmux]: https://github.com/tmux-python/libtmux
-[queries]: https://libtmux.org/en/java/latest/concepts/queries/
-[scala-cats-server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-server/
-[scala-ox-flows]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-oxdirect-flows/
-[scala-reference]: https://libtmux.org/en/scala/latest/reference/
-[scala-server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-server/
-[selections]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-selections-selections/
-[server]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server/
-[server-control]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-control/
-[server-killserver]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-killserver/
-[server-killsession]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-killsession/
-[server-newsession]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-newsession/
-[server-start]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-start/
-[server-windows]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-windows/
-[serverconfig]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-serverconfig-serverconfig/
-[serversnapshot]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-snapshot-serversnapshot-serversnapshot/
-[session]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-session-session/
-[session-kill]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-session-session-kill/
-[session-options]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-session-session-options/
+[queries]: https://libtmux.org/java/concepts/queries/
+[scala-cats-server]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-server/
+[scala-ox-flows]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-oxdirect-flows/
+[scala-reference]: https://libtmux.org/scala/reference/
+[scala-server]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-server/
+[selections]: https://libtmux.org/java/reference/io-github-libtmux-query-selections-selections/
+[server]: https://libtmux.org/java/reference/io-github-libtmux-server-server/
+[server-control]: https://libtmux.org/java/reference/io-github-libtmux-server-server-control/
+[server-killserver]: https://libtmux.org/java/reference/io-github-libtmux-server-server-killserver/
+[server-killsession]: https://libtmux.org/java/reference/io-github-libtmux-server-server-killsession/
+[server-newsession]: https://libtmux.org/java/reference/io-github-libtmux-server-server-newsession/
+[server-start]: https://libtmux.org/java/reference/io-github-libtmux-server-server-start/
+[server-windows]: https://libtmux.org/java/reference/io-github-libtmux-server-server-windows/
+[serverconfig]: https://libtmux.org/java/reference/io-github-libtmux-serverconfig-serverconfig/
+[serversnapshot]: https://libtmux.org/java/reference/io-github-libtmux-snapshot-serversnapshot-serversnapshot/
+[session]: https://libtmux.org/java/reference/io-github-libtmux-session-session/
+[session-kill]: https://libtmux.org/java/reference/io-github-libtmux-session-session-kill/
+[session-options]: https://libtmux.org/java/reference/io-github-libtmux-session-session-options/
 [system-logger]: https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.Logger.html
-[tmux-extension]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-junit5-tmuxextension-tmuxextension/
-[tmux-release-candidates]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
-[tmuxenvironment]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-tmuxenvironment-tmuxenvironment/
-[tmuxfilters]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-tmuxfilters-tmuxfilters/
-[tmuxtransport]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-transport-tmuxtransport-tmuxtransport/
-[window]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window-window/
-[window-kill]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window-window-kill/
-[window-resizeto]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window-window-resizeto/
-[window_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window_-window_/
-[workspace-builder]: https://libtmux.org/en/java/latest/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-parse/
-[workspace-reference]: https://libtmux.org/en/java/latest/workspace/reference/
+[tmux-extension]: https://libtmux.org/java/reference/io-github-libtmux-junit5-tmuxextension-tmuxextension/
+[tmux-release-candidates]: https://libtmux.org/tmux/guides/tmux-support/#release-candidates
+[tmuxenvironment]: https://libtmux.org/java/reference/io-github-libtmux-tmuxenvironment-tmuxenvironment/
+[tmuxfilters]: https://libtmux.org/java/reference/io-github-libtmux-query-tmuxfilters-tmuxfilters/
+[tmuxtransport]: https://libtmux.org/java/reference/io-github-libtmux-transport-tmuxtransport-tmuxtransport/
+[window]: https://libtmux.org/java/reference/io-github-libtmux-window-window/
+[window-kill]: https://libtmux.org/java/reference/io-github-libtmux-window-window-kill/
+[window-resizeto]: https://libtmux.org/java/reference/io-github-libtmux-window-window-resizeto/
+[window_]: https://libtmux.org/java/reference/io-github-libtmux-window_-window_/
+[workspace-builder]: https://libtmux.org/java/workspace/reference/io-github-libtmux-workspace-workspacebuilder-workspacebuilder-parse/
+[workspace-reference]: https://libtmux.org/java/workspace/reference/

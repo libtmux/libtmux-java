@@ -4,7 +4,7 @@
 benchmark pages, decisions still in force, and background reference
 material.**
 
-API reference: [current trunk](https://libtmux.org/en/java/latest/reference/),
+API reference: [current trunk](https://libtmux.org/java/reference/),
 or [a released version](https://javadoc.io/doc/io.github.libtmux/libtmux) on
 javadoc.io.
 

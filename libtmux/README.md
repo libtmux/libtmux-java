@@ -13,7 +13,7 @@
 
 **Typed, blocking access to a tmux server. No runtime dependencies.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/)
 [![libtmux](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux?label=libtmux)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux)
 
 </div>
@@ -532,19 +532,19 @@ rename.getAnnotation(io.github.libtmux.catalog.Operation.class).value();   // â†
 - The [root README](../README.md), with every module
 - [Changelog](CHANGELOG.md) â€” what each release of this module changed
 
-[batch]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-batch-batch-batch/
-[batchresult]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-batch-batchresult-batchresult/
-[cardinality]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-cardinalityexception-cardinalityexception/
+[batch]: https://libtmux.org/java/reference/io-github-libtmux-batch-batch-batch/
+[batchresult]: https://libtmux.org/java/reference/io-github-libtmux-batch-batchresult-batchresult/
+[cardinality]: https://libtmux.org/java/reference/io-github-libtmux-exception-cardinalityexception-cardinalityexception/
 [central]: https://central.sonatype.com/artifact/io.github.libtmux/libtmux
-[client]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-client-client/
-[client_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-client_-client_/
-[commandresult]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-transport-commandresult-commandresult/
-[controlclient]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-controlclient-controlclient/
-[dispatchexception]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-dispatchexception-dispatchexception/
-[eventsubscription]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
-[fields]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-fields-fields/
-[filterexpr]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-filterexpr-filterexpr/
-[hooks]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-hooks-hooks/
+[client]: https://libtmux.org/java/reference/io-github-libtmux-client-client/
+[client_]: https://libtmux.org/java/reference/io-github-libtmux-client_-client_/
+[commandresult]: https://libtmux.org/java/reference/io-github-libtmux-transport-commandresult-commandresult/
+[controlclient]: https://libtmux.org/java/reference/io-github-libtmux-control-controlclient-controlclient/
+[dispatchexception]: https://libtmux.org/java/reference/io-github-libtmux-exception-dispatchexception-dispatchexception/
+[eventsubscription]: https://libtmux.org/java/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
+[fields]: https://libtmux.org/java/reference/io-github-libtmux-query-fields-fields/
+[filterexpr]: https://libtmux.org/java/reference/io-github-libtmux-query-filterexpr-filterexpr/
+[hooks]: https://libtmux.org/java/reference/io-github-libtmux-hooks-hooks/
 [javadoc-batch]: https://javadoc.io/doc/io.github.libtmux/libtmux/latest/io.github.libtmux/io/github/libtmux/batch/package-summary.html
 [javadoc-catalog]: https://javadoc.io/doc/io.github.libtmux/libtmux/latest/io.github.libtmux/io/github/libtmux/catalog/package-summary.html
 [javadoc-control]: https://javadoc.io/doc/io.github.libtmux/libtmux/latest/io.github.libtmux/io/github/libtmux/control/package-summary.html
@@ -555,29 +555,29 @@ rename.getAnnotation(io.github.libtmux.catalog.Operation.class).value();   // â†
 [javadoc-query]: https://javadoc.io/doc/io.github.libtmux/libtmux/latest/io.github.libtmux/io/github/libtmux/query/package-summary.html
 [javadoc-snapshot]: https://javadoc.io/doc/io.github.libtmux/libtmux/latest/io.github.libtmux/io/github/libtmux/snapshot/package-summary.html
 [javadoc-transport]: https://javadoc.io/doc/io.github.libtmux/libtmux/latest/io.github.libtmux/io/github/libtmux/transport/package-summary.html
-[kind]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-catalog-kind-kind/
-[libtmux-org-en-java-latest-reference]: https://libtmux.org/en/java/latest/reference/
-[libtmuxexception]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-exception-libtmuxexception-libtmuxexception/
+[kind]: https://libtmux.org/java/reference/io-github-libtmux-catalog-kind-kind/
+[libtmux-org-en-java-latest-reference]: https://libtmux.org/java/reference/
+[libtmuxexception]: https://libtmux.org/java/reference/io-github-libtmux-exception-libtmuxexception-libtmuxexception/
 [modules]: ../README.md#modules
-[operation]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-catalog-operation-operation/
-[options]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-options-options/
-[options-and-hooks]: https://libtmux.org/en/java/latest/topics/options-and-hooks/
-[pane]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane/
-[pane-run]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane-run/
-[pane_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane_-pane_/
-[reference]: https://libtmux.org/en/java/latest/reference/
-[rowformat]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-format-rowformat-rowformat/
-[selections]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-selections-selections/
-[server]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server/
-[server-killserver]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-killserver/
-[server-newsession]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-newsession/
-[server-start]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server-start/
-[serverconfig]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-serverconfig-serverconfig/
-[servermirror]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-snapshot-servermirror-servermirror/
-[serversnapshot]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-snapshot-serversnapshot-serversnapshot/
-[session]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-session-session/
-[session_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-session_-session_/
-[tmux-release-candidates]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
-[tmuxtransport]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-transport-tmuxtransport-tmuxtransport/
-[window]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window-window/
-[window_]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window_-window_/
+[operation]: https://libtmux.org/java/reference/io-github-libtmux-catalog-operation-operation/
+[options]: https://libtmux.org/java/reference/io-github-libtmux-options-options/
+[options-and-hooks]: https://libtmux.org/java/topics/options-and-hooks/
+[pane]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane/
+[pane-run]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane-run/
+[pane_]: https://libtmux.org/java/reference/io-github-libtmux-pane_-pane_/
+[reference]: https://libtmux.org/java/reference/
+[rowformat]: https://libtmux.org/java/reference/io-github-libtmux-format-rowformat-rowformat/
+[selections]: https://libtmux.org/java/reference/io-github-libtmux-query-selections-selections/
+[server]: https://libtmux.org/java/reference/io-github-libtmux-server-server/
+[server-killserver]: https://libtmux.org/java/reference/io-github-libtmux-server-server-killserver/
+[server-newsession]: https://libtmux.org/java/reference/io-github-libtmux-server-server-newsession/
+[server-start]: https://libtmux.org/java/reference/io-github-libtmux-server-server-start/
+[serverconfig]: https://libtmux.org/java/reference/io-github-libtmux-serverconfig-serverconfig/
+[servermirror]: https://libtmux.org/java/reference/io-github-libtmux-snapshot-servermirror-servermirror/
+[serversnapshot]: https://libtmux.org/java/reference/io-github-libtmux-snapshot-serversnapshot-serversnapshot/
+[session]: https://libtmux.org/java/reference/io-github-libtmux-session-session/
+[session_]: https://libtmux.org/java/reference/io-github-libtmux-session_-session_/
+[tmux-release-candidates]: https://libtmux.org/tmux/guides/tmux-support/#release-candidates
+[tmuxtransport]: https://libtmux.org/java/reference/io-github-libtmux-transport-tmuxtransport-tmuxtransport/
+[window]: https://libtmux.org/java/reference/io-github-libtmux-window-window/
+[window_]: https://libtmux.org/java/reference/io-github-libtmux-window_-window_/

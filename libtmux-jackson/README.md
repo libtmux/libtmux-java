@@ -13,7 +13,7 @@
 
 **A filter expression, as a versioned JSON document.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/)
 [![libtmux-jackson](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-jackson?label=libtmux-jackson)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-jackson)
 
 </div>
@@ -204,12 +204,12 @@ answers a different question, so writing it throws `SchemaException`.
 - [Root README](../README.md)
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[filter-json]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-jackson-filterjson-filterjson/
-[filterexpr]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-query-filterexpr-filterexpr/
+[filter-json]: https://libtmux.org/java/reference/io-github-libtmux-jackson-filterjson-filterjson/
+[filterexpr]: https://libtmux.org/java/reference/io-github-libtmux-query-filterexpr-filterexpr/
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-jackson
 [libtmux]: ../libtmux/README.md
 [mcp]: ../libtmux-mcp/README.md
-[models]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-jackson-libtmuxmodels-libtmuxmodels/
-[pane]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-pane-pane/
-[schema-exception]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-jackson-schemaexception-schemaexception/
-[window]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-window-window/
+[models]: https://libtmux.org/java/reference/io-github-libtmux-jackson-libtmuxmodels-libtmuxmodels/
+[pane]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane/
+[schema-exception]: https://libtmux.org/java/reference/io-github-libtmux-jackson-schemaexception-schemaexception/
+[window]: https://libtmux.org/java/reference/io-github-libtmux-window-window/

@@ -14,7 +14,7 @@
 **A JUnit 5 extension that gives each test its own tmux server and checks its
 exit during teardown.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/java/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/java/)
 [![libtmux-junit5](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-junit5?label=libtmux-junit5)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-junit5)
 
 </div>
@@ -256,10 +256,10 @@ try (Server server = tmux.server();
 - [Root README](../README.md)
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[control-client]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-controlclient-controlclient/
-[fake-tmux]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-junit5-faketmux-faketmux/
+[control-client]: https://libtmux.org/java/reference/io-github-libtmux-control-controlclient-controlclient/
+[fake-tmux]: https://libtmux.org/java/reference/io-github-libtmux-junit5-faketmux-faketmux/
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-junit5
-[server]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-server-server/
-[socket-path]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-junit5-tmuxsocketpath-tmuxsocketpath/
-[subscription]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
-[tmux-extension]: https://libtmux.org/en/java/latest/reference/io-github-libtmux-junit5-tmuxextension-tmuxextension/
+[server]: https://libtmux.org/java/reference/io-github-libtmux-server-server/
+[socket-path]: https://libtmux.org/java/reference/io-github-libtmux-junit5-tmuxsocketpath-tmuxsocketpath/
+[subscription]: https://libtmux.org/java/reference/io-github-libtmux-control-eventsubscription-eventsubscription/
+[tmux-extension]: https://libtmux.org/java/reference/io-github-libtmux-junit5-tmuxextension-tmuxextension/

@@ -13,7 +13,7 @@
 
 **Cats Effect resources and FS2 observations for `libtmux-scala`.**
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/scala/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/scala/)
 [![libtmux-scala-cats_3](https://img.shields.io/maven-central/v/io.github.libtmux/libtmux-scala-cats_3?label=libtmux-scala-cats_3)](https://central.sonatype.com/artifact/io.github.libtmux/libtmux-scala-cats_3)
 
 </div>
@@ -173,18 +173,18 @@ calls block.
 - The [direct-style facade](../libtmux-scala/README.md) introduces the handles.
 - [Changelog](CHANGELOG.md) — what each release of this module changed
 
-[buffers]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-buffers/
-[commands]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-commands/
-[control]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-controlclient/
-[environment]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-environment/
-[hooks]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-hooks/
+[buffers]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-buffers/
+[commands]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-commands/
+[control]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-controlclient/
+[environment]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-environment/
+[hooks]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-hooks/
 [javadoc]: https://javadoc.io/doc/io.github.libtmux/libtmux-scala-cats_3
-[keys]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-keys/
-[message-log]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-messagelog/
-[notification]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-notification/
-[observation]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-observation/
-[options]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-options/
-[prompt]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-prompt/
-[reference]: https://libtmux.org/en/scala/latest/reference/
-[server]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-server/
-[shell]: https://libtmux.org/en/scala/latest/reference/io-github-libtmux-scaladsl-catseffect-shell/
+[keys]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-keys/
+[message-log]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-messagelog/
+[notification]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-notification/
+[observation]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-observation/
+[options]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-options/
+[prompt]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-prompt/
+[reference]: https://libtmux.org/scala/reference/
+[server]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-server/
+[shell]: https://libtmux.org/scala/reference/io-github-libtmux-scaladsl-catseffect-shell/
