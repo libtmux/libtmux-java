@@ -58,9 +58,9 @@ tasks.withType<Test>().configureEach {
     val root = rootProject.layout.projectDirectory
     val documents =
         rootProject.fileTree(root) {
-            // Every Markdown file: the link check reads them all.
+            // Every Markdown file but the pages of libtmux.org: the link check reads them all.
             include("**/*.md")
-            exclude("**/build/**", "**/target/**", ".gradle/**", "**/.gradle/**", ".claude/**")
+            exclude("**/build/**", "**/target/**", ".gradle/**", "**/.gradle/**", ".claude/**", "docs/pages/**")
         }
 
     // The sources too: two gates here read them — for tracker ids, and for the methods that say
