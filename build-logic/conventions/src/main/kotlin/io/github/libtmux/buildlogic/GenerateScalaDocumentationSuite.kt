@@ -45,6 +45,7 @@ abstract class GenerateScalaDocumentationSuite : DefaultTask() {
     val markdown: ConfigurableFileTree = project.fileTree(project.rootDir) {
         include("**/*.md")
         exclude(IGNORED.map { "**/$it/**" })
+        exclude("$SITE_PAGES/**")
     }
 
     @get:OutputDirectory
@@ -197,6 +198,8 @@ $cases
     }
 
     private companion object {
+        /** The pages of libtmux.org, which that site builds and checks. */
+        const val SITE_PAGES = "docs/pages"
         val IGNORED = setOf(".git", ".gradle", ".bsp", ".metals", ".idea", "target", "build", "node_modules")
         val OPENING = Regex("^ {0,3}(`{3,}|~{3,})[ \\t]*([^\\s`]*).*$")
         val UNSUPPORTED_SCALA_FENCE = Regex("(?i)^[ \\t>]*(?:`{3,}|~{3,})[ \\t]*(?:scala\\S*|sbt)(?:[ \\t].*)?$")
@@ -227,7 +230,7 @@ $cases
             val found = mutableListOf<File>()
             Files.walkFileTree(root.toPath(), object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(path: Path, attributes: BasicFileAttributes): FileVisitResult =
-                    if (path != root.toPath() && (path.fileName.toString() in IGNORED || Files.exists(path.resolve(".git")))) {
+                    if (path != root.toPath() && (path.fileName.toString() in IGNORED || path == root.toPath().resolve(SITE_PAGES) || Files.exists(path.resolve(".git")))) {
                         FileVisitResult.SKIP_SUBTREE
                     } else {
                         FileVisitResult.CONTINUE
@@ -252,7 +255,7 @@ private[docs] object DocumentationRuntime {
     val found = Vector.newBuilder[java.nio.file.Path]
     java.nio.file.Files.walkFileTree(root, new java.nio.file.SimpleFileVisitor[java.nio.file.Path] {
       override def preVisitDirectory(path: java.nio.file.Path, attributes: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult =
-        if (!path.equals(root) && (ignored(path.getFileName.toString) || java.nio.file.Files.exists(path.resolve(".git")))) java.nio.file.FileVisitResult.SKIP_SUBTREE
+        if (!path.equals(root) && (ignored(path.getFileName.toString) || path.equals(root.resolve("docs/pages")) || java.nio.file.Files.exists(path.resolve(".git")))) java.nio.file.FileVisitResult.SKIP_SUBTREE
         else java.nio.file.FileVisitResult.CONTINUE
       override def visitFile(path: java.nio.file.Path, attributes: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult = {
         if (attributes.isRegularFile && path.getFileName.toString.endsWith(".md")) found += path
