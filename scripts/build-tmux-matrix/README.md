@@ -15,15 +15,14 @@ source archive from [tmux/tmux](https://github.com/tmux/tmux/releases), runs
 `./configure --prefix=<destination>/<release>`, `make` and `make install`, and
 prints the version of each result. A release that is already built is kept.
 
-Before it builds, it checks each archive against the SHA256 that the
-[`build-tmux` action](https://github.com/libtmux/.github/tree/main/actions/build-tmux)
-of `libtmux/.github` pins for that release, read at the commit that
-`tmux-matrix.yml` pins, so a build here starts from the bytes CI starts from. It
-reads that file over the network, and refuses an archive that differs or a
-release the action does not pin. It does not call the action: that is a runner
-step, which reads `RUNNER_TEMP`, writes `GITHUB_OUTPUT` and installs packages
-with apt. A download or build step that stops making progress ends the run
-with the step named.
+Before it builds, it checks each archive against the tarball SHA256 that
+[`libtmux/setup-tmux`](https://github.com/libtmux/setup-tmux) pins in
+`releases.json`, read at the commit that `tmux-matrix.yml` pins, so a build
+here starts from the bytes CI starts from. It reads that file over the network,
+and refuses an archive that differs or a release the action does not pin. It
+does not call the action: that is a runner step, which reads `RUNNER_TEMP`,
+writes `GITHUB_OUTPUT` and manages CI caches. A download or build step that
+stops making progress ends the run with the step named.
 
 The previews, `master` and the development builds, are not built here. CI builds
 them from a commit, and `gh workflow run tmux-matrix.yml` runs any ref
@@ -31,8 +30,7 @@ them from a commit, and `gh workflow run tmux-matrix.yml` runs any ref
 
 `--only RELEASE` builds one release of the manifest. The macOS lanes of
 `clojure-compatibility.yml` run it that way, with Homebrew's libevent, ncurses and
-jemalloc found through pkg-config and `--disable-utf8proc`, because the shared
-`build-tmux` action installs its packages with apt and runs on Linux.
+jemalloc found through pkg-config and `--disable-utf8proc`.
 
 Building needs a C compiler, `make`, `libevent` and `ncurses` headers, and
 `yacc` or `bison`. Then run the matrix:
