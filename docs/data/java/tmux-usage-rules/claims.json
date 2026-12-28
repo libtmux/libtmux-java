@@ -1,0 +1,1254 @@
+[
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Server.Server.snapshot",
+    "command": "list-panes",
+    "scope": "server",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "\"list-panes\"",
+          "\"-a\""
+        ],
+        "within": "capture"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "capture(process)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "capture.attempt()"
+        ],
+        "in": "io.github.libtmux.Server.Server.snapshot"
+      }
+    ],
+    "forwardable": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Server.Server.newSession",
+    "command": "new-session",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SessionSpec.java",
+        "has": [
+          "argv.add(\"new-session\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SessionSpec.java",
+        "has": [
+          "List<String> argv(String format"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "run(spec.argv("
+        ],
+        "in": "io.github.libtmux.Server.Server.newSession"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.capture",
+    "command": "capture-pane",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/CaptureSpec.java",
+        "has": [
+          "argv.add(\"capture-pane\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/CaptureSpec.java",
+        "has": [
+          "List<String> argv(String target, TmuxVersion running)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(snapshot, spec.argv("
+        ],
+        "in": "io.github.libtmux.Pane.Pane.capture"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.split",
+    "command": "split-window",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SplitSpec.java",
+        "has": [
+          "argv.add(\"split-window\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SplitSpec.java",
+        "has": [
+          "List<String> argv(String target, String format, TmuxVersion running)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(previous, argv)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "created(server, snapshot, spec.argv("
+        ],
+        "in": "io.github.libtmux.Pane.Pane.split"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.splitAtLink",
+    "command": "split-window",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SplitSpec.java",
+        "has": [
+          "argv.add(\"split-window\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SplitSpec.java",
+        "has": [
+          "List<String> argv(String target, String format, TmuxVersion running)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "List.of(\"if-shell\", \"-F\", \"-t\", paneId.value(), inner, CommandStrings.group(commands), stale)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "return fence.runAtLink(snapshot, expected, paneId, commands, TmuxFeatures.Intent.literal(commands));"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List<String> argv = spec.argv(state.id().value(), CREATED.template(), server.version(snapshot));"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.splitAtLink"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.runAtLink(snapshot, expected, state.id(), List.of(argv))"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.splitAtLink"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Window.Window.split",
+    "command": "split-window",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SplitSpec.java",
+        "has": [
+          "argv.add(\"split-window\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SplitSpec.java",
+        "has": [
+          "List<String> argv(String target, String format, TmuxVersion running)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(previous, argv)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Window.java",
+        "has": [
+          "Pane.created(server, snapshot, spec.argv("
+        ],
+        "in": "io.github.libtmux.Window.Window.split"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Session.Session.newWindow",
+    "command": "new-window",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/WindowSpec.java",
+        "has": [
+          "argv.add(\"new-window\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/WindowSpec.java",
+        "has": [
+          "List<String> argv(String target, String format)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Session.java",
+        "has": [
+          "server.run(snapshot, spec.argv("
+        ],
+        "in": "io.github.libtmux.Session.Session.newWindow"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.send",
+    "command": "send-keys",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"send-keys\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeysArgv(keys, false)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(snapshot, argv)"
+        ],
+        "within": "sendKeys"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeys(keys, () -> {})"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeys(List.of(keys))"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.send"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.sendLine",
+    "command": "send-keys",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"send-keys\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeysArgv(keys, true)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(snapshot, argv)"
+        ],
+        "within": "sendLiteral"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendLiteral(keys, () -> {})"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendLiteral(List.of(command"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.sendLine"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.respawnIn",
+    "command": "respawn-pane",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"respawn-pane\""
+        ],
+        "within": "respawnArgv"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "static List<String> respawnArgv("
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(snapshot, respawnArgv("
+        ],
+        "in": "io.github.libtmux.Pane.Pane.respawnIn"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Environment.Environment.get",
+    "command": "show-environment",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "command(\"show-environment\", tail)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "showArgv(SHELL_FORM)"
+        ],
+        "within": "entry"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "cmd(argv)"
+        ],
+        "within": "entry"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "entry(name)"
+        ],
+        "in": "io.github.libtmux.Environment.Environment.get"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Environment.Environment.isRemoved",
+    "command": "show-environment",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "command(\"show-environment\", tail)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "showArgv(SHELL_FORM)"
+        ],
+        "within": "entry"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "cmd(argv)"
+        ],
+        "within": "entry"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "entry(name)"
+        ],
+        "in": "io.github.libtmux.Environment.Environment.isRemoved"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.batch.Batch.Batch.run",
+    "command": "display-message",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/batch/Batch.java",
+        "has": [
+          "\"display-message\""
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/batch/Batch.java",
+        "has": [
+          "dispatch.apply(assemble())"
+        ],
+        "in": "io.github.libtmux.batch.Batch.Batch.run"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/batch/Batch.java",
+        "has": [
+          "operations.isEmpty()"
+        ]
+      }
+    ],
+    "when": "the batch is not empty",
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attachUnfenced",
+    "command": "attach-session",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "command.addAll(List.of(\"-C\", \"attach-session\","
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "carrier.start(command)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "connect(LOCAL"
+        ],
+        "in": "io.github.libtmux.control.ControlClient.ControlClient.attachUnfenced"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attach",
+    "command": "attach-session",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "command.addAll(List.of(\"-C\", \"attach-session\","
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "carrier.start(command)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "connect(carrier"
+        ],
+        "in": "io.github.libtmux.control.ControlClient.ControlClient.attach"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "except": [
+      "a0ecbc16da00140e2520462d478a2af470878272"
+    ],
+    "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attach",
+    "command": "run-shell",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/ControlAcquisition.java",
+        "has": [
+          "new CommandRequest(endpoint, List.of(List.of(\"run-shell\", \"-C\", marker + FORMAT))"
+        ],
+        "within": "read"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/ControlAcquisition.java",
+        "has": [
+          "ProcessTransport.executeThroughCarrier("
+        ],
+        "within": "read"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/ControlAcquisition.java",
+        "has": [
+          "read(carrier, command, remaining(true))"
+        ],
+        "within": "recheck"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "acquisition.recheck(carrier)"
+        ],
+        "within": "connect"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/control/ControlClient.java",
+        "has": [
+          "connect(carrier"
+        ],
+        "in": "io.github.libtmux.control.ControlClient.ControlClient.attach"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Options.Options.all",
+    "command": "display-message",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "batch.add(\"display-message\""
+        ],
+        "within": "withVersion"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "batch.run()"
+        ],
+        "within": "withVersion"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "withVersion("
+        ],
+        "within": "read"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "read(List.of())"
+        ],
+        "in": "io.github.libtmux.Options.Options.all"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Options.Options.effective",
+    "command": "display-message",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "batch.add(\"display-message\""
+        ],
+        "within": "withVersion"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "batch.run()"
+        ],
+        "within": "withVersion"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "withVersion("
+        ],
+        "within": "read"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "read(List.of(\"-A\"))"
+        ],
+        "in": "io.github.libtmux.Options.Options.effective"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.sendKeys",
+    "command": "display-message",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"display-message\""
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "expand(\"#{pane_synchronized}\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendKeys"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeys(keys, () -> {})"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.sendKeys"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.sendLiteral",
+    "command": "display-message",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"display-message\""
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "expand(\"#{pane_synchronized}\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendLiteral"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendLiteral(keys, () -> {})"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.sendLiteral"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.sendKeys",
+    "command": "list-panes",
+    "scope": "window",
+    "forwardable": true,
+    "when": "the pane is synchronized",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "keyRecipients"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"list-panes\", \"-t\", state.id().value()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "#{pane_synchronized}"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendKeys"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeys(keys, () -> {})"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.sendKeys"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.Pane.Pane.sendLiteral",
+    "command": "list-panes",
+    "scope": "window",
+    "forwardable": true,
+    "when": "the pane is synchronized",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "keyRecipients"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"list-panes\", \"-t\", state.id().value()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "#{pane_synchronized}"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendLiteral"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendLiteral(keys, () -> {})"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.sendLiteral"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.sendKeys",
+    "command": "send-keys",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"send-keys\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeysArgv(keys, false)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(snapshot, argv)"
+        ],
+        "within": "sendKeys"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").sendKeys(keys, beforeSend)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.sendKeys"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.sendKeys",
+    "command": "display-message",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"display-message\""
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "expand(\"#{pane_synchronized}\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendKeys"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").sendKeys(keys, beforeSend)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.sendKeys"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.sendKeys",
+    "command": "list-panes",
+    "scope": "window",
+    "when": "the pane is synchronized",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "keyRecipients"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"list-panes\", \"-t\", state.id().value()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "#{pane_synchronized}"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendKeys"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").sendKeys(keys, beforeSend)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.sendKeys"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.sendLiteral",
+    "command": "send-keys",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"send-keys\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "sendKeysArgv(keys, true)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run(snapshot, argv)"
+        ],
+        "within": "sendLiteral"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").sendLiteral(keys, beforeSend)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.sendLiteral"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.sendLiteral",
+    "command": "display-message",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"display-message\""
+        ],
+        "within": "expand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "expand(\"#{pane_synchronized}\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendLiteral"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").sendLiteral(keys, beforeSend)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.sendLiteral"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.sendLiteral",
+    "command": "list-panes",
+    "scope": "window",
+    "when": "the pane is synchronized",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.run("
+        ],
+        "within": "keyRecipients"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "List.of(\"list-panes\", \"-t\", state.id().value()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "#{pane_synchronized}"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "keyRecipients()"
+        ],
+        "within": "sendLiteral"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").sendLiteral(keys, beforeSend)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.sendLiteral"
+      }
+    ],
+    "incidental": true
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.paste",
+    "command": "load-buffer",
+    "scope": null,
+    "when": "except before tmux 3.4",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.runTogether(snapshot, text, List.of(List.of(\"load-buffer\", \"-b\", buffer, \"-\")), true);"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "new TmuxFeatures.Intent(commands, false, namedBufferCleanup)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/TmuxFeatures.java",
+        "has": [
+          "intent.namedBufferCleanup() && !Capabilities.BUFFER_DELETE_NAMED.availableOn(version)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/support/Capabilities.java",
+        "has": [
+          "BUFFER_DELETE_NAMED = new Capability(",
+          "new TmuxVersion(3, 4, \"\")"
+        ],
+        "span": 6
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").paste(text, beforePaste)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.paste"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "symbol": "io.github.libtmux.PaneInput.PaneInput.paste",
+    "command": "paste-buffer",
+    "scope": null,
+    "when": "except before tmux 3.4",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.runTogether(",
+          "\"\",",
+          "\"paste-buffer\","
+        ],
+        "span": 5
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "new TmuxFeatures.Intent(commands, false, namedBufferCleanup)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/TmuxFeatures.java",
+        "has": [
+          "intent.namedBufferCleanup() && !Capabilities.BUFFER_DELETE_NAMED.availableOn(version)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/internal/support/Capabilities.java",
+        "has": [
+          "BUFFER_DELETE_NAMED = new Capability(",
+          "new TmuxVersion(3, 4, \"\")"
+        ],
+        "span": 6
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PaneInput.java",
+        "has": [
+          "Objects.requireNonNull(pane, \"pane\").paste(text, beforePaste)"
+        ],
+        "in": "io.github.libtmux.PaneInput.PaneInput.paste"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "except": [
+      "a0ecbc16da00140e2520462d478a2af470878272"
+    ],
+    "symbol": "io.github.libtmux.Pane.Pane.breakOut",
+    "command": "break-pane",
+    "scope": null,
+    "forwardable": true,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "new ArrayList<>(List.of(\"break-pane\", \"-d\"))"
+        ],
+        "within": "breakNamed"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "server.runBreak(snapshot, commands, running, wanted.isPresent())"
+        ],
+        "within": "breakNamed"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "pid, condition, CommandStrings.group(commands), \"\", new TmuxFeatures.Intent(commands, named, false)"
+        ],
+        "within": "runBreak"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "breakNamed(Optional.of(windowName))"
+        ],
+        "in": "io.github.libtmux.Pane.Pane.breakOut"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "revision": "a0ecbc16da00140e2520462d478a2af470878272",
+    "symbol": "io.github.libtmux.mcp.Main.Main.main",
+    "command": "start-server",
+    "scope": null,
+    "when": "the launch chooses no socket",
+    "evidence": [
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/LaunchConfiguration.java",
+        "has": [
+          "server.cmd(\"start-server\""
+        ]
+      },
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/LaunchConfiguration.java",
+        "has": [
+          "dedicatedProfile(server)"
+        ]
+      },
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/Main.java",
+        "has": [
+          "launch.profile(server)"
+        ],
+        "in": "io.github.libtmux.mcp.Main.Main.main"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "revision": "a0ecbc16da00140e2520462d478a2af470878272",
+    "symbol": "io.github.libtmux.mcp.Main.Main.main",
+    "command": "display-message",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/LaunchConfiguration.java",
+        "has": [
+          "server.cmd(\"display-message\""
+        ],
+        "within": "dedicatedProfile"
+      },
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/LaunchConfiguration.java",
+        "has": [
+          "dedicatedProfile(server)"
+        ]
+      },
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/Main.java",
+        "has": [
+          "launch.profile(server)"
+        ],
+        "in": "io.github.libtmux.mcp.Main.Main.main"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "except": [
+      "a0ecbc16da00140e2520462d478a2af470878272"
+    ],
+    "symbol": "io.github.libtmux.mcp.Main.Main.main",
+    "command": "display-message",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/LaunchConfiguration.java",
+        "has": [
+          "server.cmd(\"display-message\""
+        ],
+        "within": "profile"
+      },
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/Main.java",
+        "has": [
+          "launch.profile(server)"
+        ],
+        "within": "run"
+      },
+      {
+        "at": "libtmux-mcp/src/main/java/io/github/libtmux/mcp/Main.java",
+        "has": [
+          "System.exit(run(args, System.getenv(), System.in, System.err))"
+        ],
+        "in": "io.github.libtmux.mcp.Main.Main.main"
+      }
+    ]
+  }
+]

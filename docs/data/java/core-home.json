@@ -1,0 +1,22 @@
+{
+  "objects": {
+    "server": "io.github.libtmux.Server.Server",
+    "session": "io.github.libtmux.Session.Session",
+    "window": "io.github.libtmux.Window.Window",
+    "pane": "io.github.libtmux.Pane.Pane"
+  },
+  "capabilities": {
+    "objects": "io.github.libtmux.snapshot.PaneState.PaneState",
+    "ids": "io.github.libtmux.PaneId.PaneId",
+    "queries": "io.github.libtmux.query.FilterExpr.FilterExpr",
+    "errors": "io.github.libtmux.exception.LibTmuxException.LibTmuxException",
+    "traversal": "io.github.libtmux.Server.Server.panes",
+    "version-gate": "io.github.libtmux.exception.UnsupportedFeatureException.UnsupportedFeatureException",
+    "test-fixtures": "io.github.libtmux.junit5.TmuxExtension.TmuxExtension",
+    "argv": "io.github.libtmux.Server.Server.cmd",
+    "servers": "io.github.libtmux.Server.Server.open",
+    "send-keys": "io.github.libtmux.Pane.Pane.sendKeys",
+    "control-mode": "io.github.libtmux.control.ControlClient.ControlClient",
+    "capture": "io.github.libtmux.Pane.Pane.capture"
+  }
+}

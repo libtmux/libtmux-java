@@ -1,0 +1,680 @@
+[
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/snapshot!",
+    "command": "list-sessions",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "\"list-sessions\"));"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "snapshot());"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.captureServer server)"
+        ],
+        "in": "libtmux.core/snapshot!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/snapshot!",
+    "command": "list-windows",
+    "scope": "server",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "listings.add(listing(WINDOWS, \"list-windows\","
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "snapshot());"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.captureServer server)"
+        ],
+        "in": "libtmux.core/snapshot!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/snapshot!",
+    "command": "list-panes",
+    "scope": "server",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "listings.add(listing(paneFormat, \"list-panes\","
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "snapshot());"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.captureServer server)"
+        ],
+        "in": "libtmux.core/snapshot!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/snapshot!",
+    "command": "list-clients",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "\"list-clients\"));"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "snapshot());"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.captureServer server)"
+        ],
+        "in": "libtmux.core/snapshot!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/new-session!",
+    "command": "new-session",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SessionSpec.java",
+        "has": [
+          "argv.add(\"new-session\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "run(spec.argv("
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.newSession server spec)"
+        ],
+        "in": "libtmux.core/new-session!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/new-window!",
+    "command": "new-window",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/WindowSpec.java",
+        "has": [
+          "argv.add(\"new-window\")"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Session.java",
+        "has": [
+          "server.run(snapshot, spec.argv("
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.newWindow session spec)"
+        ],
+        "in": "libtmux.core/new-window!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/find-session!",
+    "command": "list-sessions",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "listings.add(listing(SESSIONS, \"list-sessions\"))"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "listings.run()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "new CapturedServer(this, snapshot())"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.captureServer server)"
+        ],
+        "in": "libtmux.core/find-session!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/append-hook!",
+    "command": "set-hook",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Hooks.java",
+        "has": [
+          "run(argv(\"set-hook\", List.of(\"-a\", \"--\", event, command)));"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Hooks.java",
+        "has": [
+          "append(event, words(command))"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.append (hooks-reference reference)"
+        ],
+        "in": "libtmux.core/append-hook!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/set-hook!",
+    "command": "set-hook",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Hooks.java",
+        "has": [
+          "run(argv(\"set-hook\", List.of(\"--\", event, command)));"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Hooks.java",
+        "has": [
+          "set(event, words(command))"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.set (hooks-reference reference)"
+        ],
+        "in": "libtmux.core/set-hook!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/unset-hook!",
+    "command": "set-hook",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Hooks.java",
+        "has": [
+          "run(argv(\"set-hook\", List.of(\"-u\", \"--\", event)));"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.unset (hooks-reference reference)"
+        ],
+        "in": "libtmux.core/unset-hook!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/delete-buffer!",
+    "command": "delete-buffer",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Buffers.java",
+        "has": [
+          "server.cmd(List.of(\"delete-buffer\""
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.delete (.buffers server)"
+        ],
+        "in": "libtmux.core/delete-buffer!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/show-buffer!",
+    "command": "show-buffer",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Buffers.java",
+        "has": [
+          "server.cmd(List.of(\"show-buffer\""
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.show (.buffers server)"
+        ],
+        "in": "libtmux.core/show-buffer!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/set-buffer!",
+    "command": "set-buffer",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Buffers.java",
+        "has": [
+          "server.run(List.of(\"set-buffer\""
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.set (.buffers server)"
+        ],
+        "in": "libtmux.core/set-buffer!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/set-option!",
+    "command": "set-option",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "run(argv(\"set-option\", List.of(\"--\", name, value)));"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.set (options-reference reference)"
+        ],
+        "in": "libtmux.core/set-option!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/unset-option!",
+    "command": "set-option",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Options.java",
+        "has": [
+          "run(argv(\"set-option\", List.of(\"-u\", \"--\", name)));"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.unset (options-reference reference)"
+        ],
+        "in": "libtmux.core/unset-option!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/set-environment!",
+    "command": "set-environment",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "command(\"set-environment\", tail)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "run(argv(List.of(\"--\","
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.set (environment-reference reference)"
+        ],
+        "in": "libtmux.core/set-environment!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/unset-environment!",
+    "command": "set-environment",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "command(\"set-environment\", tail)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Environment.java",
+        "has": [
+          "run(argv(List.of(\"-u\","
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.unset (environment-reference reference)"
+        ],
+        "in": "libtmux.core/unset-environment!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/run-shell!",
+    "command": "run-shell",
+    "scope": null,
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Shell.java",
+        "has": [
+          "server.run(List.of(\"run-shell\", \"--\", command));"
+        ]
+      },
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "(.run (.shell server)"
+        ],
+        "in": "libtmux.core/run-shell!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/break-pane!",
+    "command": "break-pane",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Pane.Pane.breakOut"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(let [w (.breakOut p)]"
+        ],
+        "in": "libtmux.core/break-pane!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/clear-history!",
+    "command": "clear-history",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Pane.Pane.clearHistory"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.clearHistory p)"
+        ],
+        "in": "libtmux.core/clear-history!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/copy-mode!",
+    "command": "copy-mode",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Pane.Pane.copyMode"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.copyMode p)"
+        ],
+        "in": "libtmux.core/copy-mode!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/last-window!",
+    "command": "last-window",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Session.Session.lastWindow"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.lastWindow s)"
+        ],
+        "in": "libtmux.core/last-window!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/next-layout!",
+    "command": "next-layout",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Window.Window.nextLayout"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.nextLayout w)"
+        ],
+        "in": "libtmux.core/next-layout!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/next-window!",
+    "command": "next-window",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Session.Session.nextWindow"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.nextWindow s)"
+        ],
+        "in": "libtmux.core/next-window!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/pipe-pane!",
+    "command": "pipe-pane",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Pane.Pane.pipeTo"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.pipeTo p shell-command)"
+        ],
+        "in": "libtmux.core/pipe-pane!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/previous-layout!",
+    "command": "previous-layout",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Window.Window.previousLayout"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.previousLayout w)"
+        ],
+        "in": "libtmux.core/previous-layout!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/previous-window!",
+    "command": "previous-window",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Session.Session.previousWindow"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.previousWindow s)"
+        ],
+        "in": "libtmux.core/previous-window!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/select-layout!",
+    "command": "select-layout",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Window.Window.selectLayout"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.selectLayout w (layout-enum layout))"
+        ],
+        "in": "libtmux.core/select-layout!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/source-file!",
+    "command": "source-file",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Server.Server.sourceFile"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.sourceFile s (path file))"
+        ],
+        "in": "libtmux.core/source-file!"
+      }
+    ]
+  },
+  {
+    "port": "clojure",
+    "symbol": "libtmux.core/swap-panes!",
+    "command": "swap-pane",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Pane.Pane.swapWith"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-clojure/src/main/clojure/libtmux/core.clj",
+        "has": [
+          "#(.swapWith a b)"
+        ],
+        "in": "libtmux.core/swap-panes!"
+      }
+    ]
+  }
+]

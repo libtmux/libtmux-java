@@ -1,0 +1,20 @@
+{
+  "objects": {
+    "server": "io.github.libtmux.kotlin.Server",
+    "session": "io.github.libtmux.kotlin.Session",
+    "window": "io.github.libtmux.kotlin.Window",
+    "pane": "io.github.libtmux.kotlin.Pane"
+  },
+  "capabilities": {
+    "objects": "io.github.libtmux.kotlin.Pane",
+    "ids": "io.github.libtmux.kotlin.Pane.id",
+    "queries": "io.github.libtmux.kotlin.Iterable.filter",
+    "traversal": "io.github.libtmux.kotlin.Server.panes",
+    "async": "io.github.libtmux.kotlin.Server.panes",
+    "argv": "io.github.libtmux.kotlin.Server.cmd",
+    "servers": "io.github.libtmux.kotlin.Server.Companion.open",
+    "send-keys": "io.github.libtmux.kotlin.Pane.sendKeys",
+    "control-mode": "io.github.libtmux.kotlin.ControlClient",
+    "capture": "io.github.libtmux.kotlin.Pane.capture"
+  }
+}

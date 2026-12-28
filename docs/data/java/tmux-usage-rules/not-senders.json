@@ -1,0 +1,178 @@
+[
+  {
+    "port": "java",
+    "names": [
+      "serverStartTime",
+      "startTime"
+    ],
+    "commands": [
+      "start-server"
+    ],
+    "in": "libtmux/src/",
+    "kind": "values",
+    "why": "These accessors return the start time of the tmux process a capture came from; they do not start a server.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/snapshot/ServerSnapshot.java",
+        "has": [
+          "public OptionalLong serverStartTime()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/SnapshotCapture.java",
+        "has": [
+          "long startTime"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "owner": "Client",
+    "names": [
+      "refresh"
+    ],
+    "commands": [
+      "refresh-client"
+    ],
+    "kind": "other-command",
+    "why": "Client.refresh re-reads this client from a fresh listing; redraw is the method that sends refresh-client.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Client.java",
+        "has": [
+          "server.refresh(snapshot)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Client.java",
+        "has": [
+          "\"refresh-client\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "owner": "Pane",
+    "names": [
+      "clearHistory"
+    ],
+    "commands": [
+      "clear-prompt-history"
+    ],
+    "kind": "other-command",
+    "why": "clearHistory sends clear-history, which has its own entry; clear-prompt-history is a different command.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"clear-history\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "owner": "Server",
+    "names": [
+      "close"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "no-send",
+    "why": "close releases the transport this server owns; it does not send kill-server.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "public void close()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "transport.close()"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "owner": "ServerMirror",
+    "names": [
+      "close"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "no-send",
+    "why": "close stops the mirror's listener and detaches its control client; it does not kill the server.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/snapshot/ServerMirror.java",
+        "has": [
+          "public void close()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/snapshot/ServerMirror.java",
+        "has": [
+          "listener.interrupt()"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "owner": "CommandChain",
+    "kind": "builds",
+    "why": "A CommandChain queues each step on its batch; run() is what sends them.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/CommandChain.java",
+        "has": [
+          "public CommandChain then(String... argv)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/CommandChain.java:108",
+        "has": [
+          "batch.add(argv)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "except": [
+      "a0ecbc16da00140e2520462d478a2af470878272",
+      "5f88402151ff08fc0390dd438b90963692ec3fe4"
+    ],
+    "owner": "Server",
+    "names": [
+      "start"
+    ],
+    "commands": [
+      "start-server"
+    ],
+    "kind": "other-command",
+    "why": "Server.start runs the tmux server process itself with -D and never sends tmux's start-server command.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PrivateDaemon.java",
+        "has": [
+          "command.add(2, \"-D\");"
+        ],
+        "within": "daemonCommand"
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/PrivateDaemon.java",
+        "has": [
+          "new ProcessBuilder(daemonCommand(config))"
+        ]
+      }
+    ]
+  }
+]

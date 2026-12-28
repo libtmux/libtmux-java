@@ -1,0 +1,22 @@
+{
+  "objects": {
+    "server": "libtmux.core/open!",
+    "session": "libtmux.core/sessions!",
+    "window": "libtmux.data/windows",
+    "pane": "libtmux.data/panes"
+  },
+  "capabilities": {
+    "objects": "libtmux.data",
+    "errors": "libtmux.core/error-summary",
+    "traversal": "libtmux.data/panes",
+    "connect": "libtmux.core/open!",
+    "send-keys": "libtmux.core/send-keys!",
+    "control-mode": "libtmux.control/subscribe!",
+    "capture": "libtmux.core/capture!",
+    "async": "libtmux.async"
+  },
+  "capabilityLabels": {
+    "objects": "Captured values as plain maps instead of parsed format strings",
+    "errors": "ex-info failures with classified tmux error data instead of exit codes and stderr"
+  }
+}

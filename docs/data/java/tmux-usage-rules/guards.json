@@ -1,0 +1,106 @@
+[
+  {
+    "port": "java",
+    "revision": "a0ecbc16da00140e2520462d478a2af470878272",
+    "name": "guarded",
+    "owner": "IncarnationFence",
+    "purpose": "refuses a command when the tmux server is not the one the handle was made against",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "CommandResult guarded(long pid"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "\"if-shell\", \"-F\", condition, command, stale"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "fence.guarded(snapshot"
+        ],
+        "within": "cmd"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "except": [
+      "a0ecbc16da00140e2520462d478a2af470878272"
+    ],
+    "name": "guarded",
+    "owner": "IncarnationFence",
+    "purpose": "refuses a command when the tmux server is not the one the handle was made against",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "CommandResult guarded(long pid, String condition, String command, String input, TmuxFeatures.Intent intent)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "\"if-shell\", \"-F\", condition, command, stale"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "fence.guarded(snapshot"
+        ],
+        "within": "cmd"
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "name": "run",
+    "owner": "IncarnationFence",
+    "purpose": "refuses a command once the window it was made for has gone",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "CommandResult run(ServerSnapshot snapshot, WindowContext expected"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/IncarnationFence.java",
+        "has": [
+          "\"if-shell\", \"-F\", \"-t\", target, condition"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "fence.run(snapshot, expected, argv)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "java",
+    "name": "killOwnedServer",
+    "purpose": "refuses to kill a tmux process that replaced the one the fixture started",
+    "evidence": [
+      {
+        "at": "libtmux-junit5/src/main/java/io/github/libtmux/junit5/NamedServerFixture.java",
+        "has": [
+          "private void killOwnedServer()"
+        ]
+      },
+      {
+        "at": "libtmux-junit5/src/main/java/io/github/libtmux/junit5/NamedServerFixture.java",
+        "has": [
+          "\"if-shell\", \"-F\"",
+          "\"kill-server\""
+        ]
+      }
+    ]
+  }
+]

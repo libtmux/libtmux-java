@@ -1,0 +1,118 @@
+[
+  {
+    "port": "scala",
+    "symbol": "io.github.libtmux.scaladsl.Batch.run",
+    "command": "display-message",
+    "scope": null,
+    "when": "the batch is not empty",
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.batch.Batch.Batch.run"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/Batch.scala",
+        "has": [
+          "build().run()"
+        ],
+        "in": "io.github.libtmux.scaladsl.Batch.run"
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "symbol": "io.github.libtmux.scaladsl.catseffect.Batch.run",
+    "command": "display-message",
+    "scope": null,
+    "when": "the batch is not empty",
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.batch.Batch.Batch.run"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/Batch.scala",
+        "has": [
+          "build().run()"
+        ],
+        "in": "io.github.libtmux.scaladsl.catseffect.Batch.run"
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "symbol": "io.github.libtmux.scaladsl.ControlClient.attach",
+    "command": "attach-session",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attach"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/ControlClient.scala",
+        "has": [
+          "session.server.control(session, timeout)"
+        ],
+        "in": "io.github.libtmux.scaladsl.ControlClient.attach"
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "symbol": "io.github.libtmux.scaladsl.ControlClient.attach",
+    "command": "run-shell",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attach"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/ControlClient.scala",
+        "has": [
+          "session.server.control(session, timeout)"
+        ],
+        "in": "io.github.libtmux.scaladsl.ControlClient.attach"
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "symbol": "io.github.libtmux.scaladsl.ControlClient.attachUnfenced",
+    "command": "attach-session",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attachUnfenced"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-scala/src/main/scala/io/github/libtmux/scaladsl/ControlClient.scala",
+        "has": [
+          "JavaControlClient.attachUnfenced("
+        ],
+        "in": "io.github.libtmux.scaladsl.ControlClient.attachUnfenced"
+      }
+    ]
+  },
+  {
+    "port": "scala",
+    "symbol": "io.github.libtmux.scaladsl.catseffect.ControlClient.attachUnfenced",
+    "command": "attach-session",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.control.ControlClient.ControlClient.attachUnfenced"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-scala-cats/src/main/scala/io/github/libtmux/scaladsl/catseffect/ControlClient.scala",
+        "has": [
+          "JavaControlClient.attachUnfenced("
+        ],
+        "in": "io.github.libtmux.scaladsl.catseffect.ControlClient.attachUnfenced"
+      }
+    ]
+  }
+]
