@@ -419,6 +419,8 @@ final class DocumentationFactsTest {
                     .filter(path -> !ROOT.relativize(path)
                             .toString()
                             .matches("(.*/)?(build|target|\\.gradle|\\.git|\\.claude)/.*"))
+                    // The pages of libtmux.org link by web address, which that site's build checks.
+                    .filter(path -> !path.startsWith(ROOT.resolve("docs/pages")))
                     .toList()) {
                 broken.addAll(brokenLinks(file, Files.readString(file)));
             }

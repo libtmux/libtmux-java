@@ -1,0 +1,65 @@
+{
+  "workspace": {
+    "repo": "libtmux/libtmux-java",
+    "revision": "4ad7f36f896f7af0b1c262bde64ab4f0af181fd3",
+    "verbs": [
+      "load",
+      "freeze",
+      "convert"
+    ],
+    "formats": [
+      "YAML",
+      "JSON"
+    ],
+    "checks": [
+      {
+        "path": "libtmux-workspace-cli/src/main/java/io/github/libtmux/workspace/cli/Arguments.java",
+        "find": [
+          {
+            "text": "command(\"load\"",
+            "line": 44
+          },
+          {
+            "text": "command(\"freeze\"",
+            "line": 74
+          },
+          {
+            "text": "command(\"convert\"",
+            "line": 81
+          }
+        ],
+        "absent": []
+      },
+      {
+        "path": "libtmux-workspace-cli/src/main/java/io/github/libtmux/workspace/cli/Catalog.java",
+        "find": [
+          {
+            "text": "List.of(\"yaml\", \"yml\", \"json\")",
+            "line": 16
+          }
+        ],
+        "absent": []
+      }
+    ]
+  },
+  "mcp": {
+    "repo": "libtmux/libtmux-java",
+    "revision": "4ad7f36f896f7af0b1c262bde64ab4f0af181fd3",
+    "sdk": {
+      "name": "MCP Java SDK",
+      "href": "https://github.com/modelcontextprotocol/java-sdk"
+    },
+    "checks": [
+      {
+        "path": "gradle/libs.versions.toml",
+        "find": [
+          {
+            "text": "mcp-core",
+            "line": 49
+          }
+        ],
+        "absent": []
+      }
+    ]
+  }
+}

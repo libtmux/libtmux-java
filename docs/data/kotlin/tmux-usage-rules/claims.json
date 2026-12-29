@@ -1,0 +1,40 @@
+[
+  {
+    "port": "kotlin",
+    "symbol": "io.github.libtmux.kotlin.Options.get",
+    "command": "show-options",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Options.Options.get"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-kotlin/src/main/kotlin/io/github/libtmux/kotlin/Options.kt",
+        "has": [
+          "java.get(name)"
+        ],
+        "in": "io.github.libtmux.kotlin.Options.get"
+      }
+    ]
+  },
+  {
+    "port": "kotlin",
+    "symbol": "io.github.libtmux.kotlin.Options.set",
+    "command": "set-option",
+    "scope": null,
+    "via": {
+      "port": "java",
+      "symbol": "io.github.libtmux.Options.Options.set"
+    },
+    "evidence": [
+      {
+        "at": "libtmux-kotlin/src/main/kotlin/io/github/libtmux/kotlin/Options.kt",
+        "has": [
+          "java.set(name, value)"
+        ],
+        "in": "io.github.libtmux.kotlin.Options.set"
+      }
+    ]
+  }
+]

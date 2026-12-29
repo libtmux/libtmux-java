@@ -1,0 +1,120 @@
+[
+  {
+    "port": "kotlin",
+    "owner": "Client",
+    "names": [
+      "refresh"
+    ],
+    "commands": [
+      "refresh-client"
+    ],
+    "kind": "other-command",
+    "why": "refresh re-reads the client from a fresh listing; redraw sends refresh-client.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Client.java",
+        "has": [
+          "server.refresh(snapshot)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Client.java",
+        "has": [
+          "\"refresh-client\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "kotlin",
+    "owner": "CommandChain",
+    "kind": "builds",
+    "why": "A CommandChain method records a step on the Java chain; the chain sends them when it is run.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/CommandChain.java",
+        "has": [
+          "public CommandChain then(String... argv)"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/CommandChain.java:108",
+        "has": [
+          "batch.add(argv)"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "kotlin",
+    "owner": "Pane",
+    "names": [
+      "clearHistory"
+    ],
+    "commands": [
+      "clear-prompt-history"
+    ],
+    "kind": "other-command",
+    "why": "clearHistory sends clear-history; clear-prompt-history is a different command.",
+    "evidence": [
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Pane.java",
+        "has": [
+          "\"clear-history\""
+        ]
+      }
+    ]
+  },
+  {
+    "port": "kotlin",
+    "owner": "Server",
+    "names": [
+      "close"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "no-send",
+    "why": "close releases the Java server's transport, as Server.close does; it does not send kill-server.",
+    "evidence": [
+      {
+        "at": "libtmux-kotlin/src/main/kotlin/io/github/libtmux/kotlin/Server.kt",
+        "has": [
+          "java.close()"
+        ]
+      },
+      {
+        "at": "libtmux/src/main/java/io/github/libtmux/Server.java",
+        "has": [
+          "transport.close()"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "kotlin",
+    "owner": "WindowBuilder",
+    "names": [
+      "split"
+    ],
+    "commands": [
+      "split-window"
+    ],
+    "kind": "builds",
+    "why": "WindowBuilder.split records a split on the window spec being built, which sends nothing until the window is created.",
+    "evidence": [
+      {
+        "at": "libtmux-kotlin/src/main/kotlin/io/github/libtmux/kotlin/Dsl.kt",
+        "has": [
+          "public fun split("
+        ]
+      },
+      {
+        "at": "libtmux-kotlin/src/main/kotlin/io/github/libtmux/kotlin/Dsl.kt",
+        "has": [
+          "splits += configure"
+        ]
+      }
+    ]
+  }
+]

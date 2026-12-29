@@ -1,0 +1,334 @@
+schema = 1
+
+[ports.java]
+projectName = "libtmux-java"
+logoLanguage = "java"
+shortName = "Java"
+workspaceCli = "tmux-workspace load"
+workspaceCliAvailability = "local"
+name = "Java"
+language = "Java"
+packageName = "io.github.libtmux:libtmux"
+repo = "libtmux/libtmux-java"
+checkout = "~/work/libtmux/libtmux-java"
+worktree = "~/work/libtmux/libtmux-java-docs"
+tagGrammar = "semver"
+renderer = "astro"
+generator = ""
+
+[[ports.java.packages]]
+id = "workspace"
+name = "libtmux-workspace-cli"
+coordinate = "io.github.libtmux:libtmux-workspace-cli"
+registry = "https://central.sonatype.com/artifact/io.github.libtmux/libtmux-workspace-cli"
+executable = "tmux-workspace"
+
+[ports.java.packages.source]
+path = "libtmux-workspace-cli"
+ref = "master"
+
+[[ports.java.packages.installs]]
+label = "Gradle"
+target = "Terminal"
+lang = "console"
+code = '''
+./gradlew \
+    --max-workers=2 \
+    --no-parallel \
+    :libtmux-workspace-cli:installDist'''
+note = "Run from a libtmux-java checkout with JDK 25 or newer. The launcher is libtmux-workspace-cli/build/install/tmux-workspace/bin/tmux-workspace; keep its adjacent libraries."
+
+[[ports.java.packages]]
+id = "mcp"
+name = "libtmux-mcp"
+coordinate = "io.github.libtmux:libtmux-mcp"
+registry = "https://central.sonatype.com/artifact/io.github.libtmux/libtmux-mcp"
+reference = "https://javadoc.io/doc/io.github.libtmux/libtmux-mcp"
+
+[ports.java.packages.source]
+path = "libtmux-mcp"
+ref = "master"
+
+[ports.java.docsDispatch]
+workflow = "docs.yml"
+language = "java"
+
+[ports.java.ecosystemHost]
+name = "javadoc.io"
+url = "https://javadoc.io/doc/io.github.libtmux/libtmux"
+rationale = "Java API documentation from the Javadoc JAR published to Maven Central."
+
+[[ports.java.installs]]
+label = "Gradle"
+target = "build.gradle.kts"
+lang = "kotlin"
+code = '''
+dependencies {
+    implementation(platform("io.github.libtmux:libtmux-bom:{version}"))
+
+    implementation("io.github.libtmux:libtmux")
+    testImplementation("io.github.libtmux:libtmux-junit5")
+}'''
+note = "The platform BOM names the version once and every other coordinate follows it, which is what stops a project mixing two releases of modules built against each other."
+
+[[ports.java.installs]]
+label = "Maven"
+target = "pom.xml"
+lang = "xml"
+code = '''
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.libtmux</groupId>
+      <artifactId>libtmux-bom</artifactId>
+      <version>{version}</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependency>
+  <groupId>io.github.libtmux</groupId>
+  <artifactId>libtmux</artifactId>
+</dependency>'''
+
+[ports.java.registry]
+name = "Maven Central"
+url = "https://central.sonatype.com/artifact/io.github.libtmux/libtmux"
+icon = "maven"
+
+[ports.java.initProject]
+code = "gradle init --type java-application --dsl kotlin"
+lang = "console"
+
+[ports.java.installForms.release]
+code = "implementation(\"io.github.libtmux:libtmux:{version}\")"
+lang = "kotlin"
+
+[ports.java.installForms.prerelease]
+code = "implementation(\"io.github.libtmux:libtmux:{version}\")"
+lang = "kotlin"
+
+[ports.java.installForms.git]
+code = "git clone --branch {tag} https://github.com/libtmux/libtmux-java && (cd libtmux-java && ./gradlew publishToMavenLocal)"
+lang = "console"
+
+[ports.clojure]
+repo = "libtmux/libtmux-java"
+checkout = "~/work/libtmux/libtmux-java"
+worktree = "~/work/libtmux/libtmux-java-clojure"
+tagGrammar = "semver"
+renderer = "astro"
+generator = ""
+referenceKind = "model"
+logoLanguage = "clojure"
+shortName = "Clj"
+name = "Clojure"
+language = "Clojure"
+projectName = "libtmux-clojure"
+packageName = "io.github.libtmux:libtmux-clojure"
+
+[ports.clojure.docsDispatch]
+workflow = "docs.yml"
+language = "clojure"
+
+[ports.clojure.parentLibrary]
+slug = "java"
+runtime = "JVM"
+
+[ports.clojure.source]
+path = "libtmux-clojure"
+ref = "master"
+
+[[ports.clojure.sourceReferenceFiles]]
+file = "docs/guide/clojure-api.md"
+package = "io.github.libtmux:libtmux-clojure"
+
+[[ports.clojure.sourceReferenceFiles]]
+file = "docs/guide/clojure-core-async-api.md"
+package = "io.github.libtmux:libtmux-clojure-core-async"
+
+[ports.clojure.registry]
+name = "Maven Central"
+url = "https://central.sonatype.com/artifact/io.github.libtmux/libtmux-clojure"
+icon = "maven"
+
+[[ports.clojure.packages]]
+id = "async"
+name = "libtmux-clojure-core-async"
+coordinate = "io.github.libtmux:libtmux-clojure-core-async"
+require = "libtmux.core-async"
+
+[ports.clojure.packages.source]
+path = "libtmux-clojure-core-async"
+ref = "master"
+
+[[ports.clojure.installs]]
+label = "Tools.deps"
+target = "deps.edn"
+lang = "clojure"
+filename = "deps.edn"
+code = "{:deps {io.github.libtmux/libtmux-clojure {:mvn/version \"{version}\"}}}"
+
+[ports.clojure.initProject]
+code = "mkdir clojure-tmux && cd clojure-tmux"
+lang = "console"
+
+[ports.clojure.installForms.release]
+code = "{:deps {io.github.libtmux/libtmux-clojure {:mvn/version \"{version}\"}}}"
+lang = "clojure"
+
+[ports.clojure.installForms.prerelease]
+code = "{:deps {io.github.libtmux/libtmux-clojure {:mvn/version \"{version}\"}}}"
+lang = "clojure"
+
+[ports.clojure.installForms.git]
+code = "git clone --branch {tag} https://github.com/libtmux/libtmux-java && (cd libtmux-java && ./gradlew :libtmux:publishToMavenLocal :libtmux-clojure:publishToMavenLocal)"
+lang = "console"
+
+[ports.kotlin]
+repo = "libtmux/libtmux-java"
+checkout = "~/work/libtmux/libtmux-java"
+worktree = "~/work/libtmux/libtmux-java-docs"
+tagGrammar = "semver"
+renderer = "astro"
+generator = ""
+referenceKind = "model"
+logoLanguage = "kotlin"
+shortName = "Kt"
+name = "Kotlin"
+language = "Kotlin"
+projectName = "libtmux-kotlin"
+packageName = "io.github.libtmux:libtmux-kotlin"
+
+[ports.kotlin.docsDispatch]
+workflow = "docs.yml"
+language = "kotlin"
+
+[ports.kotlin.parentLibrary]
+slug = "java"
+runtime = "JVM"
+
+[ports.kotlin.source]
+path = "libtmux-kotlin"
+ref = "master"
+
+[ports.kotlin.registry]
+name = "Maven Central"
+url = "https://central.sonatype.com/artifact/io.github.libtmux/libtmux-kotlin"
+icon = "maven"
+
+[ports.kotlin.ecosystemHost]
+name = "Dokka"
+url = "https://javadoc.io/doc/io.github.libtmux/libtmux-kotlin"
+rationale = "Kotlin API documentation from the Dokka archive published with the package."
+
+[[ports.kotlin.installs]]
+label = "Gradle"
+target = "build.gradle.kts"
+lang = "kotlin"
+code = "implementation(\"io.github.libtmux:libtmux-kotlin:{version}\")"
+
+[[ports.kotlin.installs]]
+label = "Maven"
+target = "pom.xml"
+lang = "xml"
+code = '''
+<dependency>
+  <groupId>io.github.libtmux</groupId>
+  <artifactId>libtmux-kotlin</artifactId>
+  <version>{version}</version>
+</dependency>'''
+
+[ports.kotlin.initProject]
+code = "gradle init --type kotlin-application --dsl kotlin"
+lang = "console"
+
+[ports.kotlin.installForms.release]
+code = "implementation(\"io.github.libtmux:libtmux-kotlin:{version}\")"
+lang = "kotlin"
+
+[ports.kotlin.installForms.prerelease]
+code = "implementation(\"io.github.libtmux:libtmux-kotlin:{version}\")"
+lang = "kotlin"
+
+[ports.kotlin.installForms.git]
+code = "git clone --branch {tag} https://github.com/libtmux/libtmux-java && (cd libtmux-java && ./gradlew :libtmux:publishToMavenLocal :libtmux-kotlin:publishToMavenLocal)"
+lang = "console"
+
+[ports.scala]
+repo = "libtmux/libtmux-java"
+checkout = "~/work/libtmux/libtmux-java"
+worktree = "~/work/libtmux/libtmux-java-docs"
+tagGrammar = "semver"
+renderer = "astro"
+generator = ""
+referenceKind = "model"
+logoLanguage = "scala"
+shortName = "Sc"
+name = "Scala"
+language = "Scala"
+projectName = "libtmux-scala"
+packageName = "io.github.libtmux:libtmux-scala_3"
+
+[ports.scala.docsDispatch]
+workflow = "docs.yml"
+language = "scala"
+
+[ports.scala.parentLibrary]
+slug = "java"
+runtime = "JVM"
+
+[ports.scala.source]
+path = "libtmux-scala"
+ref = "master"
+
+[ports.scala.registry]
+name = "Maven Central"
+url = "https://central.sonatype.com/artifact/io.github.libtmux/libtmux-scala_3"
+icon = "maven"
+
+[ports.scala.ecosystemHost]
+name = "Scaladoc"
+url = "https://javadoc.io/doc/io.github.libtmux/libtmux-scala_3"
+rationale = "Scala 3 API documentation from the Scaladoc archive published with the package."
+
+[[ports.scala.installs]]
+label = "sbt"
+target = "build.sbt"
+lang = "scala"
+code = "libraryDependencies += \"io.github.libtmux\" %% \"libtmux-scala\" % \"{version}\""
+
+[[ports.scala.installs]]
+label = "Gradle"
+target = "build.gradle.kts"
+lang = "kotlin"
+code = "implementation(\"io.github.libtmux:libtmux-scala_3:{version}\")"
+
+[[ports.scala.installs]]
+label = "Maven"
+target = "pom.xml"
+lang = "xml"
+code = '''
+<dependency>
+  <groupId>io.github.libtmux</groupId>
+  <artifactId>libtmux-scala_3</artifactId>
+  <version>{version}</version>
+</dependency>'''
+
+[ports.scala.initProject]
+code = "sbt new scala/scala3.g8"
+lang = "console"
+
+[ports.scala.installForms.release]
+code = "libraryDependencies += \"io.github.libtmux\" %% \"libtmux-scala\" % \"{version}\""
+lang = "scala"
+
+[ports.scala.installForms.prerelease]
+code = "libraryDependencies += \"io.github.libtmux\" %% \"libtmux-scala\" % \"{version}\""
+lang = "scala"
+
+[ports.scala.installForms.git]
+code = "git clone --branch {tag} https://github.com/libtmux/libtmux-java && (cd libtmux-java && ./gradlew :libtmux:publishToMavenLocal :libtmux-scala:publishToMavenLocal)"
+lang = "console"
