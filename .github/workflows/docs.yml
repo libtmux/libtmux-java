@@ -89,7 +89,7 @@ jobs:
           # Reads what CI saved for this branch or master, and saves nothing. GitHub keeps a
           # pull request's cache to that pull request, so it cannot reach a build that publishes.
           cache-read-only: true
-      - uses: libtmux/docs@e84fec135f8452698a15d36249595518ae503fe4
+      - uses: libtmux/docs@dfd299261c447a126000ddc68dec57538dd56fbd
         with:
           port: ${{ matrix.port }}
           publish: ${{ github.event_name == 'push' || inputs.publish == true }}
