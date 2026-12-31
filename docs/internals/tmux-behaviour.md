@@ -292,6 +292,26 @@ names no process.
 3.4 or 3.8: it expands the format against nothing and prints empty fields. A
 read of a program's state therefore asks for `pane_id` as well and compares it.
 
+## Removing a session is not removing what was started in it
+
+Any client can add a window or a pane to a session, swap a pane into it, link
+its windows elsewhere or move its panes out. On 3.3a, 3.7 and 3.8,
+`kill-session` on a session made for one process ended another client's window
+there, and its pane beside the process. With a pane swapped in from elsewhere
+it ended that pane and left the process running, and with the window linked to
+a second session, or the pane joined to another window, the process ran on too.
+
+`kill-pane` with the pane's id ended the process in each of those cases and
+left the other panes running. tmux removes the window with its last pane, and
+each session with its last window
+([`server-fn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L178-L218),
+[`server-fn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/server-fn.c#L220-L263)).
+`Program.close` therefore removes the program's pane by its id.
+
+A start that fails or is interrupted may not have been told that id, so the
+first command after `new-session` writes the session's name to the pane option
+`@libtmux-program`, and the cleanup removes the pane that carries it.
+
 ## A command whose target pane is gone can read another pane
 
 `display-message`, `if-shell` and `run-shell` accept a `-t` pane that no longer

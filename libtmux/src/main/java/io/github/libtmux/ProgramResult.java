@@ -3,7 +3,7 @@ package io.github.libtmux;
 import java.util.Objects;
 
 /**
- * What {@link Server#runProgram} learned before it removed the program's session.
+ * What {@link Server#runProgram} learned before it closed the program.
  *
  * @param exit how the wait for the program ended
  * @param screen what the program had drawn when the wait ended; empty when the pane could no longer

@@ -24,12 +24,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A program running in a pane of its own, and the session that holds it.
+ * A program running in a pane of its own, in a session made for it.
  *
  * <p>{@link Server#startProgram} makes one. Keep it in a try-with-resources statement: closing it
- * removes the session it made and nothing else on the server. Until then {@link #awaitExit} reports
- * how the program ended, {@link #screen} reads what it drew, {@link #pane} takes input, and
- * {@link #terminate} asks it to stop.
+ * removes the program's pane, and its session with it unless something else has put a window or a
+ * pane there. Until then {@link #awaitExit} reports how the program ended, {@link #screen} reads
+ * what it drew, {@link #pane} takes input, and {@link #terminate} asks it to stop.
  *
  * <pre>{@code
  * // Given: Server server
@@ -66,6 +66,9 @@ public final class Program implements AutoCloseable {
     /** Where the pane of such a release keeps the process that its latest spawn started. */
     private static final String SPAWNED = "@libtmux-program-pid";
 
+    /** Where the pane keeps the name of the start that made it, which is how a failed start finds it. */
+    private static final String STARTED_AS = "@libtmux-program";
+
     private static final String STATE =
             "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal},#{" + SPAWNED + "}";
 
@@ -78,7 +81,6 @@ public final class Program implements AutoCloseable {
     private static final Duration STATUS_GRACE = Duration.ofMillis(500);
 
     private final Server server;
-    private final SessionId session;
     private final Pane pane;
     private final String pid;
     private final int screenRows;
@@ -86,14 +88,13 @@ public final class Program implements AutoCloseable {
     private final AtomicBoolean exitCollected = new AtomicBoolean();
     private boolean closed;
 
-    /** The owner of the program that runs as process {@code pid} of {@code pane}, in {@code session}. */
-    Program(Server server, SessionId session, Pane pane, String pid, ProgramSpec spec) {
+    /** The owner of the program that runs as process {@code pid} of {@code pane}. */
+    Program(Server server, Pane pane, String pid, ProgramSpec spec) {
         // The number is written into the formats and the kill command sent for this program.
         if (pid.isEmpty() || !pid.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
             throw new MalformedResponseException("tmux did not report the program's process as a number");
         }
         this.server = server;
-        this.session = session;
         this.pane = pane;
         this.pid = pid;
         this.screenRows = spec.screenRows();
@@ -126,7 +127,8 @@ public final class Program implements AutoCloseable {
         try {
             TmuxVersion running = server.version(daemon);
             List<List<String>> commands = new ArrayList<>(List.of(
-                    holder.build().argv("#{session_id}"),
+                    holder.build().argv("#{pane_id}"),
+                    List.of("set-option", "-p", "-t", target, STARTED_AS, name),
                     List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
                     // Empty, or tmux writes "Pane is dead" over the program's last rows.
                     List.of("set-option", "-p", "-t", target, "remain-on-exit-format", "")));
@@ -144,24 +146,22 @@ public final class Program implements AutoCloseable {
             if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
                 commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
             }
-            commands.add(List.of("display-message", "-p", "-t", target, "#{pane_id},#{pane_pid}"));
+            commands.add(List.of("display-message", "-p", "-t", target, "#{pane_pid}"));
             List<String> receipt = server.runTogether(daemon, commands).stdout();
-            String[] started = receipt.size() == 2 ? receipt.getLast().split(",", -1) : new String[0];
-            if (started.length != 2) {
-                throw new MalformedResponseException("tmux did not report the program's session, pane and process");
+            if (receipt.size() != 2) {
+                throw new MalformedResponseException("tmux did not report the program's pane and process");
             }
-            SessionId session = new SessionId(receipt.getFirst());
-            PaneId paneId = new PaneId(started[0]);
+            PaneId paneId = new PaneId(receipt.getFirst());
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, session, pane, started[1], spec);
+            return new Program(server, pane, receipt.getLast(), spec);
         } catch (RuntimeException failure) {
             try {
-                removeSession(server, daemon, "=" + name);
+                evenIfInterrupted(() -> removeStarted(server, daemon, name));
             } catch (RuntimeException cleanup) {
                 failure.addSuppressed(cleanup);
             }
@@ -359,14 +359,18 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Removes the session this program runs in, and nothing else.
+     * Removes the pane this program runs in, wherever it is by then.
+     *
+     * <p>tmux removes a window with its last pane and a session with its last window, so a program
+     * that had its session to itself leaves nothing. A window or pane that something else put in that
+     * session stays, and keeps the session.
      *
      * <p>tmux hangs up the program's terminal, which ends a program that does not ignore
      * {@code SIGHUP}; call {@link #terminate} first to see it end. Runs even on an interrupted thread,
-     * and leaves the interrupt set. Does nothing when the session or the server is already gone, or
+     * and leaves the interrupt set. Does nothing when the pane or the server is already gone, or
      * another server answers in its place. Idempotent.
      *
-     * @throws LibTmuxException if tmux refuses to remove a session that is still there
+     * @throws LibTmuxException if tmux refuses to remove a pane that is still there
      */
     @Operation(Kind.LIFECYCLE)
     @Override
@@ -374,10 +378,15 @@ public final class Program implements AutoCloseable {
         if (closed) {
             return;
         }
+        evenIfInterrupted(() -> removePane(server, pane.snapshot(), pane.id()));
+        closed = true;
+    }
+
+    /** Runs a removal that an interrupted thread could not send, and leaves the interrupt set. */
+    private static void evenIfInterrupted(Runnable removal) {
         boolean interrupted = Thread.interrupted();
         try {
-            removeSession(server, pane.snapshot(), session.value());
-            closed = true;
+            removal.run();
         } finally {
             if (interrupted) {
                 Thread.currentThread().interrupt();
@@ -385,20 +394,40 @@ public final class Program implements AutoCloseable {
         }
     }
 
-    private static void removeSession(Server server, ServerSnapshot daemon, String target) {
+    /** Removes what a start that failed had made, whose pane it may not have been told. */
+    private static void removeStarted(Server server, ServerSnapshot daemon, String name) {
+        List<PaneId> made;
+        try {
+            CommandResult listed =
+                    server.cmd(daemon, List.of("list-panes", "-a", "-F", "#{" + STARTED_AS + "},#{pane_id}"));
+            if (!listed.succeeded()) {
+                throw server.failed("list-panes", listed);
+            }
+            made = listed.stdout().stream()
+                    .filter(row -> row.startsWith(name + ","))
+                    .map(row -> new PaneId(row.substring(name.length() + 1)))
+                    .distinct()
+                    .toList();
+        } catch (TargetGoneException | ServerUnavailableException gone) {
+            return;
+        }
+        made.forEach(pane -> removePane(server, daemon, pane));
+    }
+
+    /** By the pane's id and not by its session, which others can add to and the pane can leave. */
+    private static void removePane(Server server, ServerSnapshot daemon, PaneId pane) {
         boolean present;
         LibTmuxException refused;
         try {
-            CommandResult result = server.cmd(daemon, List.of("kill-session", "-t", target));
+            CommandResult result = server.cmd(daemon, List.of("kill-pane", "-t", pane.value()));
             if (result.succeeded()) {
                 return;
             }
-            refused = server.failed("kill-session", result);
-            // tmux words a missing session differently across releases, so the listing decides.
+            refused = server.failed("kill-pane", result);
+            // tmux reports a missing pane as text only, so the listing decides.
             present = !(refused instanceof ServerUnavailableException)
-                    && server.refresh(daemon).sessions().stream()
-                            .anyMatch(session ->
-                                    session.id().value().equals(target) || ("=" + session.name()).equals(target));
+                    && server.refresh(daemon).panes().stream()
+                            .anyMatch(listed -> listed.id().equals(pane));
         } catch (TargetGoneException | ServerUnavailableException gone) {
             // Nothing of this program is on whatever answers now.
             return;

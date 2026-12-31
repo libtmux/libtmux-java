@@ -249,7 +249,8 @@ public final class Capabilities {
             "Own a program to its end",
             "Run a program in a session made for it, report its exit status or signal from the pane"
                     + " remain-on-exit keeps, return a bounded screen that can lack what the program"
-                    + " wrote as it exited, end it on request, and remove only that session.",
+                    + " wrote as it exited, end it on request, and remove its pane, and the session"
+                    + " with it unless something else has a window or a pane there.",
             new TmuxVersion(3, 3, "a"),
             List.of(),
             Handling.REFUSE,
@@ -271,7 +272,8 @@ public final class Capabilities {
                     new Command("capture-pane", List.of("S")),
                     new Command("if-shell", List.of("F")),
                     new Command("run-shell", List.of("b")),
-                    new Command("kill-session", List.of())));
+                    new Command("list-panes", List.of("a")),
+                    new Command("kill-pane", List.of())));
 
     /**
      * tmux looks for a program's unread output only when its pane is piped: "A program's last output

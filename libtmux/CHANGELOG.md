@@ -22,12 +22,13 @@ changelog](../CHANGELOG.md).
   empty argument, a trailing `;` and an executable with no arguments reach the
   program as given. `ProgramExit` tells an exit status from a signal,
   `ProgramScreen` holds the newest rows within a row and a byte bound,
-  `Program.terminate` sends `SIGTERM`, and closing the `Program` removes only
-  the session it made. Works on every supported tmux, 3.3a included. The end
-  of the output of a program that exits right after writing can be missing
-  from the screen, on every supported tmux; the exit status and the signal are
-  exact. This is the Java API only: the Kotlin, Scala and Clojure modules and
-  the MCP server do not offer it yet. (#172)
+  `Program.terminate` sends `SIGTERM`, and closing the `Program` removes its
+  pane, and its session with it unless something else has put a window or a
+  pane there. Works on every supported tmux, 3.3a included. The end of the
+  output of a program that exits right after writing can be missing from the
+  screen, on every supported tmux; the exit status and the signal are exact.
+  This is the Java API only: the Kotlin, Scala and Clojure modules and the MCP
+  server do not offer it yet. (#172)
 
 ## 0.1.5 — 2026-12-22
 

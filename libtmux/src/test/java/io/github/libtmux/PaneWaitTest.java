@@ -490,12 +490,7 @@ final class PaneWaitTest {
 
     private static Program program(Server server, String pid) {
         Pane pane = server.panes().get(0);
-        return new Program(
-                server,
-                new SessionId("$0"),
-                pane,
-                pid,
-                ProgramSpec.builder("true").build());
+        return new Program(server, pane, pid, ProgramSpec.builder("true").build());
     }
 
     // ------------------------------------------------------------------------------- fixtures

@@ -282,7 +282,13 @@
           ]
         },
         {
-          "command": "kill-session"
+          "command": "list-panes",
+          "flags": [
+            "-a"
+          ]
+        },
+        {
+          "command": "kill-pane"
         }
       ],
       "error": "UnsupportedFeatureException",
@@ -290,7 +296,7 @@
       "id": "program-owned",
       "name": "Own a program to its end",
       "since": "3.3a",
-      "summary": "Run a program in a session made for it, report its exit status or signal from the pane remain-on-exit keeps, return a bounded screen that can lack what the program wrote as it exited, end it on request, and remove only that session."
+      "summary": "Run a program in a session made for it, report its exit status or signal from the pane remain-on-exit keeps, return a bounded screen that can lack what the program wrote as it exited, end it on request, and remove its pane, and the session with it unless something else has a window or a pane there."
     }
   ],
   "floor": {

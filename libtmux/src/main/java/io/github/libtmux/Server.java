@@ -140,9 +140,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p><strong>Running a program.</strong> Run an executable and its arguments, which no shell reads,
  * in a session made for it, and get back its exit status or signal and what it drew. One call runs
- * it to its end and removes the session; the other returns a {@link Program} to wait on, read, send
- * input to and stop, which removes the session when closed. Sessions that were already there are left
- * alone.
+ * it to its end and removes its pane; the other returns a {@link Program} to wait on, read, send
+ * input to and stop, which removes the pane when closed. The session goes with the pane, unless
+ * something else has put a window or a pane there.
  *
  * <p>{@link #runProgram}, {@link #startProgram}
  *
@@ -326,13 +326,14 @@ public final class Server implements AutoCloseable {
      * }</pre>
      *
      * @param spec the executable, its arguments, and where and how it runs
-     * @return the program's owner; close it to remove the session
+     * @return the program's owner; close it to remove the program's pane, and its session with it
+     *     when nothing else is there
      * @throws ServerUnavailableException if no daemon is running, since a program's session is not
      *     what starts one
      * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
      *     session is made
-     * @throws LibTmuxException if tmux refuses to make the session or to start the program in it;
-     *     the session is removed again
+     * @throws LibTmuxException if tmux refuses to make the session or to start the program in it, or
+     *     this thread is interrupted, which stays set; what the start had made is removed again
      * @since 0.1.6
      */
     @Operation(Kind.LIFECYCLE)
@@ -343,10 +344,9 @@ public final class Server implements AutoCloseable {
     /**
      * Runs a program to its end, and returns how it ended and what it drew.
      *
-     * <p>As {@link #startProgram}, then a wait, a read of the screen, and the session's removal. A
+     * <p>As {@link #startProgram}, then a wait, a read of the screen, and {@link Program#close}. A
      * program still running at the deadline is reported as {@link ProgramExit.TimedOut} with the
-     * screen it had drawn, and removing its session hangs up its terminal. An interrupt removes the
-     * session as well.
+     * screen it had drawn, and closing it hangs up its terminal. An interrupt closes it as well.
      *
      * <p>The exit status and the signal are exact. The screen can lack the end of what the program
      * wrote just before it exited, as {@link ProgramScreen} describes, so this example reads the
@@ -366,7 +366,7 @@ public final class Server implements AutoCloseable {
      * @throws ServerUnavailableException if no daemon is running
      * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
      *     session is made
-     * @throws LibTmuxException if tmux refuses to start the program, or to read or remove its session
+     * @throws LibTmuxException if tmux refuses to start the program, or to read or remove its pane
      * @since 0.1.6
      */
     @Operation(Kind.WAIT)

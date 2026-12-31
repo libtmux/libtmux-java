@@ -135,7 +135,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Program` | `awaitExit(java.time.Duration)` | WAIT | Waits for the program to end, and leaves it alone. |
 | `io.github.libtmux.Program` | `terminate(java.time.Duration)` | MUTATION | Sends the program {@code SIGTERM}, then waits for it to end as {@link #awaitExit} does. |
 | `io.github.libtmux.Program` | `screen()` | READ | Reads what the program has drawn, within the bounds its {@link ProgramSpec} set. |
-| `io.github.libtmux.Program` | `close()` | LIFECYCLE | Removes the session this program runs in, and nothing else. |
+| `io.github.libtmux.Program` | `close()` | LIFECYCLE | Removes the pane this program runs in, wherever it is by then. |
 | `io.github.libtmux.Prompt` | `history()` | READ | What has been typed at the prompt, oldest first. |
 | `io.github.libtmux.Prompt` | `clear()` | MUTATION | Forgets what has been typed at the prompt. |
 | `io.github.libtmux.Server` | `newSession(java.lang.String)` | MUTATION | Creates a detached session and returns that exact session. |

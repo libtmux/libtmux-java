@@ -17,13 +17,20 @@ import io.github.libtmux.Server;
 import io.github.libtmux.Session;
 import io.github.libtmux.SessionId;
 import io.github.libtmux.TmuxVersion;
+import io.github.libtmux.exception.DispatchException;
 import io.github.libtmux.exception.LibTmuxException;
 import io.github.libtmux.junit5.TmuxExtension;
+import io.github.libtmux.transport.CommandRequest;
+import io.github.libtmux.transport.CommandResult;
+import io.github.libtmux.transport.DispatchOutcome;
+import io.github.libtmux.transport.ProcessTransport;
+import io.github.libtmux.transport.TmuxTransport;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
@@ -93,6 +100,112 @@ final class ProgramIntegrationTest {
 
         assertFalse(paneIds(server).contains(pane), "the program's pane is gone");
         assertEquals(before, server.sessions().stream().map(Session::id).toList());
+    }
+
+    /** Any client can add to the program's session, and what it added is not the program's to remove. */
+    @Test
+    void closingLeavesTheWindowAndThePaneThatSomethingElsePutThere(Server server) throws Exception {
+        Pane window;
+        Pane beside;
+        long ran;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            ran = pid(program.pane());
+            window = program.pane()
+                    .window()
+                    .session()
+                    .newWindow(added -> added.running("sleep", "600"))
+                    .activePane()
+                    .orElseThrow();
+            beside = program.pane().split(added -> added.running("sleep", "600"));
+        }
+
+        assertTrue(Await.until(() -> ended(ran)), "the program ended");
+        assertEquals("0", window.expand("#{pane_dead}"), "the window that was added is still there");
+        assertEquals("0", beside.expand("#{pane_dead}"), "the pane that was added is still there");
+    }
+
+    /**
+     * A swap puts the program's pane in another session and a stranger's in its own, where removing
+     * the session would end the stranger and leave the program running.
+     */
+    @Test
+    void closingEndsAProgramWhosePaneWasSwappedAndLeavesTheOtherPane(Server server) throws Exception {
+        Pane other = server.newSession(session -> session.named("other").running("sleep", "600"))
+                .activePane()
+                .orElseThrow();
+        long ran;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            ran = pid(program.pane());
+            other.swapWith(program.pane());
+        }
+
+        assertTrue(Await.until(() -> ended(ran)), "the program ended");
+        assertEquals("0", other.expand("#{pane_dead}"), "the other pane is still there");
+    }
+
+    /** A window that is linked into a second session outlives the session it was made in. */
+    @Test
+    void closingEndsAProgramWhoseWindowIsLinkedElsewhere(Server server) throws Exception {
+        Session other = server.newSession(session -> session.named("other").running("sleep", "600"));
+        long ran;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            ran = pid(program.pane());
+            program.pane().window().linkTo(other);
+        }
+
+        assertTrue(Await.until(() -> ended(ran)), "the program ended");
+        assertEquals(1, other.refresh().windows().size(), "the other session keeps its own window only");
+    }
+
+    /**
+     * An interrupt can reach the caller after tmux has run the start and before the caller has read
+     * the answer. The start fails, the interrupt stays set, and the program it made is removed, while
+     * a window that another client opened in its session by then is not.
+     */
+    @Test
+    void aStartThatIsInterruptedRemovesItsProgramAndNothingElse(Server server) {
+        List<PaneId> before = paneIds(server);
+        List<Pane> made = new ArrayList<>();
+        List<Pane> added = new ArrayList<>();
+        TmuxTransport interrupting = new TmuxTransport() {
+            private final ProcessTransport delegate = new ProcessTransport();
+
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                CommandResult result = delegate.execute(request);
+                if (request.commands().stream().flatMap(List::stream).anyMatch(word -> word.contains("respawn-pane"))) {
+                    made.addAll(server.panes().stream()
+                            .filter(pane -> !before.contains(pane.id()))
+                            .toList());
+                    added.add(made.getFirst()
+                            .window()
+                            .session()
+                            .newWindow(window -> window.running("sleep", "600"))
+                            .activePane()
+                            .orElseThrow());
+                    Thread.currentThread().interrupt();
+                    throw new DispatchException.Failed(
+                            "interrupted while awaiting tmux", DispatchOutcome.UNKNOWN, null);
+                }
+                return result;
+            }
+
+            @Override
+            public void close() {
+                delegate.close();
+            }
+        };
+        try (Server interrupted = Server.using(server.config(), interrupting)) {
+            assertThrows(
+                    DispatchException.Failed.class,
+                    () -> interrupted.startProgram(ProgramSpec.builder("cat").build()));
+
+            assertTrue(Thread.interrupted(), "the interrupt is left set");
+        }
+
+        assertEquals(1, made.size(), "the start had made one pane");
+        assertFalse(paneIds(server).contains(made.getFirst().id()), "the program's pane is gone");
+        assertEquals("0", added.getFirst().expand("#{pane_dead}"), "the window that was added is still there");
     }
 
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */
@@ -482,6 +595,15 @@ final class ProgramIntegrationTest {
             pane.server().cmd("run-shell", "-b", "/bin/sh -c :");
         }
         return state.equals("1," + status);
+    }
+
+    private static long pid(Pane pane) {
+        return Long.parseLong(pane.expand("#{pane_pid}"));
+    }
+
+    /** The suite and its tmux share a host, so a program's process can be looked up here. */
+    private static boolean ended(long pid) {
+        return !ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
     }
 
     private static int lines(Path file) {

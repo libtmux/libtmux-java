@@ -312,9 +312,11 @@ ran.output();                  // → [built]
 ```
 
 [`Server.runProgram`][server-runprogram] runs an executable and its arguments,
-which no shell reads, in a session made for it, and removes that session when
-the program ends. The result holds the exit status or the signal. Here `test`
-exits 0 only when the space reached it inside one argument:
+which no shell reads, in a session made for it. At the end it removes the
+program's pane, and the session with it unless something else was put there.
+
+The result holds the exit status or the signal. Here `test` exits 0 only when
+the space reached it inside one argument:
 
 ```java
 import io.github.libtmux.ProgramResult;
