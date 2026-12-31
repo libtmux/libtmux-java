@@ -561,7 +561,8 @@ final class PaneWaitTest {
                     if (program != null && argv.getLast().contains("pane_dead_status")) {
                         answerWithin(deadline, programStateTakes, "display-message");
                         boolean changed = programReads.incrementAndGet() > programStateChangesAfter;
-                        yield new CommandResult(0, List.of(changed ? programStateAfterwards : program), List.of());
+                        yield new CommandResult(
+                                0, List.of((changed ? programStateAfterwards : program) + ",."), List.of());
                     }
                     yield new CommandResult(0, List.of(row("4242", version, "1790000000")), List.of());
                 }

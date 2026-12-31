@@ -21,10 +21,10 @@ final class ProgramTest {
 
     @Test
     void aDeadPaneReportsAnExitStatusOrASignal() {
-        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,42,7,,"));
-        assertEquals(new ProgramExit.Exited(0), Program.exitOf(PANE, "42", "%3,1,42,0,,"));
-        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "42", "%3,1,42,,15,"));
-        assertEquals(new ProgramExit.Signalled("TERM"), Program.exitOf(PANE, "42", "%3,1,42,,TERM,"));
+        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,42,7,,,."));
+        assertEquals(new ProgramExit.Exited(0), Program.exitOf(PANE, "42", "%3,1,42,0,,,."));
+        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "42", "%3,1,42,,15,,."));
+        assertEquals(new ProgramExit.Signalled("TERM"), Program.exitOf(PANE, "42", "%3,1,42,,TERM,,."));
     }
 
     /**
@@ -33,9 +33,9 @@ final class ProgramTest {
      */
     @Test
     void aDeadPaneThatNamesNoProcessIsTheProgramWhenThePaneRecordedItsProcess() {
-        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,,7,,42"));
-        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "42", "%3,1,,,15,42"));
-        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,,,,42"));
+        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,,7,,42,."));
+        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "42", "%3,1,,,15,42,."));
+        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,,,,42,."));
     }
 
     /**
@@ -44,40 +44,49 @@ final class ProgramTest {
      */
     @Test
     void aLivePaneThatNamesNoProcessIsStillTheProgramWhenThePaneRecordedItsProcess() {
-        assertNull(Program.exitOf(PANE, "42", "%3,0,,,,42"));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,43"));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,"));
+        assertNull(Program.exitOf(PANE, "42", "%3,0,,,,42,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,43,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,,."));
     }
 
     /** A replacement that has ended left its own exit status in the pane, and its own process in the record. */
     @Test
     void aDeadPaneThatRecordedAnotherProcessOrNoneIsNotTheProgram() {
         Unavailable replaced = new Unavailable(Reason.PROCESS_REPLACED);
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,9,,43"));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,,15,43"));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,"));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,42,43"));
+        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,9,,43,."));
+        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,,15,43,."));
+        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,,."));
+        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,42,43,."));
     }
 
     @Test
     void aLivePaneIsStillRunningAndADeadOneWithNoRecordSaysSo() {
-        assertNull(Program.exitOf(PANE, "42", "%3,0,42,,,"));
-        assertNull(Program.exitOf(PANE, "42", "%3,0,42,,,42"));
-        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,42,,,"));
+        assertNull(Program.exitOf(PANE, "42", "%3,0,42,,,,."));
+        assertNull(Program.exitOf(PANE, "42", "%3,0,42,,,42,."));
+        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,42,,,,."));
     }
 
     @Test
     void anotherPaneOrAnotherProcessIsNotTheProgram() {
-        assertEquals(new Unavailable(Reason.PANE_GONE), Program.exitOf(PANE, "42", ",,,,,"));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,1,43,93,,"));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,43,,,43"));
+        assertEquals(new Unavailable(Reason.PANE_GONE), Program.exitOf(PANE, "42", ",,,,,,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,1,43,93,,,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,43,,,43,."));
+    }
+
+    /** On 3.8 a dead pane names no process, so without its end this answer reads as another process's. */
+    @Test
+    void anAnswerThatTmuxCutShortSaysNothing() {
+        assertNull(Program.exitOf(PANE, "42", "%3,1,,7,,"));
+        assertNull(Program.exitOf(PANE, "42", "%3,1,,"));
+        assertNull(Program.exitOf(PANE, "42", ""));
+        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,,7,,42,."));
     }
 
     @Test
     void anAnswerThatIsNotTheSixFieldsIsMalformed() {
-        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42"));
-        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,7,"));
-        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,seven,,"));
+        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,."));
+        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,7,,."));
+        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,seven,,,."));
     }
 
     /** tmux prints the number on Linux and the name where the platform lists names, in either case. */

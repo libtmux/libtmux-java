@@ -72,8 +72,9 @@ public final class Program implements AutoCloseable {
      */
     private static final String STARTED_AS = "@libtmux-program";
 
+    /** Ends in {@code ,.}, which an answer that tmux cut short does not. */
     private static final String STATE =
-            "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal},#{" + SPAWNED + "}";
+            "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal},#{" + SPAWNED + "},.";
 
     /**
      * How long a pane may be dead with no exit status before the status is called missing.
@@ -284,10 +285,16 @@ public final class Program implements AutoCloseable {
     /**
      * Reads one answer to {@link #STATE}.
      *
-     * @return how the program ended, or null while it is still running
+     * @return how the program ended, or null while it is still running and when tmux cut its answer
+     *     short, which calls for another look
      */
     static @Nullable ProgramExit exitOf(PaneId pane, String pid, String state) {
-        String[] fields = state.split(",", 6);
+        // From 3.7 tmux stops expanding a format after 100 ms and reports success. Without its last
+        // field, the answer for a dead pane on 3.8 would read as another process's.
+        if (!state.endsWith(",.")) {
+            return null;
+        }
+        String[] fields = state.substring(0, state.length() - 2).split(",", 6);
         if (fields.length != 6) {
             throw new MalformedResponseException("tmux did not report the program's state: " + state);
         }
@@ -387,11 +394,11 @@ public final class Program implements AutoCloseable {
                                         "-t",
                                         target,
                                         "#{pane_id}," + holdsProgram(pid)
-                                                + ",#{history_size},#{history_limit},#{history_collected}"),
+                                                + ",#{history_size},#{history_limit},#{history_collected},."),
                                 rows.argv(target, server.version(daemon))))
                 .stdout();
         String[] state = read.getFirst().split(",", -1);
-        if (state.length != 5) {
+        if (state.length != 6 || !state[5].equals(".")) {
             throw new MalformedResponseException("tmux did not report the program's history");
         }
         if (!state[0].equals(target) || !state[1].equals("1")) {

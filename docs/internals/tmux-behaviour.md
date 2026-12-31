@@ -365,6 +365,17 @@ placeholder running. `Program` reads the pane's id from `new-session` first and
 sends the rest to that id. A pane a hook opened stays after the close and
 keeps the session.
 
+## A slow reply is cut short and still succeeds
+
+From 3.7 tmux stops expanding a format after 100 ms, writes only to its log,
+and the command exits 0 with what it had
+([`format.c` at 3.7](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4206),
+[`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L4748-L4764)).
+On 3.8 the state of a dead pane without its last field, the recorded process,
+is the state of a replacement. The lines `Program` reads about its pane
+therefore end in a mark: a wait looks again when it is missing, and a start or
+a read of the screen fails. A start that fails removes its pane.
+
 ## A command whose target pane is gone can read another pane
 
 `display-message`, `if-shell` and `run-shell` accept a `-t` pane that no longer

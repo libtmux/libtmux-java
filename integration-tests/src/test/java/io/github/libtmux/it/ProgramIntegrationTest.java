@@ -250,6 +250,7 @@ final class ProgramIntegrationTest {
 
             assertEquals(replaced, program.awaitExit(WAIT));
             assertEquals(replaced, program.terminate(WAIT));
+            assertThrows(TargetGoneException.class, program::screen);
         }
 
         assertTrue(paneIds(server).contains(emptied.id()), "the empty pane is still there");
