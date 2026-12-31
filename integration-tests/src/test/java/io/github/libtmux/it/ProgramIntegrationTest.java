@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.libtmux.Pane;
 import io.github.libtmux.PaneId;
@@ -206,6 +207,46 @@ final class ProgramIntegrationTest {
         assertEquals(1, made.size(), "the start had made one pane");
         assertFalse(paneIds(server).contains(made.getFirst().id()), "the program's pane is gone");
         assertEquals("0", added.getFirst().expand("#{pane_dead}"), "the window that was added is still there");
+    }
+
+    /** The pane is the replacement's once something else has respawned it, running or ended. */
+    @Test
+    void closingLeavesAPaneThatSomethingElseRespawned(Server server) throws Exception {
+        Pane running;
+        long replacement;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            program.pane().respawn("sleep", "600");
+            running = program.pane();
+            replacement = pid(running);
+        }
+        Pane done;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            program.pane().respawn("sh", "-c", "exit 9");
+            assertTrue(Await.until(() -> recorded(program, "9")), "the replacement ended");
+            done = program.pane();
+        }
+
+        assertEquals("0", running.expand("#{pane_dead}"), "the pane of the running replacement is still there");
+        assertFalse(ended(replacement), "the replacement still runs");
+        assertEquals("1", done.expand("#{pane_dead}"), "the pane of the ended replacement is still there");
+    }
+
+    /** From 3.8 a pane can be respawned with no process at all, and what it shows is then something else's. */
+    @Test
+    void aPaneRespawnedEmptyIsNoLongerThePrograms(Server server) throws Exception {
+        assumeTrue(server.version().atLeast(new TmuxVersion(3, 8, "")), "respawn-pane -E is new in 3.8");
+        ProgramExit.Unavailable replaced = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED);
+        Pane emptied;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            emptied = program.pane();
+            assertTrue(server.cmd("respawn-pane", "-k", "-E", "-t", emptied.id().value())
+                    .succeeded());
+
+            assertEquals(replaced, program.awaitExit(WAIT));
+            assertEquals(replaced, program.terminate(WAIT));
+        }
+
+        assertTrue(paneIds(server).contains(emptied.id()), "the empty pane is still there");
     }
 
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */

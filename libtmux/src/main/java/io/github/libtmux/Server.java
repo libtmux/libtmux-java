@@ -346,7 +346,9 @@ public final class Server implements AutoCloseable {
      *
      * <p>As {@link #startProgram}, then a wait, a read of the screen, and {@link Program#close}. A
      * program still running at the deadline is reported as {@link ProgramExit.TimedOut} with the
-     * screen it had drawn, and closing it hangs up its terminal. An interrupt closes it as well.
+     * screen it had drawn, and closing it hangs up its terminal. An interrupt closes it as well. A
+     * program that ignores {@code SIGHUP} runs on after that, with nothing left here to stop it: run
+     * one with {@link #startProgram}, whose {@link Program#terminate} sends {@code SIGTERM}.
      *
      * <p>The exit status and the signal are exact. The screen can lack the end of what the program
      * wrote just before it exited, as {@link ProgramScreen} describes, so this example reads the

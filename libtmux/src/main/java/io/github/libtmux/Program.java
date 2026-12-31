@@ -46,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
  * to the program: after something else respawns the pane, its end is no longer this program's, and
  * a wait reports {@link ProgramExit.Unavailable.Reason#PROCESS_REPLACED} whether the replacement
- * still runs or has ended.
+ * still runs or has ended, and {@link #close} leaves the pane to it.
  *
  * @since 0.1.6
  */
@@ -313,14 +313,10 @@ public final class Program implements AutoCloseable {
             throw new IllegalArgumentException("timeout is negative: " + timeout);
         }
         // A reaped child's number can belong to another process, so the pane must still hold this
-        // program with no status recorded. The test names the pane as well: when the target is gone,
-        // tmux tests an attached client's pane in its place. A pane that names no process has a
-        // closed terminal, and its record says whose. The job runs in sh whatever the server's
-        // default shell is.
-        String holdsProgram =
-                "#{||:#{==:#{pane_pid}," + pid + "},#{&&:#{==:#{pane_pid},},#{==:#{" + SPAWNED + "}," + pid + "}}}";
-        String running = "#{&&:#{==:#{pane_id}," + pane.id().value() + "},#{&&:" + holdsProgram
-                + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}";
+        // program with no status recorded. The job runs in sh whatever the server's default shell is.
+        String running = in(
+                pane.id(),
+                "#{&&:" + holdsProgram(pid) + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}");
         String kill = CommandStrings.stringify(
                 List.of("run-shell", "-b", "/bin/sh -c 'kill -TERM " + pid + " 2>/dev/null; :'"));
         CommandResult sent;
@@ -359,16 +355,19 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Removes the pane this program runs in, wherever it is by then.
+     * Removes the pane this program runs in, wherever it is by then, unless something else has
+     * respawned it.
      *
      * <p>tmux removes a window with its last pane and a session with its last window, so a program
      * that had its session to itself leaves nothing. A window or pane that something else put in that
-     * session stays, and keeps the session.
+     * session stays, and keeps the session. A pane that something else respawned holds that process
+     * and not this program, so it stays too, with the options this program's start gave it.
      *
-     * <p>tmux hangs up the program's terminal, which ends a program that does not ignore
-     * {@code SIGHUP}; call {@link #terminate} first to see it end. Runs even on an interrupted thread,
-     * and leaves the interrupt set. Does nothing when the pane or the server is already gone, or
-     * another server answers in its place. Idempotent.
+     * <p>tmux hangs up the program's terminal and sends nothing else. A program that ignores
+     * {@code SIGHUP}, or that has outlived the close of its terminal, runs on: call
+     * {@link #terminate} first to end it, or to see it end. Runs even on an interrupted thread, and
+     * leaves the interrupt set. Does nothing when the pane or the server is already gone, or another
+     * server answers in its place. Idempotent.
      *
      * @throws LibTmuxException if tmux refuses to remove a pane that is still there
      */
@@ -378,7 +377,7 @@ public final class Program implements AutoCloseable {
         if (closed) {
             return;
         }
-        evenIfInterrupted(() -> removePane(server, pane.snapshot(), pane.id()));
+        evenIfInterrupted(() -> removePane(server, pane.snapshot(), pane.id(), holdsProgram(pid)));
         closed = true;
     }
 
@@ -411,23 +410,32 @@ public final class Program implements AutoCloseable {
         } catch (TargetGoneException | ServerUnavailableException gone) {
             return;
         }
-        made.forEach(pane -> removePane(server, daemon, pane));
+        String startedHere = "#{==:#{" + STARTED_AS + "}," + name + "}";
+        made.forEach(pane -> removePane(server, daemon, pane, startedHere));
     }
 
-    /** By the pane's id and not by its session, which others can add to and the pane can leave. */
-    private static void removePane(Server server, ServerSnapshot daemon, PaneId pane) {
+    /**
+     * By the pane's id and not by its session, which others can add to and the pane can leave.
+     *
+     * @param ours a tmux condition that is true while the pane is this program's to remove
+     */
+    private static void removePane(Server server, ServerSnapshot daemon, PaneId pane, String ours) {
+        String condition = in(pane, ours);
+        String kill = CommandStrings.stringify(List.of("kill-pane", "-t", pane.value()));
         boolean present;
         LibTmuxException refused;
         try {
-            CommandResult result = server.cmd(daemon, List.of("kill-pane", "-t", pane.value()));
+            CommandResult result =
+                    server.cmd(daemon, List.of("if-shell", "-F", "-t", pane.value(), condition, kill));
             if (result.succeeded()) {
                 return;
             }
             refused = server.failed("kill-pane", result);
-            // tmux reports a missing pane as text only, so the listing decides.
+            // A hook's job that failed is reported as this command's failure, so the pane decides.
             present = !(refused instanceof ServerUnavailableException)
-                    && server.refresh(daemon).panes().stream()
-                            .anyMatch(listed -> listed.id().equals(pane));
+                    && server.cmd(daemon, List.of("display-message", "-p", "-t", pane.value(), condition))
+                            .stdout()
+                            .contains("1");
         } catch (TargetGoneException | ServerUnavailableException gone) {
             // Nothing of this program is on whatever answers now.
             return;
@@ -435,5 +443,19 @@ public final class Program implements AutoCloseable {
         if (present) {
             throw refused;
         }
+    }
+
+    /**
+     * A tmux condition: the pane holds that process, running or ended, and not one that something
+     * else respawned there. A pane that names no process has a closed terminal, and its record says
+     * whose.
+     */
+    private static String holdsProgram(String pid) {
+        return "#{||:#{==:#{pane_pid}," + pid + "},#{&&:#{==:#{pane_pid},},#{==:#{" + SPAWNED + "}," + pid + "}}}";
+    }
+
+    /** That condition on that pane: when a target is gone, tmux tests an attached client's pane in its place. */
+    private static String in(PaneId pane, String condition) {
+        return "#{&&:#{==:#{pane_id}," + pane.value() + "}," + condition + "}";
     }
 }

@@ -306,7 +306,13 @@ left the other panes running. tmux removes the window with its last pane, and
 each session with its last window
 ([`server-fn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L178-L218),
 [`server-fn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/server-fn.c#L220-L263)).
-`Program.close` therefore removes the program's pane by its id.
+`Program.close` therefore removes the program's pane by its id, in an
+`if-shell` that tests whether the pane still holds the program's process.
+Another client's `respawn-pane -k` keeps the pane and its id and starts
+something else there, and from 3.8 `respawn-pane -k -E` leaves it with no
+process at all. The hook runs for that one too and records an empty process
+([`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L458-L464),
+[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
 
 A start that fails or is interrupted may not have been told that id, so the
 first command after `new-session` writes the session's name to the pane option
