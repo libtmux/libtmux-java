@@ -88,6 +88,10 @@ public final class Program implements AutoCloseable {
 
     /** The owner of the program that runs as process {@code pid} of {@code pane}, in {@code session}. */
     Program(Server server, SessionId session, Pane pane, String pid, ProgramSpec spec) {
+        // The number is written into the formats and the kill command sent for this program.
+        if (pid.isEmpty() || !pid.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
+            throw new MalformedResponseException("tmux did not report the program's process as a number");
+        }
         this.server = server;
         this.session = session;
         this.pane = pane;
@@ -143,7 +147,7 @@ public final class Program implements AutoCloseable {
             commands.add(List.of("display-message", "-p", "-t", target, "#{pane_id},#{pane_pid}"));
             List<String> receipt = server.runTogether(daemon, commands).stdout();
             String[] started = receipt.size() == 2 ? receipt.getLast().split(",", -1) : new String[0];
-            if (started.length != 2 || started[1].isBlank()) {
+            if (started.length != 2) {
                 throw new MalformedResponseException("tmux did not report the program's session, pane and process");
             }
             SessionId session = new SessionId(receipt.getFirst());

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.exception.DispatchException;
+import io.github.libtmux.exception.MalformedResponseException;
 import io.github.libtmux.format.RowFormat;
 import io.github.libtmux.transport.CommandRequest;
 import io.github.libtmux.transport.CommandResult;
@@ -22,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * What a pane wait promises about time, pinned where tmux's timing can be chosen.
@@ -451,14 +453,32 @@ final class PaneWaitTest {
         }
     }
 
+    /**
+     * The process is written into the formats tmux evaluates and into the {@code kill} it runs, so
+     * an answer that is not a number is refused before either is sent.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "11 ", "11; true", "#{pane_pid}", "-1"})
+    void aProcessThatIsNotANumberIsRefused(String pid) {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            assertThrows(MalformedResponseException.class, () -> program(server, pid));
+            assertTrue(tmux.signals.isEmpty());
+        }
+    }
+
     /** The owner of a program that the fixture's first pane, {@code %1}, runs as process 11. */
     private static Program program(Server server) {
+        return program(server, "11");
+    }
+
+    private static Program program(Server server, String pid) {
         Pane pane = server.panes().get(0);
         return new Program(
                 server,
                 new SessionId("$0"),
                 pane,
-                "11",
+                pid,
                 ProgramSpec.builder("true").build());
     }
 
