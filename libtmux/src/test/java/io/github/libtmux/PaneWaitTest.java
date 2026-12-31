@@ -371,6 +371,22 @@ final class PaneWaitTest {
         }
     }
 
+    /** Nothing was read, so the answer is the deadline's and says nothing of the program, which ended. */
+    @Test
+    void aLookThatTmuxDoesNotAnswerInTimeIsATimeout() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            Program program = program(server);
+            tmux.programState = "%1,1,11,7,,";
+            tmux.programStateTakes = Duration.ofSeconds(30);
+
+            assertEquals(new ProgramExit.TimedOut(), program.awaitExit(Duration.ZERO));
+
+            tmux.programStateTakes = Duration.ZERO;
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ZERO));
+        }
+    }
+
     @Test
     void anExitStatusRecordedJustAfterThePaneDiedIsReported() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
@@ -501,6 +517,7 @@ final class PaneWaitTest {
         private volatile List<String> screenAfterwards = List.of();
         private final AtomicInteger programReads = new AtomicInteger();
         private volatile @Nullable String programState;
+        private volatile Duration programStateTakes = Duration.ZERO;
         private volatile int programStateChangesAfter = Integer.MAX_VALUE;
         private volatile String programStateAfterwards = "";
         private volatile @Nullable String programStateAfterAJob;
@@ -547,6 +564,7 @@ final class PaneWaitTest {
                     }
                     String program = programState;
                     if (program != null && argv.getLast().contains("pane_dead_status")) {
+                        answerWithin(deadline, programStateTakes, "display-message");
                         boolean changed = programReads.incrementAndGet() > programStateChangesAfter;
                         yield new CommandResult(0, List.of(changed ? programStateAfterwards : program), List.of());
                     }
@@ -569,12 +587,7 @@ final class PaneWaitTest {
         }
 
         CommandResult capture(Duration deadline) {
-            if (captureTakes.compareTo(deadline) > 0) {
-                pause(deadline);
-                throw new DispatchException.TimedOut(
-                        "capture-pane outlived its deadline", DispatchOutcome.UNKNOWN, null);
-            }
-            pause(captureTakes);
+            answerWithin(deadline, captureTakes, "capture-pane");
             int read = reads.incrementAndGet();
             recordClock.addAndGet(Duration.ofSeconds(secondsPerRead).toNanos());
             List<String> scripted = screen;
@@ -585,6 +598,14 @@ final class PaneWaitTest {
             boolean arrived = now >= textFrom;
             String shown = arrived ? "server listening" : "booting";
             return new CommandResult(0, List.of(shown), List.of());
+        }
+
+        private static void answerWithin(Duration deadline, Duration takes, String command) {
+            if (takes.compareTo(deadline) > 0) {
+                pause(deadline);
+                throw new DispatchException.TimedOut(command + " outlived its deadline", DispatchOutcome.UNKNOWN, null);
+            }
+            pause(takes);
         }
 
         private static void pause(Duration duration) {

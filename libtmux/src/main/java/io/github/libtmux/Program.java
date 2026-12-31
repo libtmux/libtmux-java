@@ -191,9 +191,10 @@ public final class Program implements AutoCloseable {
      * terminal closed and no exit status recorded has tmux run a single {@code sh} job, once for the
      * program however many waits follow. tmux records the status when that job ends.
      *
-     * @param timeout how long to wait, tmux's own answers included; zero looks once
-     * @return the exit status or signal, {@link ProgramExit.TimedOut} when the program is still
-     *     running, or why its end cannot be read
+     * @param timeout how long to wait, tmux's own answers included; zero looks once, and gives tmux
+     *     a quarter of a second to answer
+     * @return the exit status or signal, {@link ProgramExit.TimedOut} when the deadline came first,
+     *     or why the program's end cannot be read
      * @throws IllegalArgumentException if the timeout is negative
      * @throws InterruptedException if this thread is interrupted while waiting
      * @throws LibTmuxException if tmux cannot be asked for a reason other than the server or the pane

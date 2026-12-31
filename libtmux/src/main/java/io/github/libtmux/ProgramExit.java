@@ -57,7 +57,10 @@ public sealed interface ProgramExit {
         }
     }
 
-    /** The wait's deadline came first. The program is still running. */
+    /**
+     * The wait's deadline came first. The program was still running when tmux last answered this
+     * wait, or tmux did not answer before the deadline.
+     */
     record TimedOut() implements ProgramExit {}
 
     /**

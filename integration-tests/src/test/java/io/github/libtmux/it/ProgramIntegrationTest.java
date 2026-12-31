@@ -45,6 +45,9 @@ final class ProgramIntegrationTest {
 
     private static final Duration WAIT = Duration.ofSeconds(20);
 
+    /** For a wait that is meant to run out: long enough for a loaded tmux to answer the first look. */
+    private static final Duration SHORT_WAIT = Duration.ofSeconds(1);
+
     @TempDir
     Path directory;
 
@@ -76,7 +79,7 @@ final class ProgramIntegrationTest {
                             () -> program.pane().expand("#{pane_dead_status}").equals("3")),
                     "the program ended");
 
-            assertEquals(new ProgramExit.Exited(3), program.awaitExit(Duration.ZERO));
+            assertEquals(new ProgramExit.Exited(3), program.awaitExit(WAIT));
         }
     }
 
@@ -279,17 +282,17 @@ final class ProgramIntegrationTest {
                 .build();
         try (Program program = server.startProgram(leaves)) {
             assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
-            assertEquals(meanwhile, program.awaitExit(Duration.ZERO));
+            assertEquals(meanwhile, program.awaitExit(deadAtOnce ? WAIT : SHORT_WAIT));
 
             Files.createFile(go);
 
             assertTrue(
-                    Await.until(() -> new ProgramExit.Exited(3).equals(lookOnce(program))),
+                    Await.until(() -> new ProgramExit.Exited(3).equals(look(program))),
                     "the program's own exit status was reported");
         }
         try (Program program = server.startProgram(sh(closed + "exec sleep 120"))) {
             assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
-            assertEquals(meanwhile, program.awaitExit(Duration.ZERO));
+            assertEquals(meanwhile, program.awaitExit(deadAtOnce ? WAIT : SHORT_WAIT));
 
             assertEquals(
                     OptionalInt.of(15),
@@ -321,7 +324,7 @@ final class ProgramIntegrationTest {
             assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
 
             for (int look = 0; look < 3; look++) {
-                assertEquals(looked, program.awaitExit(Duration.ZERO));
+                assertEquals(looked, program.awaitExit(deadAtOnce ? WAIT : SHORT_WAIT));
             }
             ProgramExit ended = program.terminate(WAIT);
 
@@ -424,7 +427,7 @@ final class ProgramIntegrationTest {
 
                 ProgramExit.Unavailable gone = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE);
                 assertEquals(gone, program.terminate(WAIT));
-                assertEquals(gone, program.awaitExit(Duration.ZERO));
+                assertEquals(gone, program.awaitExit(WAIT));
                 assertThrows(LibTmuxException.class, program::screen);
             }
             assertEquals(before, bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}"));
@@ -467,9 +470,9 @@ final class ProgramIntegrationTest {
                 || program.pane().expand("#{pane_pid}").isEmpty();
     }
 
-    private static ProgramExit lookOnce(Program program) {
+    private static ProgramExit look(Program program) {
         try {
-            return program.awaitExit(Duration.ZERO);
+            return program.awaitExit(SHORT_WAIT);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
