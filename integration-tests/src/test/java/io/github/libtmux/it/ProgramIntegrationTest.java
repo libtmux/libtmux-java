@@ -245,6 +245,27 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /**
+     * With a client attached, tmux reads an {@code if-shell} or {@code run-shell} whose target is
+     * gone against that client's pane, so a program whose pane is gone must not take that pane for
+     * its own or signal what runs there.
+     */
+    @Test
+    void aGonePaneIsNotMistakenForTheAttachedClientsPane(Server server) throws Exception {
+        Session watched = server.newSession(session -> session.named("watched").running("sleep", "600"));
+        Pane bystander = watched.activePane().orElseThrow();
+        String before = bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}");
+        try (StoppedClient _ = StoppedClient.attach(server, "watched", true);
+                Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            program.pane().kill();
+
+            ProgramExit.Unavailable gone = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE);
+            assertEquals(gone, program.terminate(WAIT));
+            assertEquals(gone, program.awaitExit(Duration.ZERO));
+            assertEquals(before, bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}"));
+        }
+    }
+
     private static ProgramSpec sh(String script) {
         return ProgramSpec.builder("sh").args("-c", script).build();
     }

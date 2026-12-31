@@ -267,9 +267,11 @@ public final class Program implements AutoCloseable {
             throw new IllegalArgumentException("timeout is negative: " + timeout);
         }
         // A reaped child's number can belong to another process, so the pane must still hold this
-        // program with no status recorded. The job runs in sh whatever the server's default shell is.
-        String running =
-                "#{&&:#{==:#{pane_pid}," + pid + "},#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}";
+        // program with no status recorded. The test names the pane as well: when the target is gone,
+        // tmux tests an attached client's pane in its place. The job runs in sh whatever the
+        // server's default shell is.
+        String running = "#{&&:#{==:#{pane_id}," + pane.id().value() + "},#{&&:#{==:#{pane_pid}," + pid
+                + "},#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}";
         String kill = CommandStrings.stringify(
                 List.of("run-shell", "-b", "/bin/sh -c 'kill -TERM " + pid + " 2>/dev/null; :'"));
         CommandResult sent;

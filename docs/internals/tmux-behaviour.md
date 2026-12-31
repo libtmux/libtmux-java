@@ -234,3 +234,28 @@ possible only while the replacement runs.
 `display-message -p -t` on a pane that no longer exists does not fail on 3.3a,
 3.4 or 3.8: it expands the format against nothing and prints empty fields. A
 read of a program's state therefore asks for `pane_id` as well and compares it.
+
+## A command whose target pane is gone can read another pane
+
+`display-message`, `if-shell` and `run-shell` accept a `-t` pane that no longer
+exists
+([`cmd-display-message.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-display-message.c#L46),
+[`cmd-if-shell.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-if-shell.c#L49),
+[`cmd-run-shell.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-run-shell.c#L51)).
+`if-shell` and `run-shell` then fill in the session, window and pane their
+formats read from a client: its session, that session's current window and
+that window's active pane
+([`format.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/format.c#L4888-L4893),
+[`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L7015-L7020)).
+With a client attached, `#{pane_pid}` in an `if-shell -F -t` aimed at a gone
+pane is therefore the process of the pane that client shows.
+`display-message -p -t` on a gone pane reads no session
+([`cmd-display-message.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-display-message.c#L122-L127))
+and prints every field empty, and `capture-pane`, `kill-pane` and
+`kill-session` fail.
+
+`Program.terminate` therefore tests `#{pane_id}` against the program's pane
+before it tests the process, and sends the signal to the process number it
+recorded at the start, never to `#{pane_pid}`. A read of the program's end
+compares `#{pane_id}` too, so empty fields are a pane that is gone and neither
+a running program nor an exit status.
