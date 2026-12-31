@@ -3,6 +3,7 @@ package io.github.libtmux.it;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.Pane;
@@ -16,6 +17,7 @@ import io.github.libtmux.Server;
 import io.github.libtmux.Session;
 import io.github.libtmux.SessionId;
 import io.github.libtmux.TmuxVersion;
+import io.github.libtmux.exception.LibTmuxException;
 import io.github.libtmux.junit5.TmuxExtension;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -248,20 +250,23 @@ final class ProgramIntegrationTest {
     /**
      * With a client attached, tmux reads an {@code if-shell} or {@code run-shell} whose target is
      * gone against that client's pane, so a program whose pane is gone must not take that pane for
-     * its own or signal what runs there.
+     * its own, signal what runs there, read its screen or remove its session.
      */
     @Test
     void aGonePaneIsNotMistakenForTheAttachedClientsPane(Server server) throws Exception {
         Session watched = server.newSession(session -> session.named("watched").running("sleep", "600"));
         Pane bystander = watched.activePane().orElseThrow();
         String before = bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}");
-        try (StoppedClient _ = StoppedClient.attach(server, "watched", true);
-                Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
-            program.pane().kill();
+        try (StoppedClient _ = StoppedClient.attach(server, "watched", true)) {
+            try (Program program =
+                    server.startProgram(ProgramSpec.builder("cat").build())) {
+                program.pane().kill();
 
-            ProgramExit.Unavailable gone = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE);
-            assertEquals(gone, program.terminate(WAIT));
-            assertEquals(gone, program.awaitExit(Duration.ZERO));
+                ProgramExit.Unavailable gone = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE);
+                assertEquals(gone, program.terminate(WAIT));
+                assertEquals(gone, program.awaitExit(Duration.ZERO));
+                assertThrows(LibTmuxException.class, program::screen);
+            }
             assertEquals(before, bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}"));
         }
     }
