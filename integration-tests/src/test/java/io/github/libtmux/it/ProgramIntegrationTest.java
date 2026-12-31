@@ -98,8 +98,22 @@ final class ProgramIntegrationTest {
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */
     @Test
     void argumentsReachTheProgramAsGiven(Server server) throws Exception {
-        List<String> given =
-                List.of("two words", "$HOME", "", "ends;", "#{pane_id}", "it's \"quoted\"", "-x", "~", "last");
+        // The four before the last are outside ASCII: an accent, three wide characters and a sign, a
+        // combining accent, and a character outside the basic plane.
+        List<String> given = List.of(
+                "two words",
+                "$HOME",
+                "",
+                "ends;",
+                "#{pane_id}",
+                "it's \"quoted\"",
+                "-x",
+                "~",
+                "h\u00e9llo",
+                "\u65e5\u672c\u8a9e \u2713",
+                "e\u0301",
+                "\ud83d\ude00",
+                "last");
         Path received = directory.resolve("received");
         Path receiver = executable("receiver", "out=$1; shift; printf '<%s>\\n' \"$@\" > \"$out\"");
         ProgramSpec spec = ProgramSpec.builder(receiver.toString())
