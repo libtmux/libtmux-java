@@ -351,9 +351,19 @@ process at all. The hook runs for that one too and records an empty process
 ([`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L458-L464),
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
 
-A start that fails or is interrupted may not have been told that id, so the
-first command after `new-session` writes the session's name to the pane option
-`@libtmux-program`, and the cleanup removes the pane that carries it.
+A start that fails or is interrupted may not have been told that id. Until the
+program replaces it, the pane runs a placeholder with the session's name among
+its arguments, and the start writes the name to the pane option
+`@libtmux-program` as well, so the cleanup removes the pane that carries it.
+
+The session's name does not lead to that pane either. A hook such as
+`set-hook -g after-new-session 'split-window -h'` runs before the next command
+of the same group, and the session's active pane is then the hook's. On 3.3a
+and 3.8 a start that went on to address the pane as `=NAME:` ran the program in
+the hook's pane, over what the hook had started there, and left the
+placeholder running. `Program` reads the pane's id from `new-session` first and
+sends the rest to that id. A pane a hook opened stays after the close and
+keeps the session.
 
 ## A command whose target pane is gone can read another pane
 

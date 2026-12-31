@@ -41,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A program run in a session of its own on the tmux of the lane: its arguments arrive as given, its
@@ -162,12 +163,14 @@ final class ProgramIntegrationTest {
     }
 
     /**
-     * An interrupt can reach the caller after tmux has run the start and before the caller has read
-     * the answer. The start fails, the interrupt stays set, and the program it made is removed, while
-     * a window that another client opened in its session by then is not.
+     * An interrupt can reach the caller after tmux has run a step of the start and before the caller
+     * has read the answer, which for the first step names the pane. The start fails, the interrupt
+     * stays set, and the pane it made is removed, while a window that another client opened in its
+     * session by then is not.
      */
-    @Test
-    void aStartThatIsInterruptedRemovesItsProgramAndNothingElse(Server server) {
+    @ParameterizedTest
+    @ValueSource(strings = {"new-session", "respawn-pane"})
+    void aStartThatIsInterruptedRemovesItsProgramAndNothingElse(String step, Server server) {
         List<PaneId> before = paneIds(server);
         List<Pane> made = new ArrayList<>();
         List<Pane> added = new ArrayList<>();
@@ -177,7 +180,7 @@ final class ProgramIntegrationTest {
             @Override
             public CommandResult execute(CommandRequest request) {
                 CommandResult result = delegate.execute(request);
-                if (request.commands().stream().flatMap(List::stream).anyMatch(word -> word.contains("respawn-pane"))) {
+                if (request.commands().stream().flatMap(List::stream).anyMatch(word -> word.contains(step))) {
                     made.addAll(server.panes().stream()
                             .filter(pane -> !before.contains(pane.id()))
                             .toList());
@@ -314,7 +317,8 @@ final class ProgramIntegrationTest {
 
         ProgramScreen nearly = numbered(server, 120);
         assertEquals("1", nearly.rows().getFirst());
-        assertEquals(!counted, nearly.truncated(), "only 3.8 tells a history that is nearly full from one that lost rows");
+        assertEquals(
+                !counted, nearly.truncated(), "only 3.8 tells a history that is nearly full from one that lost rows");
     }
 
     /**
@@ -335,9 +339,35 @@ final class ProgramIntegrationTest {
         assertTrue(server.cmd("set-hook", "-g", hook, command).succeeded());
 
         assertEquals(
-                new ProgramExit.Exited(7),
-                server.runProgram(sh("exit 7"), WAIT).exit());
+                new ProgramExit.Exited(7), server.runProgram(sh("exit 7"), WAIT).exit());
         assertEquals(before, paneIds(server), "nothing of the program is left");
+    }
+
+    /**
+     * A hook that opens a pane or a window beside the program's makes it the session's active one. The
+     * program still runs in its own pane, and what the hook opened is there after the program's end.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "split-window -h 'sleep 600'",
+                "split-window -h -b 'sleep 600'",
+                "split-window -d -h 'sleep 600'",
+                "new-window 'sleep 600'"
+            })
+    void aHookThatOpensAPaneInTheNewSessionKeepsIt(String opens, Server server) throws Exception {
+        List<PaneId> before = paneIds(server);
+        assertTrue(server.cmd("set-hook", "-g", "after-new-session", opens).succeeded());
+
+        assertEquals(
+                new ProgramExit.Exited(7), server.runProgram(sh("exit 7"), WAIT).exit());
+
+        List<Pane> left = server.panes().stream()
+                .filter(pane -> !before.contains(pane.id()))
+                .toList();
+        assertEquals(1, left.size(), "what is left is the hook's pane");
+        assertTrue(left.getFirst().expand("#{pane_start_command}").contains("sleep 600"));
+        assertEquals("0", left.getFirst().expand("#{pane_dead}"), "the hook's process still runs");
     }
 
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */
