@@ -332,7 +332,7 @@ result.exit();                 // → Exited[status=0]
 
 The result's `screen()` holds the rows tmux had read from the program. The end
 of the output of a program that exits right after writing can be missing from
-it, on every supported tmux and more often before 3.7.
+it, on every supported tmux.
 
 The exit status and the signal are exact. A program whose last lines matter
 writes them to a file, or stays until they have been read:

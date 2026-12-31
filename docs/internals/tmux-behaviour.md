@@ -189,6 +189,12 @@ cut short in 4 of 600 on 3.3a and 6 of 600 on 3.6. tmux keeps one pipe per
 pane, so `Pane.pipeTo` on a program's pane takes the pipe's place and
 `Pane.stopPiping` removes it.
 
+A larger output shows what the pipe is worth. Through `Server.runProgram`,
+`seq 1 5000; exit 7` ended before line 5000 in 5 of 900 runs on 3.3a, 17 on
+3.6b, 12 on 3.7 and 6 on 3.8, and exited 7 every time. In a pane kept by
+`remain-on-exit` with no pipe, the same command ended early in 23 of 60 runs on
+3.3a, 57 of 60 on 3.6b and 1 of 60 on 3.7.
+
 `Program` does not close the gap that is left, on any release. The program is
 the pane's own process, which is what lets tmux report its exit status and its
 signal exactly, so nothing of the library's runs between the program's last

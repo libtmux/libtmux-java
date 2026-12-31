@@ -12,10 +12,10 @@ import kotlin.annotations.jvm.ReadOnly;
  * it drew last.
  *
  * <p>The end of a program's output can be missing when the program exits right after writing it,
- * on every supported tmux and more often before 3.7. tmux closes the terminal when it learns of the
- * exit, and can learn of it before it has read everything the program wrote. The exit status and
- * the signal are exact all the same. A program whose last lines matter writes them to a file, or
- * stays until they have been read.
+ * on every supported tmux. tmux closes the terminal when it learns of the exit, and can learn of it
+ * before it has read everything the program wrote. The exit status and the signal are exact all the
+ * same. A program whose last lines matter writes them to a file, or stays until they have been
+ * read.
  *
  * @param rows the rows from oldest to newest, scrollback first, trailing blank rows dropped
  * @param truncated whether older rows were left out to stay within {@link ProgramSpec#screenRows()}
