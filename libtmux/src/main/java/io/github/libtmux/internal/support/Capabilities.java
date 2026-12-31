@@ -222,6 +222,45 @@ public final class Capabilities {
             List.of("Pane.capture", "CaptureSpec.Builder.trimmingTrailingSpace"),
             List.of(new Command("capture-pane", List.of("T"))));
 
+    public static final Capability PROGRAM_ARGV = new Capability(
+            "program-argv",
+            "Start a program from literal arguments",
+            "Start a program in a pane from an executable and arguments that no shell reads, a lone"
+                    + " executable and an argument ending in a semicolon included.",
+            new TmuxVersion(3, 3, "a"),
+            List.of(),
+            Handling.REFUSE,
+            REFUSAL,
+            List.of("ProgramSpec.builder", "ProgramSpec.Builder.args", "Server.startProgram", "Server.runProgram"),
+            List.of(new Command("respawn-pane", List.of("k"))));
+
+    public static final Capability PROGRAM_OWNED = new Capability(
+            "program-owned",
+            "Own a program to its end",
+            "Run a program in a session made for it, report its exit status or signal from the pane"
+                    + " remain-on-exit keeps, return a bounded screen that can lack what the program"
+                    + " wrote as it exited, end it on request, and remove only that session.",
+            new TmuxVersion(3, 3, "a"),
+            List.of(),
+            Handling.REFUSE,
+            REFUSAL,
+            List.of(
+                    "Server.startProgram",
+                    "Server.runProgram",
+                    "Program.awaitExit",
+                    "Program.terminate",
+                    "Program.screen",
+                    "Program.close"),
+            List.of(
+                    new Command("new-session", List.of()),
+                    new Command("set-option", List.of("p")),
+                    new Command("respawn-pane", List.of("k")),
+                    new Command("pipe-pane", List.of("O")),
+                    new Command("display-message", List.of("p")),
+                    new Command("capture-pane", List.of("S")),
+                    new Command("run-shell", List.of("b")),
+                    new Command("kill-session", List.of())));
+
     public static final Workaround RUN_SHELL_OUTPUT_IN_COPY_MODE = new Workaround(
             "run-shell-output-in-copy-mode",
             "run-shell output goes to the pane",
@@ -281,7 +320,9 @@ public final class Capabilities {
             CAPTURE_TRIM_BLANK_CELLS,
             CAPTURE_MODE_SCREEN,
             CAPTURE_LINE_FLAGS,
-            CLIPBOARD_QUERY);
+            CLIPBOARD_QUERY,
+            PROGRAM_ARGV,
+            PROGRAM_OWNED);
 
     private static final List<Workaround> WORKAROUNDS = List.of(
             RUN_SHELL_OUTPUT_IN_COPY_MODE,

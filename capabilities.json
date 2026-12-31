@@ -196,6 +196,88 @@
       "name": "Clipboard query",
       "since": "3.6a",
       "summary": "Ask a client's terminal for its clipboard with refresh-client -l. On 3.3a the server exits when a client attached from xterm or tmux-256color receives it, and on 3.4 to 3.6 it exits when the client leaves before its terminal answers."
+    },
+    {
+      "apis": [
+        "ProgramSpec.builder",
+        "ProgramSpec.Builder.args",
+        "Server.startProgram",
+        "Server.runProgram"
+      ],
+      "commands": [
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        }
+      ],
+      "error": "UnsupportedFeatureException",
+      "handling": "refuse",
+      "id": "program-argv",
+      "name": "Start a program from literal arguments",
+      "since": "3.3a",
+      "summary": "Start a program in a pane from an executable and arguments that no shell reads, a lone executable and an argument ending in a semicolon included."
+    },
+    {
+      "apis": [
+        "Server.startProgram",
+        "Server.runProgram",
+        "Program.awaitExit",
+        "Program.terminate",
+        "Program.screen",
+        "Program.close"
+      ],
+      "commands": [
+        {
+          "command": "new-session"
+        },
+        {
+          "command": "set-option",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        },
+        {
+          "command": "pipe-pane",
+          "flags": [
+            "-O"
+          ]
+        },
+        {
+          "command": "display-message",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "capture-pane",
+          "flags": [
+            "-S"
+          ]
+        },
+        {
+          "command": "run-shell",
+          "flags": [
+            "-b"
+          ]
+        },
+        {
+          "command": "kill-session"
+        }
+      ],
+      "error": "UnsupportedFeatureException",
+      "handling": "refuse",
+      "id": "program-owned",
+      "name": "Own a program to its end",
+      "since": "3.3a",
+      "summary": "Run a program in a session made for it, report its exit status or signal from the pane remain-on-exit keeps, return a bounded screen that can lack what the program wrote as it exited, end it on request, and remove only that session."
     }
   ],
   "floor": {
