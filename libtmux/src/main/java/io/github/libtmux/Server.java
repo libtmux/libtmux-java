@@ -380,9 +380,17 @@ public final class Server implements AutoCloseable {
         }
         try (Program program = startProgram(spec)) {
             ProgramExit exit = program.awaitExit(timeout);
-            boolean unreadable = exit instanceof ProgramExit.Unavailable gone
-                    && gone.reason() != ProgramExit.Unavailable.Reason.STATUS_MISSING;
-            return new ProgramResult(exit, unreadable ? new ProgramScreen(List.of(), false) : program.screen());
+            ProgramScreen unread = new ProgramScreen(List.of(), false);
+            if (exit instanceof ProgramExit.Unavailable gone
+                    && gone.reason() != ProgramExit.Unavailable.Reason.STATUS_MISSING) {
+                return new ProgramResult(exit, unread);
+            }
+            try {
+                return new ProgramResult(exit, program.screen());
+            } catch (TargetGoneException replaced) {
+                // Something else took the pane after the program's end was read, which stays exact.
+                return new ProgramResult(exit, unread);
+            }
         }
     }
 

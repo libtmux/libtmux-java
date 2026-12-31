@@ -46,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
  * to the program: after something else respawns the pane, its end is no longer this program's, and
  * a wait reports {@link ProgramExit.Unavailable.Reason#PROCESS_REPLACED} whether the replacement
- * still runs or has ended, and {@link #close} leaves the pane to it.
+ * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it.
  *
  * @since 0.1.6
  */
@@ -341,17 +341,30 @@ public final class Program implements AutoCloseable {
      *
      * <p>Works after the program ends, because the pane is kept until {@link #close}.
      *
+     * @throws TargetGoneException if something else has respawned the pane, whose rows are then not
+     *     this program's
      * @throws LibTmuxException if the pane or the server is gone
      */
     @Operation(Kind.READ)
     public ProgramScreen screen() {
         // One row more than the bound, so rows left above it are known to exist.
         CaptureSpec.Builder newest = CaptureSpec.builder();
-        List<String> captured = pane.capture(
-                screenRows >= Integer.MAX_VALUE - 1
-                        ? newest.fromStartOfHistory().build()
-                        : newest.from(-(screenRows + 1)).build());
-        return ProgramScreen.bounded(captured, screenRows, screenBytes);
+        CaptureSpec rows = screenRows >= Integer.MAX_VALUE - 1
+                ? newest.fromStartOfHistory().build()
+                : newest.from(-(screenRows + 1)).build();
+        String target = pane.id().value();
+        ServerSnapshot daemon = pane.snapshot();
+        // One group, so the rows are those of the process the first answer is about.
+        List<String> read = server.runTogether(
+                        daemon,
+                        List.of(
+                                List.of("display-message", "-p", "-t", target, "#{pane_id}," + holdsProgram(pid)),
+                                rows.argv(target, server.version(daemon))))
+                .stdout();
+        if (!read.getFirst().equals(target + ",1")) {
+            throw new TargetGoneException("the program's pane no longer holds the program");
+        }
+        return ProgramScreen.bounded(read.subList(1, read.size()), screenRows, screenBytes);
     }
 
     /**
@@ -420,22 +433,21 @@ public final class Program implements AutoCloseable {
      * @param ours a tmux condition that is true while the pane is this program's to remove
      */
     private static void removePane(Server server, ServerSnapshot daemon, PaneId pane, String ours) {
-        String condition = in(pane, ours);
         String kill = CommandStrings.stringify(List.of("kill-pane", "-t", pane.value()));
         boolean present;
         LibTmuxException refused;
         try {
             CommandResult result =
-                    server.cmd(daemon, List.of("if-shell", "-F", "-t", pane.value(), condition, kill));
+                    server.cmd(daemon, List.of("if-shell", "-F", "-t", pane.value(), in(pane, ours), kill));
             if (result.succeeded()) {
                 return;
             }
             refused = server.failed("kill-pane", result);
             // A hook's job that failed is reported as this command's failure, so the pane decides.
             present = !(refused instanceof ServerUnavailableException)
-                    && server.cmd(daemon, List.of("display-message", "-p", "-t", pane.value(), condition))
+                    && server.cmd(daemon, List.of("display-message", "-p", "-t", pane.value(), "#{pane_id}," + ours))
                             .stdout()
-                            .contains("1");
+                            .contains(pane.value() + ",1");
         } catch (TargetGoneException | ServerUnavailableException gone) {
             // Nothing of this program is on whatever answers now.
             return;

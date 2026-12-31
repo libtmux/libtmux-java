@@ -20,6 +20,7 @@ import io.github.libtmux.SessionId;
 import io.github.libtmux.TmuxVersion;
 import io.github.libtmux.exception.DispatchException;
 import io.github.libtmux.exception.LibTmuxException;
+import io.github.libtmux.exception.TargetGoneException;
 import io.github.libtmux.junit5.TmuxExtension;
 import io.github.libtmux.transport.CommandRequest;
 import io.github.libtmux.transport.CommandResult;
@@ -247,6 +248,51 @@ final class ProgramIntegrationTest {
         }
 
         assertTrue(paneIds(server).contains(emptied.id()), "the empty pane is still there");
+    }
+
+    /** What a replacement draws is not the program's, and nothing in the rows would say so. */
+    @Test
+    void theScreenOfAReplacementIsRefused(Server server) throws Exception {
+        try (Program program = server.startProgram(sh("echo from-the-program; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("from-the-program")), "the program drew");
+
+            program.pane().respawn("sh", "-c", "echo from-the-replacement; exec cat");
+            assertTrue(Await.shown(program.pane(), "from-the-replacement"), "the replacement drew");
+
+            assertThrows(TargetGoneException.class, program::screen);
+        }
+    }
+
+    /** The end is read before the screen, and stands when something else takes the pane in between. */
+    @Test
+    void aRunWhosePaneIsTakenBeforeItsScreenIsReadKeepsItsExit(Server server) throws Exception {
+        List<PaneId> before = paneIds(server);
+        TmuxTransport taking = new TmuxTransport() {
+            private final ProcessTransport delegate = new ProcessTransport();
+
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (request.commands().stream().flatMap(List::stream).anyMatch(word -> word.contains("capture-pane"))) {
+                    server.panes().stream()
+                            .filter(pane -> !before.contains(pane.id()))
+                            .forEach(pane -> {
+                                pane.respawn("sh", "-c", "echo from-the-replacement; exec cat");
+                                assertTrue(Await.shown(pane, "from-the-replacement"), "the replacement drew");
+                            });
+                }
+                return delegate.execute(request);
+            }
+
+            @Override
+            public void close() {
+                delegate.close();
+            }
+        };
+        try (Server taken = Server.using(server.config(), taking)) {
+            assertEquals(
+                    new ProgramResult(new ProgramExit.Exited(7), new ProgramScreen(List.of(), false)),
+                    taken.runProgram(sh("exit 7"), WAIT));
+        }
     }
 
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */

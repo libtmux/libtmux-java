@@ -82,7 +82,7 @@ public sealed interface ProgramExit {
             PANE_GONE,
             /**
              * Something else respawned the pane, so the process it holds, or the one that ended
-             * in it, is not this program. Its exit status and signal are not reported.
+             * in it, is not this program. Its exit status, signal and rows are not reported.
              */
             PROCESS_REPLACED,
             /**
