@@ -58,6 +58,14 @@ public final class Program implements AutoCloseable {
      */
     private static final TmuxVersion UNREAD_OUTPUT_CHECKED_SINCE = new TmuxVersion(3, 7, "");
 
+    /**
+     * The first release that looks for an exited child again after it removes a pane's login record.
+     * An earlier release built with utempter can miss the program's exit there, and then records the
+     * exit status only when another of its children ends: "A dead pane's exit status arrives
+     * separately, and can be lost" in {@code docs/internals/tmux-behaviour.md}.
+     */
+    private static final TmuxVersion EXIT_NOT_MISSED_SINCE = new TmuxVersion(3, 6, "");
+
     private static final String STATE = "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal}";
 
     /**
@@ -156,10 +164,14 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Waits for the program to end, and changes nothing.
+     * Waits for the program to end, and leaves it alone.
      *
      * <p>A deadline or an interrupt ends this wait only. The program keeps running until it ends,
      * {@link #terminate} stops it, or {@link #close} removes it.
+     *
+     * <p>A tmux before 3.6 can miss a program's exit, so on one the wait has tmux run a single
+     * {@code sh} job when it finds the program's terminal closed and no exit status recorded. tmux
+     * records the status when that job ends.
      *
      * @param timeout how long to wait, tmux's own answers included; zero looks once
      * @return the exit status or signal, {@link ProgramExit.TimedOut} when the program is still
@@ -192,6 +204,7 @@ public final class Program implements AutoCloseable {
                             long now = System.nanoTime();
                             if (!seen.getAndSet(statusMissing).equals(statusMissing)) {
                                 deadSince.set(now);
+                                collectExitIfMissed(bounded);
                             }
                             return now - deadSince.get() >= STATUS_GRACE.toNanos();
                         }
@@ -212,6 +225,22 @@ public final class Program implements AutoCloseable {
             case SERVER_GONE -> new Unavailable(Reason.SERVER_GONE);
             case PANE_GONE -> new Unavailable(Reason.PANE_GONE);
         };
+    }
+
+    /**
+     * Has a tmux that can miss a program's exit run a child of its own.
+     *
+     * <p>tmux collects every child that has exited when any one of them ends, so the job's end
+     * records the program's status. Once per wait is enough: tmux can miss an exit only before it
+     * marks the pane dead, and the pane is dead. The job is sh whatever the server's default shell
+     * is, and how it ends does not matter.
+     */
+    private static void collectExitIfMissed(Pane pane) {
+        Server server = pane.server();
+        if (!server.version(pane.snapshot()).atLeast(EXIT_NOT_MISSED_SINCE)) {
+            server.cmd(
+                    pane.snapshot(), List.of("run-shell", "-b", "-t", pane.id().value(), "/bin/sh -c :"));
+        }
     }
 
     /**

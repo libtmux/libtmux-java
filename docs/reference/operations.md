@@ -132,7 +132,7 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `kill()` | MUTATION | Closes this pane. |
 | `io.github.libtmux.Pane` | `refresh()` | READ | Takes a new capture and returns this pane as it is now. |
 | `io.github.libtmux.Program` | `pane()` | CAPTURED | The program's pane, for sending input and for reads {@link #screen} does not cover. |
-| `io.github.libtmux.Program` | `awaitExit(java.time.Duration)` | WAIT | Waits for the program to end, and changes nothing. |
+| `io.github.libtmux.Program` | `awaitExit(java.time.Duration)` | WAIT | Waits for the program to end, and leaves it alone. |
 | `io.github.libtmux.Program` | `terminate(java.time.Duration)` | MUTATION | Sends the program {@code SIGTERM}, then waits for it to end as {@link #awaitExit} does. |
 | `io.github.libtmux.Program` | `screen()` | READ | Reads what the program has drawn, within the bounds its {@link ProgramSpec} set. |
 | `io.github.libtmux.Program` | `close()` | LIFECYCLE | Removes the session this program runs in, and nothing else. |

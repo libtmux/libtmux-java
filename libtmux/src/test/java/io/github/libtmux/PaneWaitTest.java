@@ -14,11 +14,14 @@ import io.github.libtmux.transport.TmuxTransport;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * What a pane wait promises about time, pinned where tmux's timing can be chosen.
@@ -380,6 +383,41 @@ final class PaneWaitTest {
         }
     }
 
+    /**
+     * tmux before 3.6 built with utempter can miss a program's exit, and then records its status only
+     * when another of its own children ends. The wait has it run one.
+     */
+    @Test
+    void anExitThatTmuxMissedIsCollectedByHavingItRunAChild() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        tmux.version = "3.4";
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+            tmux.programState = "%1,1,11,,";
+            tmux.programStateAfterAJob = "%1,1,11,7,";
+
+            assertEquals(new ProgramExit.Exited(7), Program.awaitExit(pane, "11", Duration.ofSeconds(30)));
+            assertEquals(List.of(List.of("run-shell", "-b", "-t", "%1", "/bin/sh -c :")), tmux.jobs);
+        }
+    }
+
+    /** One child is enough, and from 3.6 tmux looks again by itself. */
+    @ParameterizedTest
+    @CsvSource({"3.3a, 1", "3.5, 1", "3.6, 0", "3.6a, 0"})
+    void onlyATmuxThatCanMissAnExitRunsAChildAndOnlyOnce(String version, int jobs) throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        tmux.version = version;
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+            tmux.programState = "%1,1,11,,";
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
+                    Program.awaitExit(pane, "11", Duration.ofMillis(200)));
+            assertEquals(jobs, tmux.jobs.size());
+        }
+    }
+
     // ------------------------------------------------------------------------------- fixtures
 
     /**
@@ -401,6 +439,9 @@ final class PaneWaitTest {
         private volatile @Nullable String programState;
         private volatile int programStateChangesAfter = Integer.MAX_VALUE;
         private volatile String programStateAfterwards = "";
+        private volatile @Nullable String programStateAfterAJob;
+        private volatile String version = "3.6";
+        private final List<List<String>> jobs = new CopyOnWriteArrayList<>();
 
         /** What a program's pane answers once it has been asked this many times. */
         void programStateAfterReads(int reads, String state) {
@@ -444,7 +485,15 @@ final class PaneWaitTest {
                         boolean changed = programReads.incrementAndGet() > programStateChangesAfter;
                         yield new CommandResult(0, List.of(changed ? programStateAfterwards : program), List.of());
                     }
-                    yield new CommandResult(0, List.of(row("4242", "3.6", "1790000000")), List.of());
+                    yield new CommandResult(0, List.of(row("4242", version, "1790000000")), List.of());
+                }
+                case "run-shell" -> {
+                    jobs.add(List.copyOf(argv));
+                    String collected = programStateAfterAJob;
+                    if (collected != null) {
+                        programState = collected;
+                    }
+                    yield new CommandResult(0, List.of(), List.of());
                 }
                 default -> new CommandResult(0, rows(argv.get(0)), List.of());
             };

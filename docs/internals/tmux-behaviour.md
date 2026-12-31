@@ -209,14 +209,24 @@ The two come from different events, so a read can find the pane dead with both
 fields empty. `Program.awaitExit` keeps reading for 500 ms after the pane dies
 before it reports `STATUS_MISSING`.
 
-On a tmux built with utempter, as some distribution packages are, 3.3a through
-3.5 can lose the child's `SIGCHLD` while `utempter_remove_record` runs
-([`server-fn.c` at 3.5](https://github.com/tmux/tmux/blob/3.5/server-fn.c#L318-L330)),
-and the status then stays empty until another child of the server exits. 3.6
-sends itself the signal again afterwards
+On a tmux built with utempter, as Ubuntu 24.04's 3.4 package is, 3.3a through
+3.5 can miss the child's `SIGCHLD` while `utempter_remove_record` runs
+([`server-fn.c` at 3.5](https://github.com/tmux/tmux/blob/3.5/server-fn.c#L318-L330)).
+The status then stays empty until another child of the server exits, because
+one `SIGCHLD` has tmux collect every child that has exited
+([`server.c` at 3.5](https://github.com/tmux/tmux/blob/3.5/server.c#L461-L480)).
+3.6 sends itself the signal again afterwards
 ([`server-fn.c` at 3.6](https://github.com/tmux/tmux/blob/3.6/server-fn.c#L320-L333)).
-This is read from the source and not reproduced: it needs a tmux built with
-utempter.
+On a 3.4 built with Ubuntu's libutempter, 6 of 150 programs that ran `exit 7`
+had no status two seconds after the pane died, and each had it after one
+`run-shell -b true`.
+
+`Program.awaitExit` therefore has a tmux before 3.6 run one job,
+`run-shell -b '/bin/sh -c :'`, the first time it finds the pane dead with no
+status. One job is enough: tmux marks the pane dead after
+`utempter_remove_record` has returned, so a child that exits later is seen in
+the ordinary way. Through `Server.runProgram` on that build, 3 of 150 programs
+ended as `STATUS_MISSING` without the job and none of 300 with it.
 
 `pane_dead_signal` is the signal's number where the platform has no
 `sys_signame`, as on Linux, and its name where it has
