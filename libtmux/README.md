@@ -313,8 +313,8 @@ ran.output();                  // → [built]
 
 [`Server.runProgram`][server-runprogram] runs an executable and its arguments,
 which no shell reads, in a session made for it, and removes that session when
-the program ends. The result holds the exit status or the signal, and the rows
-the program drew:
+the program ends. The result holds the exit status or the signal. Here `test`
+exits 0 only when the space reached it inside one argument:
 
 ```java
 import io.github.libtmux.ProgramResult;
@@ -322,18 +322,22 @@ import io.github.libtmux.ProgramSpec;
 import java.time.Duration;
 
 // Given: Server server
-ProgramSpec spec = ProgramSpec.builder("printf").args("%s\n", "two words", "$HOME").build();
+ProgramSpec spec = ProgramSpec.builder("test")
+        .args("two words", "=", "two words")
+        .build();
 ProgramResult result = server.runProgram(spec, Duration.ofSeconds(30));
 
 result.exit();                 // → Exited[status=0]
-result.screen().rows();        // two words, then $HOME
 ```
 
+The result's `screen()` holds the rows tmux had read from the program. The end
+of the output of a program that exits right after writing can be missing from
+it, on every supported tmux and more often before 3.7.
+
+The exit status and the signal are exact. A program whose last lines matter
+writes them to a file, or stays until they have been read:
 [`Server.startProgram`][server-startprogram] returns a [`Program`][program] to
-wait on, read, send input to and stop while it runs. The screen is what tmux
-had read from the program. The end of the output of a program that exits right
-after writing can be missing from it, on every supported tmux and more often
-before 3.7, while the exit status and the signal are exact.
+wait on, read, send input to and stop while it runs.
 
 ### [`io.github.libtmux.query`](https://github.com/libtmux/libtmux-java/tree/master/libtmux/src/main/java/io/github/libtmux/query): filters that run and print
 

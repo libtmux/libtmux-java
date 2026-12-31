@@ -348,13 +348,15 @@ public final class Server implements AutoCloseable {
      * screen it had drawn, and removing its session hangs up its terminal. An interrupt removes the
      * session as well.
      *
+     * <p>The exit status and the signal are exact. The screen can lack the end of what the program
+     * wrote just before it exited, as {@link ProgramScreen} describes, so this example reads the
+     * answer from the exit status: {@code git diff --quiet} exits 1 when there are changes.
+     *
      * <pre>{@code
      * // Given: Server server
-     * ProgramSpec spec = ProgramSpec.builder("git").args("status", "--short").build();
+     * ProgramSpec spec = ProgramSpec.builder("git").args("diff", "--quiet").build();
      * ProgramResult result = server.runProgram(spec, Duration.ofSeconds(30));
-     * if (result.exit() instanceof ProgramExit.Exited exited && exited.status() == 0) {
-     *     List<String> changed = result.screen().rows();
-     * }
+     * boolean changed = result.exit() instanceof ProgramExit.Exited exited && exited.status() == 1;
      * }</pre>
      *
      * @param spec the executable, its arguments, and where and how it runs
