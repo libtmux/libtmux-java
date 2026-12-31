@@ -98,7 +98,8 @@ public final class Program implements AutoCloseable {
     private final int screenBytes;
     private boolean closed;
 
-    private Program(Server server, SessionId session, Pane pane, String pid, ProgramSpec spec) {
+    /** The owner of the program that runs as process {@code pid} of {@code pane}, in {@code session}. */
+    Program(Server server, SessionId session, Pane pane, String pid, ProgramSpec spec) {
         this.server = server;
         this.session = session;
         this.pane = pane;
@@ -208,11 +209,6 @@ public final class Program implements AutoCloseable {
      */
     @Operation(Kind.WAIT)
     public ProgramExit awaitExit(Duration timeout) throws InterruptedException {
-        return awaitExit(pane, pid, timeout);
-    }
-
-    /** {@link #awaitExit(Duration)} for the process {@code pid} that {@code pane} was started with. */
-    static ProgramExit awaitExit(Pane pane, String pid, Duration timeout) throws InterruptedException {
         Unavailable statusMissing = new Unavailable(Reason.STATUS_MISSING);
         AtomicReference<ProgramExit> seen = new AtomicReference<>(new ProgramExit.TimedOut());
         AtomicLong deadSince = new AtomicLong();

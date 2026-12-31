@@ -344,11 +344,10 @@ final class PaneWaitTest {
     void aDeadPaneWithNoExitStatusIsReportedAsMissingItAfterAMoment() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            Pane pane = server.panes().get(0);
             tmux.programState = "%1,1,11,,,";
 
             long started = System.nanoTime();
-            ProgramExit ended = Program.awaitExit(pane, "11", Duration.ofSeconds(30));
+            ProgramExit ended = program(server).awaitExit(Duration.ofSeconds(30));
             Duration took = Duration.ofNanos(System.nanoTime() - started);
 
             assertEquals(new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING), ended);
@@ -362,12 +361,11 @@ final class PaneWaitTest {
     void aDeadlineThatFindsThePaneDeadDoesNotReportARunningProgram() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            Pane pane = server.panes().get(0);
             tmux.programState = "%1,1,11,,,";
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
-                    Program.awaitExit(pane, "11", Duration.ofMillis(100)));
+                    program(server).awaitExit(Duration.ofMillis(100)));
         }
     }
 
@@ -375,11 +373,10 @@ final class PaneWaitTest {
     void anExitStatusRecordedJustAfterThePaneDiedIsReported() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            Pane pane = server.panes().get(0);
             tmux.programState = "%1,1,11,,,";
             tmux.programStateAfterReads(2, "%1,1,11,7,,");
 
-            assertEquals(new ProgramExit.Exited(7), Program.awaitExit(pane, "11", Duration.ofSeconds(30)));
+            assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
         }
     }
 
@@ -392,11 +389,10 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         tmux.version = "3.4";
         try (Server server = tmux.server()) {
-            Pane pane = server.panes().get(0);
             tmux.programState = "%1,1,11,,,";
             tmux.programStateAfterAJob = "%1,1,11,7,,";
 
-            assertEquals(new ProgramExit.Exited(7), Program.awaitExit(pane, "11", Duration.ofSeconds(30)));
+            assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
             assertEquals(List.of(List.of("run-shell", "-b", "-t", "%1", "/bin/sh -c :")), tmux.jobs);
         }
     }
@@ -408,14 +404,53 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         tmux.version = version;
         try (Server server = tmux.server()) {
-            Pane pane = server.panes().get(0);
             tmux.programState = "%1,1,11,,,";
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
-                    Program.awaitExit(pane, "11", Duration.ofMillis(200)));
+                    program(server).awaitExit(Duration.ofMillis(200)));
             assertEquals(jobs, tmux.jobs.size());
         }
+    }
+
+    /**
+     * With a client attached, tmux reads an {@code if-shell} whose target pane is gone against that
+     * client's pane. So the test that guards the signal names the program's pane before its process:
+     * a pane that only holds a process of the same number is not the program's.
+     */
+    @Test
+    void terminateSignalsOnlyBehindATestOfTheProgramsPaneAndProcess() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,11,,15,";
+
+            assertEquals(new ProgramExit.Signalled("15"), program(server).terminate(Duration.ofSeconds(30)));
+
+            assertEquals(1, tmux.signals.size());
+            List<String> sent = tmux.signals.getFirst();
+            assertEquals(
+                    List.of(
+                            "if-shell",
+                            "-F",
+                            "-t",
+                            "%1",
+                            "#{&&:#{==:#{pane_id},%1},#{&&:#{==:#{pane_pid},11},"
+                                    + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
+                    sent.subList(0, 5));
+            // The double splits a command that is quoted twice, so the signal is looked for among its words.
+            assertTrue(sent.subList(5, sent.size()).contains("kill -TERM 11 2>/dev/null; :"), sent.toString());
+        }
+    }
+
+    /** The owner of a program that the fixture's first pane, {@code %1}, runs as process 11. */
+    private static Program program(Server server) {
+        Pane pane = server.panes().get(0);
+        return new Program(
+                server,
+                new SessionId("$0"),
+                pane,
+                "11",
+                ProgramSpec.builder("true").build());
     }
 
     // ------------------------------------------------------------------------------- fixtures
@@ -442,6 +477,7 @@ final class PaneWaitTest {
         private volatile @Nullable String programStateAfterAJob;
         private volatile String version = "3.6";
         private final List<List<String>> jobs = new CopyOnWriteArrayList<>();
+        private final List<List<String>> signals = new CopyOnWriteArrayList<>();
 
         /** What a program's pane answers once it has been asked this many times. */
         void programStateAfterReads(int reads, String state) {
@@ -486,6 +522,10 @@ final class PaneWaitTest {
                         yield new CommandResult(0, List.of(changed ? programStateAfterwards : program), List.of());
                     }
                     yield new CommandResult(0, List.of(row("4242", version, "1790000000")), List.of());
+                }
+                case "if-shell" -> {
+                    signals.add(List.copyOf(argv));
+                    yield new CommandResult(0, List.of(), List.of());
                 }
                 case "run-shell" -> {
                     jobs.add(List.copyOf(argv));
