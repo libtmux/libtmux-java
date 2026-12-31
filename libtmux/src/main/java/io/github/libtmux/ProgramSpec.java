@@ -25,6 +25,12 @@ import org.jspecify.annotations.Nullable;
  * ProgramResult result = server.runProgram(spec, Duration.ofSeconds(10));
  * }</pre>
  *
+ * <p>tmux starts the program through {@code /bin/sh} on the host its server runs on, so that host
+ * needs one. The program is given the environment tmux gives a new pane, which is the server's and
+ * not the caller's: the server's global environment, the variables set here over it, and tmux's own
+ * {@code TERM}, {@code TMUX}, {@code TMUX_PANE} and {@code SHELL}. Of the caller's environment only
+ * the variables the tmux option {@code update-environment} names are copied.
+ *
  * @since 0.1.6
  */
 public final class ProgramSpec {

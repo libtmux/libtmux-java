@@ -152,6 +152,30 @@ final class ProgramIntegrationTest {
         assertEquals(List.of("kept $as given"), Files.readAllLines(directory.resolve("receipt")));
     }
 
+    /**
+     * The environment is the one tmux gives a new pane: the server's, with the program's own variables
+     * set over it and tmux's beside them.
+     */
+    @Test
+    void theProgramIsGivenTheServersEnvironmentWithItsOwnVariablesOverIt(Server server) throws Exception {
+        Path receipt = directory.resolve("environment");
+        assertTrue(server.cmd("set-environment", "-g", "FROM_SERVER", "server").succeeded());
+        assertTrue(server.cmd("set-environment", "-g", "FROM_BOTH", "server").succeeded());
+        ProgramSpec spec = ProgramSpec.builder("sh")
+                .args(
+                        "-c",
+                        "printf '%s\\n' \"$FROM_SERVER\" \"$FROM_BOTH\" \"${TMUX_PANE:+set}\" > \"$1\"",
+                        "sh",
+                        receipt.toString())
+                .env("FROM_BOTH", "program")
+                .build();
+
+        ProgramResult result = server.runProgram(spec, WAIT);
+
+        assertEquals(new ProgramExit.Exited(0), result.exit());
+        assertEquals(List.of("server", "program", "set"), Files.readAllLines(receipt));
+    }
+
     /** Each program stays up after its fifty lines, so they are on the screen before it is read. */
     @Test
     void theScreenKeepsItsNewestRowsWithinBothBounds(Server server) {
