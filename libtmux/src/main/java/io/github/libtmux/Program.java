@@ -146,19 +146,16 @@ public final class Program implements AutoCloseable {
             if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
                 commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
             }
-            commands.add(List.of("display-message", "-p", "-t", target, "#{pane_pid}"));
-            List<String> receipt = server.runTogether(daemon, commands).stdout();
-            if (receipt.size() != 2) {
-                throw new MalformedResponseException("tmux did not report the program's pane and process");
-            }
-            PaneId paneId = new PaneId(receipt.getFirst());
+            commands.add(List.of("display-message", "-p", "-t", target, name + ",#{pane_id},#{pane_pid},."));
+            String[] started = answer(server, daemon, name, commands).split(",", 2);
+            PaneId paneId = new PaneId(started[0]);
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, pane, receipt.getLast(), spec);
+            return new Program(server, pane, started[1], spec);
         } catch (RuntimeException failure) {
             try {
                 evenIfInterrupted(() -> removeStarted(server, daemon, name));
@@ -167,6 +164,26 @@ public final class Program implements AutoCloseable {
             }
             throw failure;
         }
+    }
+
+    /**
+     * Runs a group whose last command prints {@code mark}, a comma, what is wanted and {@code ,.}, and
+     * returns what is wanted.
+     *
+     * <p>A user's hook can run a job that prints into this answer and sets its exit status: "A hook's
+     * job answers for the command it follows" in {@code docs/internals/tmux-behaviour.md}. So that line
+     * decides, and it is there only when no command before it failed. Its end shows that tmux did not
+     * cut it short.
+     */
+    private static String answer(Server server, ServerSnapshot daemon, String mark, List<List<String>> commands) {
+        CommandResult sent = server.tryTogether(daemon, commands);
+        return sent.stdout().stream()
+                .filter(line -> line.startsWith(mark + ",") && line.endsWith(",."))
+                .findFirst()
+                .map(line -> line.substring(mark.length() + 1, line.length() - 2))
+                .orElseThrow(() -> sent.succeeded()
+                        ? new MalformedResponseException("tmux did not report the program's pane and process")
+                        : server.failedTogether(commands, sent));
     }
 
     /**
@@ -423,14 +440,14 @@ public final class Program implements AutoCloseable {
         try {
             CommandResult listed =
                     server.cmd(daemon, List.of("list-panes", "-a", "-F", "#{" + STARTED_AS + "},#{pane_id}"));
-            if (!listed.succeeded()) {
-                throw server.failed("list-panes", listed);
-            }
             made = listed.stdout().stream()
                     .filter(row -> row.startsWith(name + ","))
                     .map(row -> new PaneId(row.substring(name.length() + 1)))
                     .distinct()
                     .toList();
+            if (made.isEmpty() && !listed.succeeded()) {
+                throw server.failed("list-panes", listed);
+            }
         } catch (TargetGoneException | ServerUnavailableException gone) {
             return;
         }

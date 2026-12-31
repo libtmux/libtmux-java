@@ -113,6 +113,25 @@ a command for effect (works everywhere) and one that runs it and returns its
 output (refuses on 3.3a and 3.4, rather than returning an empty list that would
 be indistinguishable from a command that printed nothing there).
 
+## A hook's job answers for the command it follows
+
+A `run-shell` in a user's hook, such as `after-new-session`, belongs to the
+client whose command set the hook off. tmux takes the job's exit status for
+that client's, 0 included, and from 3.5 prints the job's output into the
+client's own
+([`cmd-run-shell.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/cmd-run-shell.c#L257-L262),
+[`cmd-run-shell.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-run-shell.c#L78-L99),
+[`cmd-run-shell.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-run-shell.c#L291-L296)).
+The commands of the group all run. With `after-new-session` or
+`after-set-option` set to `run-shell "exit 1"`, a group that started a program
+exited 1 on 3.3a and 3.8, and the program ran.
+
+`Program`'s start therefore ends its group with a line of its own that begins
+with the session's name, and looks for that line whatever the exit status is.
+A command that fails removes the rest of its group, so the line is there only
+when every command before it ran
+([`cmd-queue.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-queue.c#L752-L757)).
+
 ## find-window is a chooser, not a search
 
 `find-window` opens the window browser narrowed to what matched; it does not

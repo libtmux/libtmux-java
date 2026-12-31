@@ -1602,10 +1602,20 @@ public final class Server implements AutoCloseable {
                 input,
                 new TmuxFeatures.Intent(commands, false, namedBufferCleanup));
         if (!result.succeeded()) {
-            String verbs = commands.stream().map(List::getFirst).collect(Collectors.joining(" then "));
-            throw failed(verbs, result);
+            throw failedTogether(commands, result);
         }
         return result;
+    }
+
+    /** As {@link #runTogether}, for a caller that can tell from the answer whether the group ran. */
+    CommandResult tryTogether(ServerSnapshot snapshot, List<List<String>> commands) {
+        return fence.guarded(
+                snapshot, CommandStrings.group(commands), "", new TmuxFeatures.Intent(commands, false, false));
+    }
+
+    /** The failure of a group, which names every command in it because tmux does not say which failed. */
+    LibTmuxException failedTogether(List<List<String>> commands, CommandResult result) {
+        return failed(commands.stream().map(List::getFirst).collect(Collectors.joining(" then ")), result);
     }
 
     CommandResult runBreak(ServerSnapshot snapshot, List<List<String>> commands, TmuxVersion version, boolean named) {

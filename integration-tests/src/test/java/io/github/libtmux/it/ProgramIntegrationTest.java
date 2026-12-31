@@ -39,6 +39,8 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * A program run in a session of its own on the tmux of the lane: its arguments arrive as given, its
@@ -313,6 +315,29 @@ final class ProgramIntegrationTest {
         ProgramScreen nearly = numbered(server, 120);
         assertEquals("1", nearly.rows().getFirst());
         assertEquals(!counted, nearly.truncated(), "only 3.8 tells a history that is nearly full from one that lost rows");
+    }
+
+    /**
+     * tmux puts what a hook's job prints into the answer of the command the hook follows, and takes
+     * the job's exit status for the client's. Neither says anything about the start.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "after-new-session, run-shell 'exit 1'",
+        "after-new-session, run-shell 'echo printed'",
+        "after-new-session, kill-session -t =libtmux-no-such-session",
+        "after-set-option, run-shell 'exit 1'",
+        "after-set-option, run-shell 'echo printed'",
+        "after-set-option, kill-session -t =libtmux-no-such-session"
+    })
+    void aUsersHookDoesNotStopAStart(String hook, String command, Server server) throws Exception {
+        List<PaneId> before = paneIds(server);
+        assertTrue(server.cmd("set-hook", "-g", hook, command).succeeded());
+
+        assertEquals(
+                new ProgramExit.Exited(7),
+                server.runProgram(sh("exit 7"), WAIT).exit());
+        assertEquals(before, paneIds(server), "nothing of the program is left");
     }
 
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */
