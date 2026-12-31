@@ -69,12 +69,12 @@ public final class Program implements AutoCloseable {
     private static final TmuxVersion EXIT_NOT_MISSED_SINCE = new TmuxVersion(3, 6, "");
 
     /**
-     * The first release that names no process for a pane whose process has ended, and the first
+     * The first release that names no process for a pane whose terminal has closed, and the first
      * whose panes have a {@code pane-created} hook, which runs for every process started in the
      * pane: "A dead pane's exit status arrives separately, and can be lost" in
      * {@code docs/internals/tmux-behaviour.md}.
      */
-    private static final TmuxVersion DEAD_PANE_NAMES_NO_PROCESS_SINCE = new TmuxVersion(3, 8, "");
+    private static final TmuxVersion CLOSED_PANE_NAMES_NO_PROCESS_SINCE = new TmuxVersion(3, 8, "");
 
     /** Where the pane of such a release keeps the process that its latest spawn started. */
     private static final String SPAWNED = "@libtmux-program-pid";
@@ -138,7 +138,7 @@ public final class Program implements AutoCloseable {
                     List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
                     // Empty, or tmux writes "Pane is dead" over the program's last rows.
                     List.of("set-option", "-p", "-t", target, "remain-on-exit-format", "")));
-            if (running.atLeast(DEAD_PANE_NAMES_NO_PROCESS_SINCE)) {
+            if (running.atLeast(CLOSED_PANE_NAMES_NO_PROCESS_SINCE)) {
                 // Set before the program starts, so the program's own process is recorded as well.
                 commands.add(List.of(
                         "set-hook",
@@ -278,14 +278,14 @@ public final class Program implements AutoCloseable {
         if (!fields[0].equals(pane.value())) {
             return new Unavailable(Reason.PANE_GONE);
         }
-        boolean dead = fields[1].equals("1");
-        // From 3.8 tmux names no process for a dead pane, where earlier releases keep the last one.
-        // There the pane's hook has recorded the process each spawn started, a replacement's too.
-        String process = dead && fields[2].isEmpty() ? fields[5] : fields[2];
+        // From 3.8 tmux names no process once a pane's terminal has closed, where earlier releases
+        // keep the last one. There the pane's hook has recorded the process each spawn started, a
+        // replacement's too.
+        String process = fields[2].isEmpty() ? fields[5] : fields[2];
         if (!process.equals(pid)) {
             return new Unavailable(Reason.PROCESS_REPLACED);
         }
-        if (!dead) {
+        if (!fields[1].equals("1")) {
             return null;
         }
         if (!fields[3].isEmpty()) {
@@ -320,10 +320,13 @@ public final class Program implements AutoCloseable {
         }
         // A reaped child's number can belong to another process, so the pane must still hold this
         // program with no status recorded. The test names the pane as well: when the target is gone,
-        // tmux tests an attached client's pane in its place. The job runs in sh whatever the
-        // server's default shell is.
-        String running = "#{&&:#{==:#{pane_id}," + pane.id().value() + "},#{&&:#{==:#{pane_pid}," + pid
-                + "},#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}";
+        // tmux tests an attached client's pane in its place. A pane that names no process has a
+        // closed terminal, and its record says whose. The job runs in sh whatever the server's
+        // default shell is.
+        String holdsProgram =
+                "#{||:#{==:#{pane_pid}," + pid + "},#{&&:#{==:#{pane_pid},},#{==:#{" + SPAWNED + "}," + pid + "}}}";
+        String running = "#{&&:#{==:#{pane_id}," + pane.id().value() + "},#{&&:" + holdsProgram
+                + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}";
         String kill = CommandStrings.stringify(
                 List.of("run-shell", "-b", "/bin/sh -c 'kill -TERM " + pid + " 2>/dev/null; :'"));
         CommandResult sent;

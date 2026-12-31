@@ -220,6 +220,44 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /**
+     * A program can close its terminal and go on. Before 3.7 tmux calls its pane dead at once, with
+     * no exit status. From 3.7 the pane stays alive until the program exits, and 3.8 names no process
+     * for it meanwhile. On every release the status the program ends with is the program's, and
+     * {@code terminate} still reaches it.
+     */
+    @Test
+    void aProgramThatClosedItsTerminalIsFollowedToItsEnd(Server server) throws Exception {
+        Path go = directory.resolve("go");
+        String closed = "trap '' HUP; exec </dev/null >/dev/null 2>&1; ";
+        boolean deadAtOnce = !server.version().atLeast(new TmuxVersion(3, 7, ""));
+        ProgramExit meanwhile = deadAtOnce
+                ? new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING)
+                : new ProgramExit.TimedOut();
+        ProgramSpec leaves = ProgramSpec.builder("sh")
+                .args("-c", closed + "until [ -e \"$1\" ]; do sleep 0.1; done; exit 3", "sh", go.toString())
+                .build();
+        try (Program program = server.startProgram(leaves)) {
+            assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
+            assertEquals(meanwhile, program.awaitExit(Duration.ZERO));
+
+            Files.createFile(go);
+
+            assertTrue(
+                    Await.until(() -> new ProgramExit.Exited(3).equals(lookOnce(program))),
+                    "the program's own exit status was reported");
+        }
+        try (Program program = server.startProgram(sh(closed + "exec sleep 120"))) {
+            assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
+            assertEquals(meanwhile, program.awaitExit(Duration.ZERO));
+
+            assertEquals(
+                    OptionalInt.of(15),
+                    assertInstanceOf(ProgramExit.Signalled.class, program.terminate(WAIT))
+                            .number());
+        }
+    }
+
     /** Something else respawning the pane starts a process whose end is not the program's. */
     @Test
     void anotherProcessInThePaneIsNotReportedAsTheProgram(Server server) throws Exception {
@@ -337,6 +375,28 @@ final class ProgramIntegrationTest {
         Files.writeString(file, "#!/bin/sh\n" + script + "\n");
         assertTrue(file.toFile().setExecutable(true));
         return file;
+    }
+
+    /**
+     * Whether tmux has seen the program's terminal close: the pane is dead before 3.7, and names no
+     * process on 3.8. In between nothing shows it, and the pane reads the same before and after.
+     */
+    private static boolean terminalClosed(Program program) {
+        TmuxVersion running = program.pane().server().version();
+        if (!running.atLeast(new TmuxVersion(3, 7, ""))) {
+            return program.pane().expand("#{pane_dead}").equals("1");
+        }
+        return !running.atLeast(new TmuxVersion(3, 8, ""))
+                || program.pane().expand("#{pane_pid}").isEmpty();
+    }
+
+    private static ProgramExit lookOnce(Program program) {
+        try {
+            return program.awaitExit(Duration.ZERO);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
     }
 
     private static List<PaneId> paneIds(Server server) {

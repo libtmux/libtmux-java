@@ -38,6 +38,17 @@ final class ProgramTest {
         assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,,,,42"));
     }
 
+    /**
+     * tmux 3.8 names no process either for a pane whose program closed its terminal and goes on, and
+     * does not call that pane dead until the program has exited.
+     */
+    @Test
+    void aLivePaneThatNamesNoProcessIsStillTheProgramWhenThePaneRecordedItsProcess() {
+        assertNull(Program.exitOf(PANE, "42", "%3,0,,,,42"));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,43"));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,"));
+    }
+
     /** A replacement that has ended left its own exit status in the pane, and its own process in the record. */
     @Test
     void aDeadPaneThatRecordedAnotherProcessOrNoneIsNotTheProgram() {
@@ -46,7 +57,6 @@ final class ProgramTest {
         assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,,15,43"));
         assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,"));
         assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,42,43"));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,0,,,,42"));
     }
 
     @Test

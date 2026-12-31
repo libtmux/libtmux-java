@@ -259,6 +259,16 @@ no process at all, and is `PROCESS_REPLACED` too. The hook is an option of the
 pane like any other: something that unsets it and then respawns the pane is
 not detected.
 
+3.8 prints `pane_pid` only while the pane's terminal is open, and calls a pane
+dead only once the terminal has closed and the exit status is recorded
+([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2255-L2267)).
+A program that closed its terminal, ignored `SIGHUP` and kept running read as
+`pane_dead` 0 with no `pane_pid` on 3.8, where 3.7 and 3.7c still named its
+process and 3.3a and 3.6 called the pane dead with no status. `Program` reads
+the option for that pane as well, so on 3.8 the program is still running and
+not `PROCESS_REPLACED`, and `Program.terminate` tests the option when the pane
+names no process.
+
 `display-message -p -t` on a pane that no longer exists does not fail on 3.3a,
 3.4 or 3.8: it expands the format against nothing and prints empty fields. A
 read of a program's state therefore asks for `pane_id` as well and compares it.

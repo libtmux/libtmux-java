@@ -416,7 +416,9 @@ final class PaneWaitTest {
     /**
      * With a client attached, tmux reads an {@code if-shell} whose target pane is gone against that
      * client's pane. So the test that guards the signal names the program's pane before its process:
-     * a pane that only holds a process of the same number is not the program's.
+     * a pane that only holds a process of the same number is not the program's. The process is the
+     * one the pane names, or the one it recorded when it names none, as tmux 3.8 does once the
+     * program has closed its terminal.
      */
     @Test
     void terminateSignalsOnlyBehindATestOfTheProgramsPaneAndProcess() throws InterruptedException {
@@ -434,7 +436,8 @@ final class PaneWaitTest {
                             "-F",
                             "-t",
                             "%1",
-                            "#{&&:#{==:#{pane_id},%1},#{&&:#{==:#{pane_pid},11},"
+                            "#{&&:#{==:#{pane_id},%1},#{&&:#{||:#{==:#{pane_pid},11},"
+                                    + "#{&&:#{==:#{pane_pid},},#{==:#{@libtmux-program-pid},11}}},"
                                     + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
                     sent.subList(0, 5));
             // The double splits a command that is quoted twice, so the signal is looked for among its words.
