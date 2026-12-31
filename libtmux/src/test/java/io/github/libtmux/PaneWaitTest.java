@@ -332,6 +332,54 @@ final class PaneWaitTest {
         }
     }
 
+    /**
+     * A pane can be dead with no exit status: tmux marks it dead when its terminal closes and records
+     * the status when it reaps the child, and some builds lose that. The wait says so once the status
+     * has had its moment to arrive, instead of holding the caller to the deadline.
+     */
+    @Test
+    void aDeadPaneWithNoExitStatusIsReportedAsMissingItAfterAMoment() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+            tmux.programState = "%1,1,11,,";
+
+            long started = System.nanoTime();
+            ProgramExit ended = Program.awaitExit(pane, "11", Duration.ofSeconds(30));
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
+
+            assertEquals(new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING), ended);
+            assertTrue(took.compareTo(Duration.ofMillis(400)) > 0, "the status was given no time to arrive: " + took);
+            assertTrue(took.compareTo(Duration.ofSeconds(10)) < 0, "a missing status held the wait for " + took);
+        }
+    }
+
+    /** The program has ended, so a deadline that arrives first is not the program still running. */
+    @Test
+    void aDeadlineThatFindsThePaneDeadDoesNotReportARunningProgram() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+            tmux.programState = "%1,1,11,,";
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
+                    Program.awaitExit(pane, "11", Duration.ofMillis(100)));
+        }
+    }
+
+    @Test
+    void anExitStatusRecordedJustAfterThePaneDiedIsReported() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+            tmux.programState = "%1,1,11,,";
+            tmux.programStateAfterReads(2, "%1,1,11,7,");
+
+            assertEquals(new ProgramExit.Exited(7), Program.awaitExit(pane, "11", Duration.ofSeconds(30)));
+        }
+    }
+
     // ------------------------------------------------------------------------------- fixtures
 
     /**
@@ -349,6 +397,16 @@ final class PaneWaitTest {
         private volatile @Nullable List<String> screen;
         private volatile int screenChangesAfter = Integer.MAX_VALUE;
         private volatile List<String> screenAfterwards = List.of();
+        private final AtomicInteger programReads = new AtomicInteger();
+        private volatile @Nullable String programState;
+        private volatile int programStateChangesAfter = Integer.MAX_VALUE;
+        private volatile String programStateAfterwards = "";
+
+        /** What a program's pane answers once it has been asked this many times. */
+        void programStateAfterReads(int reads, String state) {
+            programStateChangesAfter = reads;
+            programStateAfterwards = state;
+        }
 
         /** What the pane shows once it has been read this many times, so output can arrive mid-wait. */
         void screenAfterReads(int reads, List<String> lines) {
@@ -380,6 +438,11 @@ final class PaneWaitTest {
                 case "display-message" -> {
                     if (argv.size() == 3 && argv.get(2).equals("#{pid}")) {
                         liveness.incrementAndGet();
+                    }
+                    String program = programState;
+                    if (program != null && argv.getLast().contains("pane_dead_status")) {
+                        boolean changed = programReads.incrementAndGet() > programStateChangesAfter;
+                        yield new CommandResult(0, List.of(changed ? programStateAfterwards : program), List.of());
                     }
                     yield new CommandResult(0, List.of(row("4242", "3.6", "1790000000")), List.of());
                 }

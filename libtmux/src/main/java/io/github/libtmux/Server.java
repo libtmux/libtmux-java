@@ -138,6 +138,14 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@link #newSession}, {@link #killSession}, {@link #killServer}, {@link #lock}
  *
+ * <p><strong>Running a program.</strong> Run an executable and its arguments, which no shell reads,
+ * in a session made for it, and get back its exit status or signal and what it drew. One call runs
+ * it to its end and removes the session; the other returns a {@link Program} to wait on, read, send
+ * input to and stop, which removes the session when closed. Sessions that were already there are left
+ * alone.
+ *
+ * <p>{@link #runProgram}, {@link #startProgram}
+ *
  * <p><strong>Options, hooks, and environment.</strong> These return a handle on what tmux keeps for
  * the whole server: the options it keeps once per server, the session options every session inherits
  * unless it sets its own, the hooks every session inherits, and the environment every new process is
@@ -300,6 +308,76 @@ public final class Server implements AutoCloseable {
         SessionId id =
                 SessionLookup.named(this, name).orElseThrow(() -> new TargetGoneException("no session named " + name));
         run(List.of("kill-session", "-t", id.value()));
+    }
+
+    /**
+     * Starts a program in a new session that the returned handle owns.
+     *
+     * <p>The session is detached and holds one pane, which runs the program and nothing else. tmux
+     * keeps that pane when the program ends, so its exit status is there for a wait that starts
+     * late. Sessions, windows and clients already on the server are not touched.
+     *
+     * <pre>{@code
+     * // Given: Server server
+     * try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+     *     program.pane().sendLine("hello");
+     *     ProgramExit exit = program.terminate(Duration.ofSeconds(5));
+     * }
+     * }</pre>
+     *
+     * @param spec the executable, its arguments, and where and how it runs
+     * @return the program's owner; close it to remove the session
+     * @throws ServerUnavailableException if no daemon is running, since a program's session is not
+     *     what starts one
+     * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
+     *     session is made
+     * @throws LibTmuxException if tmux refuses to make the session or to start the program in it;
+     *     the session is removed again
+     */
+    @Operation(Kind.LIFECYCLE)
+    public Program startProgram(ProgramSpec spec) {
+        return Program.start(this, spec);
+    }
+
+    /**
+     * Runs a program to its end, and returns how it ended and what it drew.
+     *
+     * <p>As {@link #startProgram}, then a wait, a read of the screen, and the session's removal. A
+     * program still running at the deadline is reported as {@link ProgramExit.TimedOut} with the
+     * screen it had drawn, and removing its session hangs up its terminal. An interrupt removes the
+     * session as well.
+     *
+     * <pre>{@code
+     * // Given: Server server
+     * ProgramSpec spec = ProgramSpec.builder("git").args("status", "--short").build();
+     * ProgramResult result = server.runProgram(spec, Duration.ofSeconds(30));
+     * if (result.exit() instanceof ProgramExit.Exited exited && exited.status() == 0) {
+     *     List<String> changed = result.screen().rows();
+     * }
+     * }</pre>
+     *
+     * @param spec the executable, its arguments, and where and how it runs
+     * @param timeout how long to wait for the program to end
+     * @throws IllegalArgumentException if the timeout is negative; nothing is started
+     * @throws InterruptedException if this thread is interrupted while waiting
+     * @throws ServerUnavailableException if no daemon is running
+     * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
+     *     session is made
+     * @throws LibTmuxException if tmux refuses to start the program, or to read or remove its session
+     */
+    @Operation(Kind.WAIT)
+    public ProgramResult runProgram(ProgramSpec spec, Duration timeout) throws InterruptedException {
+        Objects.requireNonNull(spec, "spec");
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout is negative: " + timeout);
+        }
+        try (Program program = startProgram(spec)) {
+            ProgramExit exit = program.awaitExit(timeout);
+            boolean unreadable = exit instanceof ProgramExit.Unavailable gone
+                    && gone.reason() != ProgramExit.Unavailable.Reason.STATUS_MISSING;
+            return new ProgramResult(exit, unreadable ? new ProgramScreen(List.of(), false) : program.screen());
+        }
     }
 
     /**

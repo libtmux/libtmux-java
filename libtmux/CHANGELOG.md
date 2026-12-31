@@ -14,6 +14,20 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`Server.runProgram` and `Server.startProgram` run a program in a session of
+  its own and report how it ended.** `ProgramSpec` takes an executable and its
+  arguments as an argument array that no shell reads, so a space, a `$`, an
+  empty argument, a trailing `;` and an executable with no arguments reach the
+  program as given. `ProgramExit` tells an exit status from a signal,
+  `ProgramScreen` holds the newest rows within a row and a byte bound,
+  `Program.terminate` sends `SIGTERM`, and closing the `Program` removes only
+  the session it made. Works on every supported tmux, 3.3a included. The end
+  of the output of a program that exits right after writing can be missing
+  from the screen, on every supported tmux and more often before 3.7; the exit
+  status and the signal are exact. (#172)
+
 ## 0.1.5 — 2026-12-22
 
 No entries for `libtmux`.

@@ -1,0 +1,50 @@
+package io.github.libtmux;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import kotlin.annotations.jvm.ReadOnly;
+
+/**
+ * What a {@link Program} had drawn, bounded by its {@link ProgramSpec}.
+ *
+ * <p>These are terminal rows, not a byte stream: standard output and standard error share them, a
+ * line longer than the terminal is wide is several rows, and a program that redraws leaves only what
+ * it drew last.
+ *
+ * <p>The end of a program's output can be missing when the program exits right after writing it,
+ * on every supported tmux and more often before 3.7. tmux closes the terminal when it learns of the
+ * exit, and can learn of it before it has read everything the program wrote. The exit status and
+ * the signal are exact all the same. A program whose last lines matter writes them to a file, or
+ * stays until they have been read.
+ *
+ * @param rows the rows from oldest to newest, scrollback first, trailing blank rows dropped
+ * @param truncated whether older rows were left out to stay within {@link ProgramSpec#screenRows()}
+ *     or {@link ProgramSpec#screenBytes()}; rows tmux itself discarded past its
+ *     {@code history-limit} are not counted
+ */
+public record ProgramScreen(@ReadOnly List<String> rows, boolean truncated) {
+
+    public ProgramScreen {
+        rows = List.copyOf(rows);
+    }
+
+    /**
+     * The newest rows of a capture that fit both bounds, whole rows only.
+     *
+     * @param bytes the most UTF-8 bytes to keep, counting one for each row's line break; a newest
+     *     row longer than this leaves no rows
+     */
+    static ProgramScreen bounded(List<String> captured, int rows, int bytes) {
+        int from = captured.size();
+        long kept = 0;
+        while (from > 0 && captured.size() - from < rows) {
+            long next = kept + captured.get(from - 1).getBytes(StandardCharsets.UTF_8).length + 1;
+            if (next > bytes) {
+                break;
+            }
+            kept = next;
+            from--;
+        }
+        return new ProgramScreen(captured.subList(from, captured.size()), from > 0);
+    }
+}

@@ -146,3 +146,91 @@ same pane. A client must decode each pane's output as one continuous byte
 stream — a character cut between two pushes belongs to the push that finishes
 it, not the one that started it — rather than decoding each `%output` line on
 its own.
+
+## A pane command of one word goes to the default shell
+
+tmux runs a pane command of two or more words with `execvp`, and hands a
+command of one word to the default shell as `-c` text
+([`spawn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453),
+unchanged at 3.8). An executable with no arguments is one word, so a path that
+holds a space is split there and the pane exits 127. `Program` therefore
+always starts `/bin/sh -c 'exec "$@"' sh EXECUTABLE ARGUMENT...`, which is
+never one word, and `exec` leaves the executable as the pane's process. When
+`execvp` itself fails, tmux's child exits 1 with nothing on the screen; through
+`sh` the pane shows the shell's message and exits 126 or 127.
+
+## A program's last output can be lost
+
+When tmux reaps a pane's child, `server_child_exited` closes the pane's
+terminal unless `window_pane_destroy_ready` finds bytes waiting to be read
+([`server.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/server.c#L490-L513),
+[`window.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/window.c#L494-L516)).
+What the child wrote and tmux has not read by then is gone, and the check does
+not catch all of it. On 3.8, a pane kept by `remain-on-exit` whose program ran
+`seq 1 3000` and exited was dead, held its exit status and ended before line
+3000 in 15 of 600 runs, at lines from 1 to 2906. A program that printed `done`
+and exited showed nothing in 1 of 1000. A capture half a second later showed
+the same rows each time it was tried, so the output was gone and not late.
+
+Before 3.7 the check is weaker: 3.3a through 3.6b look for waiting bytes only
+when the pane is piped
+([`window.c` at 3.6b](https://github.com/tmux/tmux/blob/3.6b/window.c#L369-L384)),
+and 3.7 looks for every pane
+([`window.c` at 3.7](https://github.com/tmux/tmux/blob/3.7/window.c#L371-L384),
+[`CHANGES` at 3.7](https://github.com/tmux/tmux/blob/3.7/CHANGES?plain=1#L50)).
+Unpiped, the program that printed `done` showed nothing in 1 to 11 of 150 runs
+on each of 3.3a, 3.4, 3.5, 3.6 and 3.6b, and in none of 150 on 3.7, 3.7c and
+3.8.
+
+Below 3.7 `Program` therefore pipes the pane to `cat >/dev/null`, in the
+command group that starts the program, which puts those releases level with
+3.8: piped, `done` was missing in 1 of 1000 runs on 3.3a, and `seq 1 3000` was
+cut short in 4 of 600 on 3.3a and 6 of 600 on 3.6. tmux keeps one pipe per
+pane, so `Pane.pipeTo` on a program's pane takes the pipe's place and
+`Pane.stopPiping` removes it.
+
+`Program` does not close the gap that is left, on any release. The program is
+the pane's own process, which is what lets tmux report its exit status and its
+signal exactly, so nothing of the library's runs between the program's last
+write and its exit. Through `Server.runProgram`, a program that printed one
+line and exited 7 was reported as exiting 7 in each of 120 runs on 3.3a and on
+3.8, and its line was missing once on 3.3a. `ProgramScreen` says what can be
+missing, and the tests of `Program` read a file the program wrote, or a screen
+whose program stays until the test has seen its output there. The
+counts are from one Linux x86-64 machine that was busy with other work, so
+they show that the loss happens and not how often it does elsewhere.
+
+## A dead pane's exit status arrives separately, and can be lost
+
+`pane_dead` turns `1` when the pane's terminal closes, and `pane_dead_status`
+and `pane_dead_signal` are filled in when tmux reaps the child
+([`format.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/format.c#L1761-L1802)).
+The two come from different events, so a read can find the pane dead with both
+fields empty. `Program.awaitExit` keeps reading for 500 ms after the pane dies
+before it reports `STATUS_MISSING`.
+
+On a tmux built with utempter, as some distribution packages are, 3.3a through
+3.5 can lose the child's `SIGCHLD` while `utempter_remove_record` runs
+([`server-fn.c` at 3.5](https://github.com/tmux/tmux/blob/3.5/server-fn.c#L318-L330)),
+and the status then stays empty until another child of the server exits. 3.6
+sends itself the signal again afterwards
+([`server-fn.c` at 3.6](https://github.com/tmux/tmux/blob/3.6/server-fn.c#L320-L333)).
+This is read from the source and not reproduced: it needs a tmux built with
+utempter.
+
+`pane_dead_signal` is the signal's number where the platform has no
+`sys_signame`, as on Linux, and its name where it has
+([`tmux.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/tmux.c#L266-L277)).
+`ProgramExit.Signalled.number()` reads either.
+
+`pane_pid` still names the process of a dead pane up to 3.7c
+([`format.c` at 3.7c](https://github.com/tmux/tmux/blob/3.7c/format.c#L2283-L2290)),
+and is empty for one on 3.8
+([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2578-L2585)).
+`Program` compares `pane_pid` with the process it started, to refuse the end of
+a process that something else respawned in the pane. On 3.8 that comparison is
+possible only while the replacement runs.
+
+`display-message -p -t` on a pane that no longer exists does not fail on 3.3a,
+3.4 or 3.8: it expands the format against nothing and prints empty fields. A
+read of a program's state therefore asks for `pane_id` as well and compares it.

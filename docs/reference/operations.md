@@ -131,6 +131,11 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Pane` | `joinTo(io.github.libtmux.Window)` | MUTATION | Moves this pane into another window, splitting it. |
 | `io.github.libtmux.Pane` | `kill()` | MUTATION | Closes this pane. |
 | `io.github.libtmux.Pane` | `refresh()` | READ | Takes a new capture and returns this pane as it is now. |
+| `io.github.libtmux.Program` | `pane()` | CAPTURED | The program's pane, for sending input and for reads {@link #screen} does not cover. |
+| `io.github.libtmux.Program` | `awaitExit(java.time.Duration)` | WAIT | Waits for the program to end, and changes nothing. |
+| `io.github.libtmux.Program` | `terminate(java.time.Duration)` | MUTATION | Sends the program {@code SIGTERM}, then waits for it to end as {@link #awaitExit} does. |
+| `io.github.libtmux.Program` | `screen()` | READ | Reads what the program has drawn, within the bounds its {@link ProgramSpec} set. |
+| `io.github.libtmux.Program` | `close()` | LIFECYCLE | Removes the session this program runs in, and nothing else. |
 | `io.github.libtmux.Prompt` | `history()` | READ | What has been typed at the prompt, oldest first. |
 | `io.github.libtmux.Prompt` | `clear()` | MUTATION | Forgets what has been typed at the prompt. |
 | `io.github.libtmux.Server` | `newSession(java.lang.String)` | MUTATION | Creates a detached session and returns that exact session. |
@@ -138,6 +143,8 @@ Generated from `@Operation`-annotated methods by the operation-catalog Doclet; d
 | `io.github.libtmux.Server` | `newSession(io.github.libtmux.SessionSpec)` | MUTATION | Creates a session according to a spec, which may be reused across servers. |
 | `io.github.libtmux.Server` | `hasSession(java.lang.String)` | READ | Whether a session with this name exists. |
 | `io.github.libtmux.Server` | `killSession(java.lang.String)` | MUTATION | Ends the session with this name, and everything in it. |
+| `io.github.libtmux.Server` | `startProgram(io.github.libtmux.ProgramSpec)` | LIFECYCLE | Starts a program in a new session that the returned handle owns. |
+| `io.github.libtmux.Server` | `runProgram(io.github.libtmux.ProgramSpec, java.time.Duration)` | WAIT | Runs a program to its end, and returns how it ended and what it drew. |
 | `io.github.libtmux.Server` | `isAlive()` | READ | Whether the server is running and answering. |
 | `io.github.libtmux.Server` | `isAlive(java.time.Duration)` | READ | Whether the server is running and answering, within a deadline of the caller's choosing. |
 | `io.github.libtmux.Server` | `requireAlive()` | READ | Requires a running tmux daemon that answers the liveness probe. |

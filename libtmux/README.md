@@ -311,6 +311,30 @@ ran.exitStatus().getAsInt();   // → 3
 ran.output();                  // → [built]
 ```
 
+[`Server.runProgram`][server-runprogram] runs an executable and its arguments,
+which no shell reads, in a session made for it, and removes that session when
+the program ends. The result holds the exit status or the signal, and the rows
+the program drew:
+
+```java
+import io.github.libtmux.ProgramResult;
+import io.github.libtmux.ProgramSpec;
+import java.time.Duration;
+
+// Given: Server server
+ProgramSpec spec = ProgramSpec.builder("printf").args("%s\n", "two words", "$HOME").build();
+ProgramResult result = server.runProgram(spec, Duration.ofSeconds(30));
+
+result.exit();                 // → Exited[status=0]
+result.screen().rows();        // two words, then $HOME
+```
+
+[`Server.startProgram`][server-startprogram] returns a [`Program`][program] to
+wait on, read, send input to and stop while it runs. The screen is what tmux
+had read from the program. The end of the output of a program that exits right
+after writing can be missing from it, on every supported tmux and more often
+before 3.7, while the exit status and the signal are exact.
+
 ### [`io.github.libtmux.query`](https://github.com/libtmux/libtmux-java/tree/master/libtmux/src/main/java/io/github/libtmux/query): filters that run and print
 
 [`FilterExpr`][filterexpr] is a `Predicate` and also a value that prints itself,
@@ -565,13 +589,16 @@ rename.getAnnotation(io.github.libtmux.catalog.Operation.class).value();   // �
 [pane]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane/
 [pane-run]: https://libtmux.org/java/reference/io-github-libtmux-pane-pane-run/
 [pane_]: https://libtmux.org/java/reference/io-github-libtmux-pane_-pane_/
+[program]: https://libtmux.org/java/reference/io-github-libtmux-program-program/
 [reference]: https://libtmux.org/java/reference/
 [rowformat]: https://libtmux.org/java/reference/io-github-libtmux-format-rowformat-rowformat/
 [selections]: https://libtmux.org/java/reference/io-github-libtmux-query-selections-selections/
 [server]: https://libtmux.org/java/reference/io-github-libtmux-server-server/
 [server-killserver]: https://libtmux.org/java/reference/io-github-libtmux-server-server-killserver/
 [server-newsession]: https://libtmux.org/java/reference/io-github-libtmux-server-server-newsession/
+[server-runprogram]: https://libtmux.org/java/reference/io-github-libtmux-server-server-runprogram/
 [server-start]: https://libtmux.org/java/reference/io-github-libtmux-server-server-start/
+[server-startprogram]: https://libtmux.org/java/reference/io-github-libtmux-server-server-startprogram/
 [serverconfig]: https://libtmux.org/java/reference/io-github-libtmux-serverconfig-serverconfig/
 [servermirror]: https://libtmux.org/java/reference/io-github-libtmux-snapshot-servermirror-servermirror/
 [serversnapshot]: https://libtmux.org/java/reference/io-github-libtmux-snapshot-serversnapshot-serversnapshot/

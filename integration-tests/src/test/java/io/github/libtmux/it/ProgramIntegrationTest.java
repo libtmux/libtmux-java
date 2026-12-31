@@ -1,0 +1,274 @@
+package io.github.libtmux.it;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.libtmux.Pane;
+import io.github.libtmux.PaneId;
+import io.github.libtmux.Program;
+import io.github.libtmux.ProgramExit;
+import io.github.libtmux.ProgramResult;
+import io.github.libtmux.ProgramScreen;
+import io.github.libtmux.ProgramSpec;
+import io.github.libtmux.Server;
+import io.github.libtmux.Session;
+import io.github.libtmux.SessionId;
+import io.github.libtmux.TmuxVersion;
+import io.github.libtmux.junit5.TmuxExtension;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * A program run in a session of its own on the tmux of the lane: its arguments arrive as given, its
+ * end is reported as an exit status or a signal, and removing it leaves the fixture's session alone.
+ *
+ * <p>A program here that is checked after it has ended writes to a file, and a program whose screen
+ * is read stays until the test has seen its output there. tmux can notice an exit before it has read
+ * the program's last bytes, so the screen of a program that wrote and exited at once is not
+ * something a test can assert on.
+ */
+@ExtendWith(TmuxExtension.class)
+final class ProgramIntegrationTest {
+
+    private static final Duration WAIT = Duration.ofSeconds(20);
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void anExitStatusOfSevenIsReportedAsSeven(Server server) throws Exception {
+        ProgramResult result = server.runProgram(sh("exit 7"), WAIT);
+
+        assertEquals(new ProgramExit.Exited(7), result.exit());
+    }
+
+    /** {@code exit 143} is what a shell reports for SIGTERM, and is not one. */
+    @Test
+    void aSignalIsReportedAsTheSignalAndNotAsAnExitStatus(Server server) throws Exception {
+        ProgramExit signalled = server.runProgram(sh("kill -TERM $$"), WAIT).exit();
+        ProgramExit returned = server.runProgram(sh("exit 143"), WAIT).exit();
+
+        assertEquals(
+                OptionalInt.of(15),
+                assertInstanceOf(ProgramExit.Signalled.class, signalled).number());
+        assertEquals(new ProgramExit.Exited(143), returned);
+    }
+
+    /** The test watches the pane die with a read of its own, so the program's one look comes after. */
+    @Test
+    void aProgramThatEndsBeforeTheFirstWaitIsStillReported(Server server) throws Exception {
+        try (Program program = server.startProgram(sh("exit 3"))) {
+            assertTrue(
+                    Await.until(
+                            () -> program.pane().expand("#{pane_dead_status}").equals("3")),
+                    "the program ended");
+
+            assertEquals(new ProgramExit.Exited(3), program.awaitExit(Duration.ZERO));
+        }
+    }
+
+    @Test
+    void closingRemovesTheProgramsPaneAndLeavesTheSessionThatWasThere(Server server) {
+        List<SessionId> before = server.sessions().stream().map(Session::id).toList();
+        assertFalse(before.isEmpty(), "the fixture starts with a session");
+        PaneId pane;
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            pane = program.pane().id();
+            assertTrue(paneIds(server).contains(pane), "the program's pane exists while it is open");
+            assertEquals(before.size() + 1, server.sessions().size(), "the program runs in a session of its own");
+        }
+
+        assertFalse(paneIds(server).contains(pane), "the program's pane is gone");
+        assertEquals(before, server.sessions().stream().map(Session::id).toList());
+    }
+
+    /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */
+    @Test
+    void argumentsReachTheProgramAsGiven(Server server) throws Exception {
+        List<String> given =
+                List.of("two words", "$HOME", "", "ends;", "#{pane_id}", "it's \"quoted\"", "-x", "~", "last");
+        Path received = directory.resolve("received");
+        Path receiver = executable("receiver", "out=$1; shift; printf '<%s>\\n' \"$@\" > \"$out\"");
+        ProgramSpec spec = ProgramSpec.builder(receiver.toString())
+                .args(received.toString())
+                .args(given)
+                .build();
+
+        ProgramResult result = server.runProgram(spec, WAIT);
+
+        assertEquals(new ProgramExit.Exited(0), result.exit());
+        assertEquals(given.stream().map(argument -> "<" + argument + ">").toList(), Files.readAllLines(received));
+    }
+
+    /** tmux gives a pane command of one word to the default shell, which would split this path at its space. */
+    @Test
+    void aLoneExecutableRunsAsAProgramAndNotAsAShellCommand(Server server) throws Exception {
+        Path worker = executable("worker task", "printf '%s arguments\\n' \"$#\" > \"$0.ran\"; exit 31");
+
+        ProgramResult result =
+                server.runProgram(ProgramSpec.builder(worker.toString()).build(), WAIT);
+
+        assertEquals(new ProgramExit.Exited(31), result.exit());
+        assertEquals(List.of("0 arguments"), Files.readAllLines(directory.resolve("worker task.ran")));
+    }
+
+    /** tmux's own child exits 1 when it cannot run a program; the shell's statuses say which step failed. */
+    @Test
+    void aProgramThatCannotStartEndsWithTheShellsStatus(Server server) throws Exception {
+        ProgramResult missing =
+                server.runProgram(ProgramSpec.builder("no-such-program-here").build(), WAIT);
+        ProgramResult nowhere = server.runProgram(
+                ProgramSpec.builder("true").in(directory.resolve("absent")).build(), WAIT);
+
+        assertEquals(new ProgramExit.Exited(127), missing.exit());
+        assertEquals(new ProgramExit.Exited(125), nowhere.exit());
+    }
+
+    /** The receipt is written under a relative name, so where it lands is the directory the program had. */
+    @Test
+    void theProgramStartsInItsDirectoryWithItsEnvironment(Server server) throws Exception {
+        ProgramSpec spec = ProgramSpec.builder("sh")
+                .args("-c", "printf '%s\\n' \"$RECEIPT\" > receipt")
+                .in(directory)
+                .env("RECEIPT", "kept $as given")
+                .build();
+
+        ProgramResult result = server.runProgram(spec, WAIT);
+
+        assertEquals(new ProgramExit.Exited(0), result.exit());
+        assertEquals(List.of("kept $as given"), Files.readAllLines(directory.resolve("receipt")));
+    }
+
+    /** Each program stays up after its fifty lines, so they are on the screen before it is read. */
+    @Test
+    void theScreenKeepsItsNewestRowsWithinBothBounds(Server server) {
+        ProgramScreen whole = shown(server, fiftyLines().build());
+
+        assertEquals(50, whole.rows().size());
+        assertFalse(whole.truncated());
+        assertEquals(
+                new ProgramScreen(List.of("46", "47", "48", "49", "50"), true),
+                shown(server, fiftyLines().screenRows(5).build()));
+        assertEquals(
+                new ProgramScreen(List.of("49", "50"), true),
+                shown(server, fiftyLines().screenBytes(6).build()));
+    }
+
+    /** The program stays until a second reader has seen its line on a screen, and only then exits. */
+    @Test
+    void aRunReturnsTheScreenAsItWasWhenTheProgramEnded(Server server) throws Exception {
+        Path seen = directory.resolve("seen");
+        ProgramSpec spec = ProgramSpec.builder("sh")
+                .args("-c", "echo drawn; until [ -e \"$1\" ]; do sleep 0.1; done; exit 4", "sh", seen.toString())
+                .build();
+        CompletableFuture<Boolean> drawn = CompletableFuture.supplyAsync(() -> {
+            boolean onAScreen = Await.until(() ->
+                    server.panes().stream().anyMatch(pane -> pane.capture().contains("drawn")));
+            try {
+                Files.createFile(seen);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+            return onAScreen;
+        });
+
+        ProgramResult result = server.runProgram(spec, WAIT);
+
+        assertTrue(drawn.get(), "the line was on the program's screen while it ran");
+        assertEquals(new ProgramResult(new ProgramExit.Exited(4), new ProgramScreen(List.of("drawn"), false)), result);
+    }
+
+    /**
+     * Before 3.7 tmux looks for a program's unread output only when the pane is piped, so the pane is
+     * piped there and nowhere else.
+     */
+    @Test
+    void theProgramsPaneIsPipedOnlyWhereTmuxNeedsThePipe(Server server) {
+        boolean looksAtEveryPane = server.version().atLeast(new TmuxVersion(3, 7, ""));
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            assertEquals(looksAtEveryPane ? "0" : "1", program.pane().expand("#{pane_pipe}"));
+        }
+    }
+
+    @Test
+    void aWaitThatTimesOutLeavesTheProgramRunningAndTerminateEndsIt(Server server) throws Exception {
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            assertEquals(new ProgramExit.TimedOut(), program.awaitExit(Duration.ofMillis(300)));
+            program.pane().sendLine("still here");
+            assertTrue(
+                    Await.until(() -> program.screen().rows().contains("still here")), "the program echoed its input");
+
+            ProgramExit ended = program.terminate(WAIT);
+
+            assertEquals(
+                    OptionalInt.of(15),
+                    assertInstanceOf(ProgramExit.Signalled.class, ended).number());
+            assertEquals(ended, program.terminate(WAIT), "a program that has ended is reported, not signalled again");
+        }
+    }
+
+    /** Something else respawning the pane starts a process whose end is not the program's. */
+    @Test
+    void anotherProcessInThePaneIsNotReportedAsTheProgram(Server server) throws Exception {
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            program.pane().respawn("sleep", "600");
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED),
+                    program.awaitExit(WAIT));
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED),
+                    program.terminate(WAIT),
+                    "the other process is not signalled");
+            assertEquals("0", program.pane().expand("#{pane_dead}"));
+        }
+    }
+
+    @Test
+    void aPaneClosedUnderTheProgramIsReportedAsGone(Server server) throws Exception {
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            program.pane().kill();
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE), program.awaitExit(WAIT));
+        }
+    }
+
+    private static ProgramSpec sh(String script) {
+        return ProgramSpec.builder("sh").args("-c", script).build();
+    }
+
+    private static ProgramSpec.Builder fiftyLines() {
+        return ProgramSpec.builder("sh").args("-c", "i=1; while [ $i -le 50 ]; do echo $i; i=$((i+1)); done; exec cat");
+    }
+
+    /** The screen of a program once its last line is on it, read while the program still runs. */
+    private static ProgramScreen shown(Server server, ProgramSpec spec) {
+        try (Program program = server.startProgram(spec)) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("50")), "the program drew its lines");
+            return program.screen();
+        }
+    }
+
+    private Path executable(String name, String script) throws Exception {
+        Path file = directory.resolve(name);
+        Files.writeString(file, "#!/bin/sh\n" + script + "\n");
+        assertTrue(file.toFile().setExecutable(true));
+        return file;
+    }
+
+    private static List<PaneId> paneIds(Server server) {
+        return server.panes().stream().map(Pane::id).toList();
+    }
+}
