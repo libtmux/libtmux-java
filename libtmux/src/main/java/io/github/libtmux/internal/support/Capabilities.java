@@ -269,6 +269,7 @@ public final class Capabilities {
                     new Command("pipe-pane", List.of("O")),
                     new Command("display-message", List.of("p")),
                     new Command("capture-pane", List.of("S")),
+                    new Command("if-shell", List.of("F")),
                     new Command("run-shell", List.of("b")),
                     new Command("kill-session", List.of())));
 

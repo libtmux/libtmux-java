@@ -270,6 +270,12 @@
           ]
         },
         {
+          "command": "if-shell",
+          "flags": [
+            "-F"
+          ]
+        },
+        {
           "command": "run-shell",
           "flags": [
             "-b"
