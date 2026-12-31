@@ -237,6 +237,51 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /**
+     * From 3.8 tmux names no process for a pane whose process has ended, so there the pane itself
+     * records which process each spawn started, and the replacement's exit status is not taken for
+     * the program's.
+     */
+    @Test
+    void aReplacementThatHasEndedIsNotReportedAsTheProgram(Server server) throws Exception {
+        ProgramExit.Unavailable replaced = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED);
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            program.pane().respawn("sh", "-c", "exit 9");
+            assertTrue(
+                    Await.until(
+                            () -> program.pane().expand("#{pane_dead_status}").equals("9")),
+                    "the replacement ended");
+
+            assertEquals(replaced, program.awaitExit(WAIT));
+            assertEquals(replaced, program.terminate(WAIT));
+        }
+    }
+
+    /**
+     * A respawn that names no command runs the pane's own command again, so the pane's command says
+     * nothing about whose process ended. Each run of this program exits with one more than the last.
+     */
+    @Test
+    void aSecondRunThatSomethingElseStartedIsNotReportedAsTheProgram(Server server) throws Exception {
+        Path runs = directory.resolve("runs");
+        ProgramSpec counting = ProgramSpec.builder("sh")
+                .args("-c", "echo run >> \"$1\"; exit $(($(wc -l < \"$1\")))", "sh", runs.toString())
+                .build();
+        try (Program program = server.startProgram(counting)) {
+            assertEquals(new ProgramExit.Exited(1), program.awaitExit(WAIT));
+
+            program.pane().respawn();
+            assertTrue(
+                    Await.until(
+                            () -> program.pane().expand("#{pane_dead_status}").equals("2")),
+                    "the second run ended");
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED),
+                    program.awaitExit(WAIT));
+        }
+    }
+
     @Test
     void aPaneClosedUnderTheProgramIsReportedAsGone(Server server) throws Exception {
         try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {

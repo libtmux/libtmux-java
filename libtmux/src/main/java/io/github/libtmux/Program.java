@@ -42,7 +42,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The pane keeps the program's exit status after it ends, so a program that finishes before the
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
- * to the program: after something else respawns the pane, its end is no longer this program's.
+ * to the program: after something else respawns the pane, its end is no longer this program's, and
+ * a wait reports {@link ProgramExit.Unavailable.Reason#PROCESS_REPLACED} whether the replacement
+ * still runs or has ended.
  *
  * @since 0.1.6
  */
@@ -66,7 +68,19 @@ public final class Program implements AutoCloseable {
      */
     private static final TmuxVersion EXIT_NOT_MISSED_SINCE = new TmuxVersion(3, 6, "");
 
-    private static final String STATE = "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal}";
+    /**
+     * The first release that names no process for a pane whose process has ended, and the first
+     * whose panes have a {@code pane-created} hook, which runs for every process started in the
+     * pane: "A dead pane's exit status arrives separately, and can be lost" in
+     * {@code docs/internals/tmux-behaviour.md}.
+     */
+    private static final TmuxVersion DEAD_PANE_NAMES_NO_PROCESS_SINCE = new TmuxVersion(3, 8, "");
+
+    /** Where the pane of such a release keeps the process that its latest spawn started. */
+    private static final String SPAWNED = "@libtmux-program-pid";
+
+    private static final String STATE =
+            "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal},#{" + SPAWNED + "}";
 
     /**
      * How long a pane may be dead with no exit status before the status is called missing.
@@ -117,13 +131,24 @@ public final class Program implements AutoCloseable {
         spawn.addAll(spec.arguments());
 
         try {
+            TmuxVersion running = server.version(daemon);
             List<List<String>> commands = new ArrayList<>(List.of(
                     holder.build().argv("#{session_id}"),
                     List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
                     // Empty, or tmux writes "Pane is dead" over the program's last rows.
-                    List.of("set-option", "-p", "-t", target, "remain-on-exit-format", ""),
-                    spawn));
-            if (!server.version(daemon).atLeast(UNREAD_OUTPUT_CHECKED_SINCE)) {
+                    List.of("set-option", "-p", "-t", target, "remain-on-exit-format", "")));
+            if (running.atLeast(DEAD_PANE_NAMES_NO_PROCESS_SINCE)) {
+                // Set before the program starts, so the program's own process is recorded as well.
+                commands.add(List.of(
+                        "set-hook",
+                        "-p",
+                        "-t",
+                        target,
+                        "pane-created",
+                        CommandStrings.stringify(List.of("set-option", "-p", "-F", SPAWNED, "#{pane_pid}"))));
+            }
+            commands.add(spawn);
+            if (!running.atLeast(UNREAD_OUTPUT_CHECKED_SINCE)) {
                 commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
             }
             commands.add(List.of("display-message", "-p", "-t", target, "#{pane_id},#{pane_pid}"));
@@ -249,8 +274,8 @@ public final class Program implements AutoCloseable {
      * @return how the program ended, or null while it is still running
      */
     static @Nullable ProgramExit exitOf(PaneId pane, String pid, String state) {
-        String[] fields = state.split(",", -1);
-        if (fields.length != 5) {
+        String[] fields = state.split(",", 6);
+        if (fields.length != 6) {
             throw new MalformedResponseException("tmux did not report the program's state: " + state);
         }
         // display-message does not fail on a pane that is gone: it expands the format against nothing.
@@ -258,8 +283,10 @@ public final class Program implements AutoCloseable {
             return new Unavailable(Reason.PANE_GONE);
         }
         boolean dead = fields[1].equals("1");
-        // tmux 3.8 reports no process for a dead pane, where earlier releases keep the last one.
-        if (!fields[2].equals(pid) && !(dead && fields[2].isEmpty())) {
+        // From 3.8 tmux names no process for a dead pane, where earlier releases keep the last one.
+        // There the pane's hook has recorded the process each spawn started, a replacement's too.
+        String process = dead && fields[2].isEmpty() ? fields[5] : fields[2];
+        if (!process.equals(pid)) {
             return new Unavailable(Reason.PROCESS_REPLACED);
         }
         if (!dead) {

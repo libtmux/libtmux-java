@@ -345,7 +345,7 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
             Pane pane = server.panes().get(0);
-            tmux.programState = "%1,1,11,,";
+            tmux.programState = "%1,1,11,,,";
 
             long started = System.nanoTime();
             ProgramExit ended = Program.awaitExit(pane, "11", Duration.ofSeconds(30));
@@ -363,7 +363,7 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
             Pane pane = server.panes().get(0);
-            tmux.programState = "%1,1,11,,";
+            tmux.programState = "%1,1,11,,,";
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
@@ -376,8 +376,8 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
             Pane pane = server.panes().get(0);
-            tmux.programState = "%1,1,11,,";
-            tmux.programStateAfterReads(2, "%1,1,11,7,");
+            tmux.programState = "%1,1,11,,,";
+            tmux.programStateAfterReads(2, "%1,1,11,7,,");
 
             assertEquals(new ProgramExit.Exited(7), Program.awaitExit(pane, "11", Duration.ofSeconds(30)));
         }
@@ -393,8 +393,8 @@ final class PaneWaitTest {
         tmux.version = "3.4";
         try (Server server = tmux.server()) {
             Pane pane = server.panes().get(0);
-            tmux.programState = "%1,1,11,,";
-            tmux.programStateAfterAJob = "%1,1,11,7,";
+            tmux.programState = "%1,1,11,,,";
+            tmux.programStateAfterAJob = "%1,1,11,7,,";
 
             assertEquals(new ProgramExit.Exited(7), Program.awaitExit(pane, "11", Duration.ofSeconds(30)));
             assertEquals(List.of(List.of("run-shell", "-b", "-t", "%1", "/bin/sh -c :")), tmux.jobs);
@@ -409,7 +409,7 @@ final class PaneWaitTest {
         tmux.version = version;
         try (Server server = tmux.server()) {
             Pane pane = server.panes().get(0);
-            tmux.programState = "%1,1,11,,";
+            tmux.programState = "%1,1,11,,,";
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),

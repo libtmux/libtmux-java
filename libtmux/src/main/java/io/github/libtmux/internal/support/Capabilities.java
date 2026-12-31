@@ -263,7 +263,8 @@ public final class Capabilities {
                     "Program.close"),
             List.of(
                     new Command("new-session", List.of()),
-                    new Command("set-option", List.of("p")),
+                    new Command("set-option", List.of("p", "F")),
+                    new Command("set-hook", List.of("p")),
                     new Command("respawn-pane", List.of("k")),
                     new Command("pipe-pane", List.of("O")),
                     new Command("display-message", List.of("p")),

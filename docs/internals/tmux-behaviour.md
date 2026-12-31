@@ -238,8 +238,26 @@ ended as `STATUS_MISSING` without the job and none of 300 with it.
 and is empty for one on 3.8
 ([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2578-L2585)).
 `Program` compares `pane_pid` with the process it started, to refuse the end of
-a process that something else respawned in the pane. On 3.8 that comparison is
-possible only while the replacement runs.
+a process that something else respawned in the pane. On 3.8 a dead pane alone
+does not say whose process ended: after `respawn-pane -k` with `sh -c 'exit 9'`
+in a program's pane, the pane reads dead with status 9 and no `pane_pid`, the
+same as a program that exited 9.
+
+3.8 is also the first release whose panes have a `pane-created` hook, and it
+runs for a respawn as well as for a new pane
+([`options-table.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/options-table.c#L2006-L2007),
+[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L104-L110),
+[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
+From 3.8 `Program` therefore sets that hook on its pane before it starts the
+program, to run `set-option -p -F @libtmux-program-pid '#{pane_pid}'`. The
+option then holds the process of the pane's latest spawn after that process
+has ended, and a dead pane whose option is not the program's process is
+`PROCESS_REPLACED`, a respawn that named no command included. In 200 respawns
+with a command that exited at once, the option held the new process each time
+it was read after the respawn. A dead pane whose option has been unset names
+no process at all, and is `PROCESS_REPLACED` too. The hook is an option of the
+pane like any other: something that unsets it and then respawns the pane is
+not detected.
 
 `display-message -p -t` on a pane that no longer exists does not fail on 3.3a,
 3.4 or 3.8: it expands the format against nothing and prints empty fields. A

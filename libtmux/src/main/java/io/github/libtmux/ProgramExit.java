@@ -78,9 +78,8 @@ public sealed interface ProgramExit {
             /** The pane is gone: something closed it, or the program was closed. */
             PANE_GONE,
             /**
-             * The pane holds a different process, so its end is not this program's. tmux 3.8 no
-             * longer names the process of a pane whose process has ended, so there a replacement
-             * is told from the program only while the replacement runs.
+             * Something else respawned the pane, so the process it holds, or the one that ended
+             * in it, is not this program. Its exit status and signal are not reported.
              */
             PROCESS_REPLACED,
             /**

@@ -235,6 +235,13 @@
         {
           "command": "set-option",
           "flags": [
+            "-p",
+            "-F"
+          ]
+        },
+        {
+          "command": "set-hook",
+          "flags": [
             "-p"
           ]
         },
