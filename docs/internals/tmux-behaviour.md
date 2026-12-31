@@ -222,11 +222,24 @@ had no status two seconds after the pane died, and each had it after one
 `run-shell -b true`.
 
 `Program.awaitExit` therefore has a tmux before 3.6 run one job,
-`run-shell -b '/bin/sh -c :'`, the first time it finds the pane dead with no
-status. One job is enough: tmux marks the pane dead after
-`utempter_remove_record` has returned, so a child that exits later is seen in
-the ordinary way. Through `Server.runProgram` on that build, 3 of 150 programs
-ended as `STATUS_MISSING` without the job and none of 300 with it.
+`run-shell -b -t PANE '/bin/sh -c :'`, the first time a wait finds the pane
+dead with no status. It is sent once for a program, however many waits follow:
+tmux marks the pane dead after `utempter_remove_record` has returned, so a
+child that exits later is seen in the ordinary way. Through `Server.runProgram`
+on that build, 3 of 150 programs ended as `STATUS_MISSING` without the job and
+none of 300 with it. The registry records the repair as `program-exit-missed`,
+and the pipe below 3.7 as `program-output-unread-at-exit`.
+
+A test can count those jobs on 3.5 only. That release runs a job through the
+session's `default-shell`
+([`job.c` at 3.5](https://github.com/tmux/tmux/blob/3.5/job.c#L94-L99)), where
+3.3a and 3.4 run `/bin/sh`
+([`job.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/job.c#L153)), as
+3.5a and later do again for `run-shell`
+([`job.c` at 3.5a](https://github.com/tmux/tmux/blob/3.5a/job.c#L96-L106)).
+With `default-shell` set to a script that appends a line and runs `/bin/sh`,
+three `run-shell -b` jobs left three lines on 3.5 and none on 3.3a, 3.4, 3.5a,
+3.6, 3.6b, 3.7 and 3.8.
 
 `pane_dead_signal` is the signal's number where the platform has no
 `sys_signame`, as on Linux, and its name where it has

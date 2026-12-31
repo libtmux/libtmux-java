@@ -258,6 +258,43 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /**
+     * A program that closes its terminal and stays is, before 3.7, a dead pane with no exit status,
+     * which is what has a tmux before 3.6 run a job to collect an exit it missed. tmux 3.5 runs a job
+     * through the session's {@code default-shell}, so there a shell that counts its runs sees each
+     * job. Every other release runs it through {@code /bin/sh}, where nothing counts.
+     */
+    @Test
+    void theJobThatCollectsAMissedExitIsSentOnceForAProgram(Server server) throws Exception {
+        Path runs = directory.resolve("runs");
+        Path counting = executable("counting-shell", "echo run >> \"" + runs + "\"\nexec /bin/sh \"$@\"");
+        TmuxVersion running = server.version();
+        boolean deadAtOnce = !running.atLeast(new TmuxVersion(3, 7, ""));
+        boolean counted = running.sameRelease(new TmuxVersion(3, 5, ""));
+        ProgramExit looked = deadAtOnce
+                ? new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING)
+                : new ProgramExit.TimedOut();
+        try (Program program = server.startProgram(sh("trap '' HUP; exec sleep 120 </dev/null >/dev/null 2>&1"))) {
+            String session = program.pane().expand("#{session_id}");
+            assertTrue(server.cmd("set-option", "-t", session, "default-shell", counting.toString())
+                    .succeeded());
+            assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
+
+            for (int look = 0; look < 3; look++) {
+                assertEquals(looked, program.awaitExit(Duration.ZERO));
+            }
+            ProgramExit ended = program.terminate(WAIT);
+
+            assertEquals(
+                    OptionalInt.of(15),
+                    assertInstanceOf(ProgramExit.Signalled.class, ended).number());
+            // The job that collects the exit, and the one that carried the signal.
+            int jobs = counted ? 2 : 0;
+            assertTrue(Await.until(() -> lines(runs) >= jobs), "the jobs ran");
+            assertEquals(jobs, lines(runs));
+        }
+    }
+
     /** Something else respawning the pane starts a process whose end is not the program's. */
     @Test
     void anotherProcessInThePaneIsNotReportedAsTheProgram(Server server) throws Exception {
@@ -396,6 +433,14 @@ final class ProgramIntegrationTest {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
+        }
+    }
+
+    private static int lines(Path file) {
+        try {
+            return Files.exists(file) ? Files.readAllLines(file).size() : 0;
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
     }
 

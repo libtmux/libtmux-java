@@ -272,6 +272,53 @@ public final class Capabilities {
                     new Command("run-shell", List.of("b")),
                     new Command("kill-session", List.of())));
 
+    /**
+     * tmux looks for a program's unread output only when its pane is piped: "A program's last output
+     * can be lost" in {@code docs/internals/tmux-behaviour.md}.
+     *
+     * @since 0.1.6
+     */
+    public static final Workaround PROGRAM_OUTPUT_UNREAD_AT_EXIT = new Workaround(
+            "program-output-unread-at-exit",
+            "A program's last output is not looked for",
+            "Before 3.7, tmux looks for output it has not read from a program that has exited only when"
+                    + " the pane is piped, so a program's pane is piped to cat >/dev/null. The end of the"
+                    + " output can still be missing, on every release.",
+            List.of(
+                    new TmuxVersion(3, 3, "a"),
+                    new TmuxVersion(3, 4, ""),
+                    new TmuxVersion(3, 5, ""),
+                    new TmuxVersion(3, 5, "a"),
+                    new TmuxVersion(3, 6, ""),
+                    new TmuxVersion(3, 6, "a"),
+                    new TmuxVersion(3, 6, "b")),
+            new TmuxVersion(3, 7, ""),
+            Handling.REPAIR,
+            List.of("Server.startProgram", "Server.runProgram"),
+            List.of(new Command("pipe-pane", List.of("O"))));
+
+    /**
+     * tmux built with utempter can miss a program's exit: "A dead pane's exit status arrives
+     * separately, and can be lost" in {@code docs/internals/tmux-behaviour.md}.
+     *
+     * @since 0.1.6
+     */
+    public static final Workaround PROGRAM_EXIT_MISSED = new Workaround(
+            "program-exit-missed",
+            "A program's exit can be missed",
+            "Before 3.6, a tmux built with utempter can miss a program's exit and record its status only"
+                    + " when another of its children ends, so the first wait that finds a program's pane"
+                    + " dead with no status has tmux run one sh job, once for the program.",
+            List.of(
+                    new TmuxVersion(3, 3, "a"),
+                    new TmuxVersion(3, 4, ""),
+                    new TmuxVersion(3, 5, ""),
+                    new TmuxVersion(3, 5, "a")),
+            new TmuxVersion(3, 6, ""),
+            Handling.REPAIR,
+            List.of("Program.awaitExit", "Program.terminate", "Server.runProgram"),
+            List.of(new Command("run-shell", List.of("b"))));
+
     public static final Workaround RUN_SHELL_OUTPUT_IN_COPY_MODE = new Workaround(
             "run-shell-output-in-copy-mode",
             "run-shell output goes to the pane",
@@ -339,7 +386,9 @@ public final class Capabilities {
             RUN_SHELL_OUTPUT_IN_COPY_MODE,
             BREAK_PANE_MISNAMES_WINDOWS,
             SPLIT_WINDOW_PERCENT_SIZE,
-            NAME_SEPARATORS_REJECTED);
+            NAME_SEPARATORS_REJECTED,
+            PROGRAM_OUTPUT_UNREAD_AT_EXIT,
+            PROGRAM_EXIT_MISSED);
 
     /** Every capability the library gates, in manifest order. */
     public static List<Capability> capabilities() {

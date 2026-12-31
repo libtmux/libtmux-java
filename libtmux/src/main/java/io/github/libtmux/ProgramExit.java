@@ -88,8 +88,8 @@ public sealed interface ProgramExit {
              *
              * <p>tmux before 3.7 also reports this for a program that closed its terminal and is
              * still running. A tmux before 3.6 built with utempter can miss a program's exit until
-             * another of the server's children ends; a wait has such a tmux run one, and reads the
-             * status it then records.
+             * another of the server's children ends; the first wait that finds no status has such
+             * a tmux run one, once for the program, and reads the status it then records.
              */
             STATUS_MISSING
         }

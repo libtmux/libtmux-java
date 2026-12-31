@@ -9,6 +9,7 @@ import io.github.libtmux.exception.MalformedResponseException;
 import io.github.libtmux.exception.ServerUnavailableException;
 import io.github.libtmux.exception.TargetGoneException;
 import io.github.libtmux.internal.CommandStrings;
+import io.github.libtmux.internal.support.Capabilities;
 import io.github.libtmux.snapshot.ServerSnapshot;
 import io.github.libtmux.transport.CommandResult;
 import java.time.Duration;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -54,21 +56,6 @@ public final class Program implements AutoCloseable {
     private static final String[] HOLDER = {"sleep", "2147483647"};
 
     /**
-     * The first release that looks for output it has not read before it closes the terminal of a
-     * program that has exited. Earlier releases look only when the pane is piped: "A program's last
-     * output can be lost" in {@code docs/internals/tmux-behaviour.md}.
-     */
-    private static final TmuxVersion UNREAD_OUTPUT_CHECKED_SINCE = new TmuxVersion(3, 7, "");
-
-    /**
-     * The first release that looks for an exited child again after it removes a pane's login record.
-     * An earlier release built with utempter can miss the program's exit there, and then records the
-     * exit status only when another of its children ends: "A dead pane's exit status arrives
-     * separately, and can be lost" in {@code docs/internals/tmux-behaviour.md}.
-     */
-    private static final TmuxVersion EXIT_NOT_MISSED_SINCE = new TmuxVersion(3, 6, "");
-
-    /**
      * The first release that names no process for a pane whose terminal has closed, and the first
      * whose panes have a {@code pane-created} hook, which runs for every process started in the
      * pane: "A dead pane's exit status arrives separately, and can be lost" in
@@ -96,6 +83,7 @@ public final class Program implements AutoCloseable {
     private final String pid;
     private final int screenRows;
     private final int screenBytes;
+    private final AtomicBoolean exitCollected = new AtomicBoolean();
     private boolean closed;
 
     /** The owner of the program that runs as process {@code pid} of {@code pane}, in {@code session}. */
@@ -149,7 +137,7 @@ public final class Program implements AutoCloseable {
                         CommandStrings.stringify(List.of("set-option", "-p", "-F", SPAWNED, "#{pane_pid}"))));
             }
             commands.add(spawn);
-            if (!running.atLeast(UNREAD_OUTPUT_CHECKED_SINCE)) {
+            if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
                 commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
             }
             commands.add(List.of("display-message", "-p", "-t", target, "#{pane_id},#{pane_pid}"));
@@ -195,9 +183,9 @@ public final class Program implements AutoCloseable {
      * <p>A deadline or an interrupt ends this wait only. The program keeps running until it ends,
      * {@link #terminate} stops it, or {@link #close} removes it.
      *
-     * <p>A tmux before 3.6 can miss a program's exit, so on one the wait has tmux run a single
-     * {@code sh} job when it finds the program's terminal closed and no exit status recorded. tmux
-     * records the status when that job ends.
+     * <p>A tmux before 3.6 can miss a program's exit. On one, the first wait that finds the program's
+     * terminal closed and no exit status recorded has tmux run a single {@code sh} job, once for the
+     * program however many waits follow. tmux records the status when that job ends.
      *
      * @param timeout how long to wait, tmux's own answers included; zero looks once
      * @return the exit status or signal, {@link ProgramExit.TimedOut} when the program is still
@@ -249,18 +237,19 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Has a tmux that can miss a program's exit run a child of its own.
+     * Has a tmux that can miss a program's exit run a child of its own, once for this program.
      *
      * <p>tmux collects every child that has exited when any one of them ends, so the job's end
-     * records the program's status. Once per wait is enough: tmux can miss an exit only before it
-     * marks the pane dead, and the pane is dead. The job is sh whatever the server's default shell
-     * is, and how it ends does not matter.
+     * records the program's status. One job is enough, whichever wait sends it: tmux can miss an
+     * exit only before it marks the pane dead, and the pane is dead. The job is sh whatever the
+     * server's default shell is, and how it ends does not matter.
      */
-    private static void collectExitIfMissed(Pane pane) {
-        Server server = pane.server();
-        if (!server.version(pane.snapshot()).atLeast(EXIT_NOT_MISSED_SINCE)) {
+    private void collectExitIfMissed(Pane bounded) {
+        if (Capabilities.PROGRAM_EXIT_MISSED.affects(server.version(bounded.snapshot()))
+                && exitCollected.compareAndSet(false, true)) {
             server.cmd(
-                    pane.snapshot(), List.of("run-shell", "-b", "-t", pane.id().value(), "/bin/sh -c :"));
+                    bounded.snapshot(),
+                    List.of("run-shell", "-b", "-t", bounded.id().value(), "/bin/sh -c :"));
         }
     }
 

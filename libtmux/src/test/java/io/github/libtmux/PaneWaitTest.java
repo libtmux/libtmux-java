@@ -397,18 +397,24 @@ final class PaneWaitTest {
         }
     }
 
-    /** One child is enough, and from 3.6 tmux looks again by itself. */
+    /**
+     * One child is enough for a program, however many waits find no status, and from 3.6 tmux looks
+     * again by itself.
+     */
     @ParameterizedTest
-    @CsvSource({"3.3a, 1", "3.5, 1", "3.6, 0", "3.6a, 0"})
-    void onlyATmuxThatCanMissAnExitRunsAChildAndOnlyOnce(String version, int jobs) throws InterruptedException {
+    @CsvSource({"3.3a, 1", "3.5, 1", "3.5a, 1", "3.6, 0", "3.6a, 0"})
+    void onlyATmuxThatCanMissAnExitRunsAChildAndOnlyOnceForAProgram(String version, int jobs)
+            throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         tmux.version = version;
         try (Server server = tmux.server()) {
             tmux.programState = "%1,1,11,,,";
+            Program program = program(server);
+            ProgramExit missing = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING);
 
-            assertEquals(
-                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
-                    program(server).awaitExit(Duration.ofMillis(200)));
+            assertEquals(missing, program.awaitExit(Duration.ofMillis(200)));
+            assertEquals(missing, program.awaitExit(Duration.ZERO));
+            assertEquals(missing, program.awaitExit(Duration.ofMillis(200)));
             assertEquals(jobs, tmux.jobs.size());
         }
     }

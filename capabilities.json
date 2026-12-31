@@ -392,6 +392,58 @@
         "3.7"
       ],
       "summary": "On 3.7, new-session, new-window, rename-session and rename-window reject a name that contains a colon or a period, so the library refuses it first."
+    },
+    {
+      "apis": [
+        "Server.startProgram",
+        "Server.runProgram"
+      ],
+      "commands": [
+        {
+          "command": "pipe-pane",
+          "flags": [
+            "-O"
+          ]
+        }
+      ],
+      "handling": "repair",
+      "id": "program-output-unread-at-exit",
+      "name": "A program's last output is not looked for",
+      "releases": [
+        "3.3a",
+        "3.4",
+        "3.5",
+        "3.5a",
+        "3.6",
+        "3.6a",
+        "3.6b"
+      ],
+      "summary": "Before 3.7, tmux looks for output it has not read from a program that has exited only when the pane is piped, so a program's pane is piped to cat >/dev/null. The end of the output can still be missing, on every release."
+    },
+    {
+      "apis": [
+        "Program.awaitExit",
+        "Program.terminate",
+        "Server.runProgram"
+      ],
+      "commands": [
+        {
+          "command": "run-shell",
+          "flags": [
+            "-b"
+          ]
+        }
+      ],
+      "handling": "repair",
+      "id": "program-exit-missed",
+      "name": "A program's exit can be missed",
+      "releases": [
+        "3.3a",
+        "3.4",
+        "3.5",
+        "3.5a"
+      ],
+      "summary": "Before 3.6, a tmux built with utempter can miss a program's exit and record its status only when another of its children ends, so the first wait that finds a program's pane dead with no status has tmux run one sh job, once for the program."
     }
   ]
 }
