@@ -11,6 +11,8 @@ import java.util.OptionalInt;
  * <p>Sealed, so a {@code switch} over it is checked for the case it forgot. An exit status and a
  * signal are different answers: a program that calls {@code exit 143} is {@link Exited}, and one
  * ended by {@code SIGTERM} is {@link Signalled}, where a shell would report 143 for both.
+ *
+ * @since 0.1.6
  */
 public sealed interface ProgramExit {
 

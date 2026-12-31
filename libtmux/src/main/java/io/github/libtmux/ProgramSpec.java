@@ -24,6 +24,8 @@ import org.jspecify.annotations.Nullable;
  * ProgramSpec spec = ProgramSpec.builder("printf").args("%s\n", "two words", "$HOME").build();
  * ProgramResult result = server.runProgram(spec, Duration.ofSeconds(10));
  * }</pre>
+ *
+ * @since 0.1.6
  */
 public final class ProgramSpec {
 

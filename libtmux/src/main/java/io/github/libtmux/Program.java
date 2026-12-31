@@ -43,6 +43,8 @@ import org.jspecify.annotations.Nullable;
  * <p>The pane keeps the program's exit status after it ends, so a program that finishes before the
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
  * to the program: after something else respawns the pane, its end is no longer this program's.
+ *
+ * @since 0.1.6
  */
 public final class Program implements AutoCloseable {
 

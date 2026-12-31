@@ -21,6 +21,7 @@ import kotlin.annotations.jvm.ReadOnly;
  * @param truncated whether older rows were left out to stay within {@link ProgramSpec#screenRows()}
  *     or {@link ProgramSpec#screenBytes()}; rows tmux itself discarded past its
  *     {@code history-limit} are not counted
+ * @since 0.1.6
  */
 public record ProgramScreen(@ReadOnly List<String> rows, boolean truncated) {
 

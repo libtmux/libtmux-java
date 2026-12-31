@@ -333,6 +333,7 @@ public final class Server implements AutoCloseable {
      *     session is made
      * @throws LibTmuxException if tmux refuses to make the session or to start the program in it;
      *     the session is removed again
+     * @since 0.1.6
      */
     @Operation(Kind.LIFECYCLE)
     public Program startProgram(ProgramSpec spec) {
@@ -364,6 +365,7 @@ public final class Server implements AutoCloseable {
      * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
      *     session is made
      * @throws LibTmuxException if tmux refuses to start the program, or to read or remove its session
+     * @since 0.1.6
      */
     @Operation(Kind.WAIT)
     public ProgramResult runProgram(ProgramSpec spec, Duration timeout) throws InterruptedException {

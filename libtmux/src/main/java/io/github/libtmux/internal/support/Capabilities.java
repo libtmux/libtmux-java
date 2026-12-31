@@ -222,6 +222,11 @@ public final class Capabilities {
             List.of("Pane.capture", "CaptureSpec.Builder.trimmingTrailingSpace"),
             List.of(new Command("capture-pane", List.of("T"))));
 
+    /**
+     * Arguments reach a program as given, with no shell between.
+     *
+     * @since 0.1.6
+     */
     public static final Capability PROGRAM_ARGV = new Capability(
             "program-argv",
             "Start a program from literal arguments",
@@ -234,6 +239,11 @@ public final class Capabilities {
             List.of("ProgramSpec.builder", "ProgramSpec.Builder.args", "Server.startProgram", "Server.runProgram"),
             List.of(new Command("respawn-pane", List.of("k"))));
 
+    /**
+     * A program is started, waited for, read, ended and cleaned up by one owner.
+     *
+     * @since 0.1.6
+     */
     public static final Capability PROGRAM_OWNED = new Capability(
             "program-owned",
             "Own a program to its end",
