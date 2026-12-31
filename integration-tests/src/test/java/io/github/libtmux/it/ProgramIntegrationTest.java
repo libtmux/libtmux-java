@@ -258,8 +258,10 @@ final class ProgramIntegrationTest {
         ProgramExit meanwhile = deadAtOnce
                 ? new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING)
                 : new ProgramExit.TimedOut();
+        // It ignores the hangup that closing sends, so it gives up by itself if nothing lets it go.
+        String untilLetGo = "n=0; until [ -e \"$1\" ]; do n=$((n + 1)); [ \"$n\" -le 1200 ] || exit 4; sleep 0.1; done";
         ProgramSpec leaves = ProgramSpec.builder("sh")
-                .args("-c", closed + "until [ -e \"$1\" ]; do sleep 0.1; done; exit 3", "sh", go.toString())
+                .args("-c", closed + untilLetGo + "; exit 3", "sh", go.toString())
                 .build();
         try (Program program = server.startProgram(leaves)) {
             assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
