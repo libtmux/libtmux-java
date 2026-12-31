@@ -74,10 +74,7 @@ final class ProgramIntegrationTest {
     @Test
     void aProgramThatEndsBeforeTheFirstWaitIsStillReported(Server server) throws Exception {
         try (Program program = server.startProgram(sh("exit 3"))) {
-            assertTrue(
-                    Await.until(
-                            () -> program.pane().expand("#{pane_dead_status}").equals("3")),
-                    "the program ended");
+            assertTrue(Await.until(() -> recorded(program, "3")), "the program ended");
 
             assertEquals(new ProgramExit.Exited(3), program.awaitExit(WAIT));
         }
@@ -365,10 +362,7 @@ final class ProgramIntegrationTest {
         ProgramExit.Unavailable replaced = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED);
         try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
             program.pane().respawn("sh", "-c", "exit 9");
-            assertTrue(
-                    Await.until(
-                            () -> program.pane().expand("#{pane_dead_status}").equals("9")),
-                    "the replacement ended");
+            assertTrue(Await.until(() -> recorded(program, "9")), "the replacement ended");
 
             assertEquals(replaced, program.awaitExit(WAIT));
             assertEquals(replaced, program.terminate(WAIT));
@@ -389,10 +383,7 @@ final class ProgramIntegrationTest {
             assertEquals(new ProgramExit.Exited(1), program.awaitExit(WAIT));
 
             program.pane().respawn();
-            assertTrue(
-                    Await.until(
-                            () -> program.pane().expand("#{pane_dead_status}").equals("2")),
-                    "the second run ended");
+            assertTrue(Await.until(() -> recorded(program, "2")), "the second run ended");
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED),
@@ -477,6 +468,20 @@ final class ProgramIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
         }
+    }
+
+    /**
+     * Whether tmux has recorded that exit status for the pane. A tmux before 3.6 that was built with
+     * utempter can miss an exit until another child of its ends, so a dead pane with no status has it
+     * run one.
+     */
+    private static boolean recorded(Program program, String status) {
+        Pane pane = program.pane();
+        String state = pane.expand("#{pane_dead},#{pane_dead_status}");
+        if (state.equals("1,")) {
+            pane.server().cmd("run-shell", "-b", "/bin/sh -c :");
+        }
+        return state.equals("1," + status);
     }
 
     private static int lines(Path file) {
