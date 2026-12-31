@@ -26,7 +26,8 @@ changelog](../CHANGELOG.md).
   the session it made. Works on every supported tmux, 3.3a included. The end
   of the output of a program that exits right after writing can be missing
   from the screen, on every supported tmux and more often before 3.7; the exit
-  status and the signal are exact. (#172)
+  status and the signal are exact. This is the Java API only: the Kotlin,
+  Scala and Clojure modules and the MCP server do not offer it yet. (#172)
 
 ## 0.1.5 — 2026-12-22
 
