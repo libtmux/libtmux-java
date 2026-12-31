@@ -28,6 +28,8 @@ changelog](../CHANGELOG.md).
   every supported tmux, 3.3a included. The end of the output of a program
   that exits right after writing can be missing from the screen, on every
   supported tmux; the exit status and the signal are exact.
+  `ProgramScreen.truncated` is also true when tmux dropped rows at its
+  `history-limit`, and before 3.8 when it can have.
   This is the Java API only: the Kotlin, Scala and Clojure modules and the MCP
   server do not offer it yet. (#172)
 

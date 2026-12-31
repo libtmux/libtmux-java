@@ -295,6 +295,26 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /** tmux drops the oldest rows at history-limit, and a caller that counts rows has to be told. */
+    @Test
+    void rowsThatTmuxDiscardedAreReportedAsMissing(Server server) {
+        assertTrue(server.cmd("set-option", "-g", "history-limit", "100").succeeded());
+        boolean counted = server.version().atLeast(new TmuxVersion(3, 8, ""));
+
+        ProgramScreen lost = numbered(server, 500);
+        assertEquals("500", lost.rows().getLast());
+        assertTrue(lost.rows().size() < 500, "tmux kept " + lost.rows().size() + " rows");
+        assertTrue(lost.truncated(), "rows are missing");
+
+        ProgramScreen whole = numbered(server, 60);
+        assertEquals("1", whole.rows().getFirst());
+        assertFalse(whole.truncated(), "every row is there");
+
+        ProgramScreen nearly = numbered(server, 120);
+        assertEquals("1", nearly.rows().getFirst());
+        assertEquals(!counted, nearly.truncated(), "only 3.8 tells a history that is nearly full from one that lost rows");
+    }
+
     /** The receiving program writes each argument on a line of a file, so no terminal is in the way. */
     @Test
     void argumentsReachTheProgramAsGiven(Server server) throws Exception {
@@ -637,6 +657,20 @@ final class ProgramIntegrationTest {
     private static ProgramScreen shown(Server server, ProgramSpec spec) {
         try (Program program = server.startProgram(spec)) {
             assertTrue(Await.until(() -> program.screen().rows().contains("50")), "the program drew its lines");
+            return program.screen();
+        }
+    }
+
+    /** What a program that numbers its rows and stays has drawn, with a bound above all of them. */
+    private static ProgramScreen numbered(Server server, int rows) {
+        ProgramSpec spec = ProgramSpec.builder("sh")
+                .args("-c", "seq 1 \"$1\"; exec cat", "sh", Integer.toString(rows))
+                .screenRows(1000)
+                .build();
+        try (Program program = server.startProgram(spec)) {
+            assertTrue(
+                    Await.until(() -> program.screen().rows().contains(Integer.toString(rows))),
+                    "the program drew its rows");
             return program.screen();
         }
     }

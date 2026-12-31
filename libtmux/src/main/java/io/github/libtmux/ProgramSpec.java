@@ -240,7 +240,8 @@ public final class ProgramSpec {
          * Bounds a screen read to the newest rows.
          *
          * <p>tmux keeps {@code history-limit} rows above the visible ones, 2,000 unless the server
-         * says otherwise, so a larger bound returns no more than that.
+         * says otherwise, so a larger bound returns no more than that, and
+         * {@link ProgramScreen#truncated()} says that older rows are missing.
          *
          * @throws IllegalArgumentException if the bound is not positive
          */

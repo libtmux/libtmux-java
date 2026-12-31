@@ -358,13 +358,24 @@ public final class Program implements AutoCloseable {
         List<String> read = server.runTogether(
                         daemon,
                         List.of(
-                                List.of("display-message", "-p", "-t", target, "#{pane_id}," + holdsProgram(pid)),
+                                List.of(
+                                        "display-message",
+                                        "-p",
+                                        "-t",
+                                        target,
+                                        "#{pane_id}," + holdsProgram(pid)
+                                                + ",#{history_size},#{history_limit},#{history_collected}"),
                                 rows.argv(target, server.version(daemon))))
                 .stdout();
-        if (!read.getFirst().equals(target + ",1")) {
+        String[] state = read.getFirst().split(",", -1);
+        if (state.length != 5) {
+            throw new MalformedResponseException("tmux did not report the program's history");
+        }
+        if (!state[0].equals(target) || !state[1].equals("1")) {
             throw new TargetGoneException("the program's pane no longer holds the program");
         }
-        return ProgramScreen.bounded(read.subList(1, read.size()), screenRows, screenBytes);
+        ProgramScreen kept = ProgramScreen.bounded(read.subList(1, read.size()), screenRows, screenBytes);
+        return ProgramScreen.discarded(state[2], state[3], state[4]) ? new ProgramScreen(kept.rows(), true) : kept;
     }
 
     /**

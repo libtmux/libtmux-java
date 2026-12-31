@@ -1,5 +1,6 @@
 package io.github.libtmux;
 
+import io.github.libtmux.exception.MalformedResponseException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import kotlin.annotations.jvm.ReadOnly;
@@ -18,15 +19,40 @@ import kotlin.annotations.jvm.ReadOnly;
  * read.
  *
  * @param rows the rows from oldest to newest, scrollback first, trailing blank rows dropped
- * @param truncated whether older rows were left out to stay within {@link ProgramSpec#screenRows()}
- *     or {@link ProgramSpec#screenBytes()}; rows tmux itself discarded past its
- *     {@code history-limit} are not counted
+ * @param truncated whether older rows are missing: left out to stay within
+ *     {@link ProgramSpec#screenRows()} or {@link ProgramSpec#screenBytes()}, or discarded by tmux at
+ *     its {@code history-limit}. Before 3.8 tmux does not say whether it discarded any, so there this
+ *     is also true while the history is within a tenth of that limit. A server whose limit is 0 keeps
+ *     no history to judge by, and this is always true
  * @since 0.1.6
  */
 public record ProgramScreen(@ReadOnly List<String> rows, boolean truncated) {
 
     public ProgramScreen {
         rows = List.copyOf(rows);
+    }
+
+    /**
+     * Whether tmux discarded rows at its history limit, or can have.
+     *
+     * <p>A history that reaches its limit loses its oldest tenth, at least one row, before the next
+     * row is added, so one that has lost any is never shorter than what that leaves: "Rows past the
+     * history limit go in silence before 3.8" in {@code docs/internals/tmux-behaviour.md}.
+     *
+     * @param collected how many rows tmux discarded, empty before 3.8
+     */
+    static boolean discarded(String size, String limit, String collected) {
+        try {
+            long most = Long.parseLong(limit);
+            if (most == 0) {
+                return true;
+            }
+            return collected.isEmpty()
+                    ? Long.parseLong(size) >= most - Math.max(1, most / 10)
+                    : Long.parseLong(collected) > 0;
+        } catch (NumberFormatException notACount) {
+            throw new MalformedResponseException("tmux reported a history that is not a number", notACount);
+        }
     }
 
     /**

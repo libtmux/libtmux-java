@@ -206,6 +206,24 @@ whose program stays until the test has seen its output there. The
 counts are from one Linux x86-64 machine that was busy with other work, so
 they show that the loss happens and not how often it does elsewhere.
 
+## Rows past the history limit go in silence before 3.8
+
+When a pane's history holds `history-limit` rows, tmux drops the oldest tenth
+of the limit, at least one row, before it adds the next
+([`grid.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/grid.c#L348-L371),
+[`grid.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/grid.c#L448-L475)).
+3.8 counts the dropped rows in `history_collected`
+([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L1918-L1927));
+earlier releases have no such format. With `history-limit` 100, a program that
+printed 500 rows left 120 of them on 3.3a and on 3.8, with nothing in a
+capture to say so.
+
+`ProgramScreen.truncated` therefore reads the count from 3.8. Before, it is
+true when the history is at least nine tenths full, which every history that
+lost rows is, and some that lost none are. It is always true with a limit of
+0, where tmux keeps no history and counts nothing
+([`grid-view.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/grid-view.c#L109-L122)).
+
 ## A dead pane's exit status arrives separately, and can be lost
 
 `pane_dead` turns `1` when the pane's terminal closes, and `pane_dead_status`
