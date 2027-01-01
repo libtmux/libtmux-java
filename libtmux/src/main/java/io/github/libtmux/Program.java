@@ -133,14 +133,21 @@ public final class Program implements AutoCloseable {
             // line, and exec reports a program it cannot run where tmux's own child exits 1 in silence.
             List<String> spawn = new ArrayList<>(List.of("respawn-pane", "-k", "-t", target, "--", "/bin/sh", "-c"));
             // The name is for startedAs to find. It does nothing, and is gone once sh becomes the program.
-            String named = ": " + name + "; ";
-            spec.directory()
-                    .ifPresentOrElse(
-                            directory -> spawn.addAll(List.of(
-                                    named + "cd -- \"$1\" || exit 125; shift; exec \"$@\"",
-                                    "sh",
-                                    directory.toString())),
-                            () -> spawn.addAll(List.of(named + "exec \"$@\"", "sh")));
+            StringBuilder script = new StringBuilder(": ").append(name).append("; ");
+            List<String> read = new ArrayList<>();
+            String path = spec.environment().get("PATH");
+            if (path != null) {
+                // tmux puts its own client's PATH over the one the session was given.
+                script.append("PATH=$1; export PATH; shift; ");
+                read.add(path);
+            }
+            spec.directory().ifPresent(directory -> {
+                script.append("cd -- \"$1\" || exit 125; shift; ");
+                read.add(directory.toString());
+            });
+            spawn.add(script.append("exec \"$@\"").toString());
+            spawn.add("sh");
+            spawn.addAll(read);
             spawn.add(spec.executable());
             spawn.addAll(spec.arguments());
 

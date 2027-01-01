@@ -225,6 +225,17 @@ whose program stays until the test has seen its output there. The
 counts are from one Linux x86-64 machine that was busy with other work, so
 they show that the loss happens and not how often it does elsewhere.
 
+## A new pane's PATH is the client's
+
+When a command makes a pane, tmux puts the `PATH` of the client that ran the
+command over the one from the session and from `-e`, unless that client is
+attached
+([`spawn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L314-L325),
+[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L413-L424)).
+A `PATH` set with `ProgramSpec.Builder.env` therefore did not arrive, and a
+program found only there ended with status 127. The `sh` that starts the
+program now sets it.
+
 ## Rows past the history limit go in silence before 3.8
 
 When a pane's history holds `history-limit` rows, tmux drops the oldest tenth

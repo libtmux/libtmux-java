@@ -618,6 +618,22 @@ final class ProgramIntegrationTest {
         assertEquals(List.of("server", "program", "set"), Files.readAllLines(receipt));
     }
 
+    /** tmux puts the PATH of its own client over the one the session was given. */
+    @Test
+    void aPathSetForTheProgramFindsItAndReachesIt(Server server) throws Exception {
+        Path bin = Files.createDirectory(directory.resolve("own bin"));
+        Files.createSymbolicLink(bin.resolve("own-program"), Path.of("/bin/sh"));
+        String path = bin + ":/usr/bin:/bin";
+        ProgramSpec spec = ProgramSpec.builder("own-program")
+                .args("-c", "printf '%s\\n' \"$PATH\" > receipt")
+                .env("PATH", path)
+                .in(directory)
+                .build();
+
+        assertEquals(new ProgramExit.Exited(0), server.runProgram(spec, WAIT).exit());
+        assertEquals(List.of(path), Files.readAllLines(directory.resolve("receipt")));
+    }
+
     /** Each program stays up after its fifty lines, so they are on the screen before it is read. */
     @Test
     void theScreenKeepsItsNewestRowsWithinBothBounds(Server server) {

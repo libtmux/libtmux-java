@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * needs one. The program is given the environment tmux gives a new pane, which is the server's and
  * not the caller's: the server's global environment, the variables set here over it, and tmux's own
  * {@code TERM}, {@code TMUX}, {@code TMUX_PANE} and {@code SHELL}. Of the caller's environment only
- * the variables the tmux option {@code update-environment} names are copied.
+ * the variables the tmux option {@code update-environment} names are copied, and {@code PATH}, which
+ * tmux takes from the command that starts the program unless it is set here.
  *
  * <p>{@code /bin/sh} gets that environment as well. Where it is bash and {@code LC_ALL} names a
  * locale the host lacks, bash writes a warning to the program's terminal before the program starts.
