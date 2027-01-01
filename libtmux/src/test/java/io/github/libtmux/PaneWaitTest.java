@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.exception.DispatchException;
 import io.github.libtmux.exception.MalformedResponseException;
+import io.github.libtmux.exception.UnsupportedFeatureException;
 import io.github.libtmux.format.RowFormat;
 import io.github.libtmux.transport.CommandRequest;
 import io.github.libtmux.transport.CommandResult;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -455,6 +457,32 @@ final class PaneWaitTest {
         }
     }
 
+    /** The library refuses every command to a tmux older than it supports, which can take the other's place. */
+    @Test
+    void aServerReplacedByOneThatIsTooOldIsGone() throws InterruptedException {
+        AtomicBoolean old = new AtomicBoolean();
+        SlowTmux tmux = new SlowTmux() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (old.get()) {
+                    throw new UnsupportedFeatureException("this server runs 3.3");
+                }
+                return super.execute(request);
+            }
+        };
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,,";
+            Program program = program(server);
+            ProgramExit gone = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.SERVER_GONE);
+            old.set(true);
+
+            assertEquals(gone, program.awaitExit(Duration.ofSeconds(30)));
+            assertEquals(gone, program.terminate(Duration.ofSeconds(30)));
+            assertThrows(UnsupportedFeatureException.class, program::screen);
+            program.close();
+        }
+    }
+
     /** An exit that tmux has told stays the program's when its pane goes, or is taken, just after. */
     @ParameterizedTest
     @ValueSource(strings = {",,0,,", "%1,0,0,,"})
@@ -545,6 +573,22 @@ final class PaneWaitTest {
         }
     }
 
+    /** The look that follows a refused signal can run out of time, and the refusal has told enough. */
+    @Test
+    void aSignalThatNoServerTakesTellsThatTheServerIsGone() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,,";
+            Program program = program(server);
+            tmux.programStateTakes = Duration.ofSeconds(30);
+            tmux.signalled = new CommandResult(1, List.of(), List.of("no server running on /tmp/tmux-1000/fixture"));
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.SERVER_GONE),
+                    program.terminate(Duration.ofSeconds(30)));
+        }
+    }
+
     /**
      * The process is written into the formats tmux evaluates and into the {@code kill} it runs, so
      * an answer that is not a number is refused before either is sent.
@@ -611,6 +655,7 @@ final class PaneWaitTest {
         private volatile String version = "3.6";
         private final List<List<String>> jobs = new CopyOnWriteArrayList<>();
         private final List<List<String>> signals = new CopyOnWriteArrayList<>();
+        private volatile CommandResult signalled = new CommandResult(0, List.of(), List.of());
 
         /** What a program's pane answers once it has been asked this many times. */
         void programStateAfterReads(int reads, String state) {
@@ -660,7 +705,7 @@ final class PaneWaitTest {
                 }
                 case "if-shell" -> {
                     signals.add(List.copyOf(argv));
-                    yield new CommandResult(0, List.of(), List.of());
+                    yield signalled;
                 }
                 case "run-shell" -> {
                     jobs.add(List.copyOf(argv));

@@ -8,6 +8,7 @@ import io.github.libtmux.exception.LibTmuxException;
 import io.github.libtmux.exception.MalformedResponseException;
 import io.github.libtmux.exception.ServerUnavailableException;
 import io.github.libtmux.exception.TargetGoneException;
+import io.github.libtmux.exception.UnsupportedFeatureException;
 import io.github.libtmux.internal.CommandStrings;
 import io.github.libtmux.internal.support.Capabilities;
 import io.github.libtmux.snapshot.ServerSnapshot;
@@ -440,7 +441,14 @@ public final class Program implements AutoCloseable {
                             seen.set(knownOr(seen.get(), Reason.PROCESS_REPLACED));
                             return true;
                         }
-                        String answer = again(() -> bounded.expand(state));
+                        String answer;
+                        try {
+                            answer = again(() -> bounded.expand(state));
+                        } catch (TargetGoneException | UnsupportedFeatureException another) {
+                            // A pane that is gone does not fail here, so another server has answered.
+                            seen.set(knownOr(seen.get(), Reason.SERVER_GONE));
+                            return true;
+                        }
                         ProgramExit exit = exitOf(pane.id(), answer);
                         if (exit == null) {
                             return false;
@@ -587,7 +595,7 @@ public final class Program implements AutoCloseable {
             CommandResult sent;
             try {
                 sent = again(() -> when(server, pane.snapshot(), pane.id(), running, kill, held));
-            } catch (TargetGoneException | ServerUnavailableException gone) {
+            } catch (TargetGoneException | ServerUnavailableException | UnsupportedFeatureException gone) {
                 return new Unavailable(Reason.SERVER_GONE);
             } catch (LibTmuxException failure) {
                 throw Server.unlessInterrupted("pane " + pane.id().value(), failure);
@@ -603,7 +611,11 @@ public final class Program implements AutoCloseable {
                 return now;
             }
             if (!sent.succeeded()) {
-                throw server.failed("if-shell", sent);
+                LibTmuxException refused = server.failed("if-shell", sent);
+                if (refused instanceof ServerUnavailableException) {
+                    return new Unavailable(Reason.SERVER_GONE);
+                }
+                throw refused;
             }
             if (left == 0) {
                 throw new MalformedResponseException("tmux did not say whether the pane still runs the program");
@@ -793,7 +805,7 @@ public final class Program implements AutoCloseable {
         List<PaneId> made;
         try {
             made = named != null ? List.of(named) : candidates(server, daemon, waiting);
-        } catch (TargetGoneException | ServerUnavailableException gone) {
+        } catch (TargetGoneException | ServerUnavailableException | UnsupportedFeatureException gone) {
             return;
         }
         if (made.size() > 1) {
@@ -858,7 +870,7 @@ public final class Program implements AutoCloseable {
                 if (said.contains(NOT_DONE + ",,0,.")) {
                     return true;
                 }
-            } catch (TargetGoneException | ServerUnavailableException gone) {
+            } catch (TargetGoneException | ServerUnavailableException | UnsupportedFeatureException gone) {
                 // Nothing of this program is on whatever answers now.
                 return true;
             }
