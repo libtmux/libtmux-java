@@ -282,6 +282,36 @@ final class ProgramIntegrationTest {
         assertEquals(before, paneIds(server), "the program's pane is gone");
     }
 
+    /**
+     * A user's hook can open a pane of the user's whose command holds the name of the program's
+     * session. It is not the program's, when the start ends well and when the hook outlasts it.
+     */
+    @ParameterizedTest
+    @CsvSource({"echo opened, 30", "sleep 6, 2"})
+    void aPaneWhoseCommandNamesTheProgramsSessionIsLeftAlone(String then, int seconds, Server server) {
+        Session users = server.newSession(session -> session.named("users").running("sleep", "600"));
+        String opens = String.join(" ", server.config().endpointCommand())
+                + " new-window -d -t =users: 'echo watching #{session_name}; sleep 600'; " + then;
+        assertTrue(server.cmd("set-hook", "-g", "after-new-session", "run-shell \"" + opens + "\"")
+                .succeeded());
+
+        try (Program program = server.within(Duration.ofSeconds(seconds))
+                .startProgram(ProgramSpec.builder("cat").build())) {
+            assertEquals("0", program.pane().expand("#{pane_dead}"));
+            assertEquals("echo opened", then, "the slow hook outlasts the start");
+        } catch (DispatchException.TimedOut late) {
+            assertEquals("sleep 6", then, late.toString());
+        }
+
+        assertTrue(server.sessions().stream().noneMatch(session -> session.name().startsWith("libtmux-program-")));
+        List<Pane> theirs = users.refresh().windows().stream()
+                .flatMap(window -> window.panes().stream())
+                .filter(pane -> pane.expand("#{pane_start_command}").contains("watching libtmux-program-"))
+                .toList();
+        assertEquals(1, theirs.size(), "the user's pane is there");
+        assertEquals("0", theirs.getFirst().expand("#{pane_dead}"), "and still runs");
+    }
+
     /** What stalled tmux past the start's deadline can outlast a second one of the same length. */
     @Test
     void aStartThatRanOutOfTimeIsGivenLongerToCleanUp(Server server) throws Exception {
@@ -1061,7 +1091,7 @@ final class ProgramIntegrationTest {
                 CommandResult result = delegate.execute(request);
                 List<String> told = result.stdout().stream()
                         .map(line -> line.replaceFirst(
-                                "^(libtmux-program-[0-9a-f-]{36}),[0-9]+,", "$1," + stranger.pid() + ","))
+                                "^(libtmux-start-[0-9a-f-]{36}),[0-9]+,", "$1," + stranger.pid() + ","))
                         .toList();
                 return new CommandResult(result.exitCode(), told, result.stderr());
             }
@@ -1286,7 +1316,7 @@ final class ProgramIntegrationTest {
 
     /** Whether the request is the one a failed start sends to find the pane it may have made. */
     private static boolean looksForWhatIsLeft(CommandRequest request) {
-        return names(request, "list-panes") && names(request, "#{m:*libtmux-program-");
+        return names(request, "list-panes") && names(request, "#{m:/usr/bin/env -u libtmux-start-");
     }
 
     /** Runs a tmux command of words without spaces on the program's pane. */

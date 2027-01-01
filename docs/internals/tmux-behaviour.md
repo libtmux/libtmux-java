@@ -173,7 +173,7 @@ command of one word to the default shell as `-c` text
 ([`spawn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453),
 unchanged at 3.8). An executable with no arguments is one word, so a path that
 holds a space is split there and the pane exits 127. `Program` therefore
-always starts `/usr/bin/env -u NAME -- EXECUTABLE ARGUMENT...`, which is never
+always starts `/usr/bin/env -u TOKEN -- EXECUTABLE ARGUMENT...`, which is never
 one word and leaves the executable as the pane's process. When `execvp` itself
 fails, tmux's child exits 1 with nothing on the screen; through `env` the pane
 shows a message and exits 126 or 127.
@@ -358,11 +358,18 @@ process and 3.3a and 3.6 called the pane dead with no status.
 ## Telling a respawned pane from the program's
 
 A pane keeps the command it was last started with, `pane_start_command`, after
-that command has ended, on every release. `Program` starts its program through
-`/usr/bin/env -u NAME`, where NAME is the session's name, which no other start
-has and no variable is called. A pane is the program's while its command holds
-that name and `pane_pid` is the program's process or empty. Both are read in
-one answer with the exit status.
+that command has ended, on every release. `Program` starts its program, and the
+process that holds the pane before it, through `/usr/bin/env -u TOKEN --`,
+where TOKEN is random, belongs to one start and is no variable's name. A pane is
+the program's while its command begins with those words and `pane_pid` is the
+program's process or empty. Both are read in one answer with the exit status.
+
+TOKEN is not the session's name, which a user's hook on `after-new-session` can
+write into the command of a pane it opens. Nor is it enough that a command
+holds it. tmux puts quotes around a word with a space in it, and a command line
+given as one word has one
+([`arguments.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/arguments.c#L525-L569)),
+so only a pane started from those same words begins with them.
 
 A respawn that names no command runs the same one again. `pane_pid` tells the
 two apart through 3.7c, and on 3.8 while the second one runs. From 3.8

@@ -531,7 +531,7 @@ final class PaneWaitTest {
                             "-t",
                             "%1",
                             "#{&&:#{==:#{pane_id},%1},#{&&:"
-                                    + "#{&&:#{m:*libtmux-program-test*,#{pane_start_command}},"
+                                    + "#{&&:#{m:/usr/bin/env -u libtmux-start-test -- *,#{pane_start_command}},"
                                     + "#{&&:#{&&:#{!=:#{pane_tty},},#{==:#{@libtmux-program-respawned},}},"
                                     + "#{||:#{==:#{pane_pid},11},#{==:#{pane_pid},}}}},"
                                     + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
@@ -569,7 +569,7 @@ final class PaneWaitTest {
         return new Program(
                 server,
                 pane,
-                "libtmux-program-test",
+                "libtmux-start-test",
                 pid,
                 "24/latest/",
                 ProgramSpec.builder("true").build());

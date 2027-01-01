@@ -123,10 +123,10 @@ public final class Program implements AutoCloseable {
     private boolean closed;
 
     /**
-     * The owner of the program that the start {@code name} runs as process {@code pid} of {@code pane},
-     * in a terminal that was {@code terminal}.
+     * The owner of the program that the start {@code token} runs as process {@code pid} of
+     * {@code pane}, in a terminal that was {@code terminal}.
      */
-    Program(Server server, Pane pane, String name, String pid, String terminal, ProgramSpec spec) {
+    Program(Server server, Pane pane, String token, String pid, String terminal, ProgramSpec spec) {
         // The number is written into the formats and the kill command sent for this program.
         if (pid.isEmpty() || !pid.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
             throw new MalformedResponseException("tmux did not report the program's process as a number");
@@ -134,8 +134,8 @@ public final class Program implements AutoCloseable {
         this.server = server;
         this.pane = pane;
         this.pid = pid;
-        this.held = held(name, pid);
-        this.mark = mark(name);
+        this.held = held(token, pid);
+        this.mark = mark(token);
         this.terminal = terminal;
         this.screenRows = spec.screenRows();
         this.screenBytes = spec.screenBytes();
@@ -146,10 +146,12 @@ public final class Program implements AutoCloseable {
         Objects.requireNonNull(spec, "spec");
         ServerSnapshot daemon = server.snapshot();
         String name = "libtmux-program-" + UUID.randomUUID();
+        // Not the name, which a user's hook on the new session can put into a pane of the user's.
+        String token = "libtmux-start-" + UUID.randomUUID();
         SessionSpec.Builder holder = SessionSpec.builder()
                 .named(name)
                 .environment(spec.environment())
-                .running("/bin/sh", "-c", holder(name), name);
+                .running(by(token, "/bin/sh", "-c", holder(token)).toArray(String[]::new));
         spec.size().ifPresent(holder::sized);
 
         try {
@@ -157,22 +159,23 @@ public final class Program implements AutoCloseable {
             // By its id from here on, and not through the session: a user's hook on new-session can
             // open another pane or window there, and the session's active pane is then that one.
             PaneId paneId = new PaneId(
-                    answer(server, daemon, name, List.of(holder.build().argv(name + ",#{pane_id},."))));
+                    answer(server, daemon, token, List.of(holder.build().argv(token + ",#{pane_id},."))));
             String target = paneId.value();
             awaitMark(server, daemon, target);
 
+            // Always through env: tmux gives a command of one word to the default shell as a command
+            // line, and its own child exits 1 in silence when it cannot run a program.
             List<String> spawn = new ArrayList<>(List.of("respawn-pane", "-k", "-t", target, "--"));
+            spawn.addAll(by(token));
             spec.directory()
                     .ifPresent(directory -> spawn.addAll(List.of(
                             "/bin/sh",
                             "-c",
                             "cd -- \"$1\" || exit 125; shift; exec \"$@\"",
                             "sh",
-                            directory.toString())));
-            // Always through env: tmux gives a command of one word to the default shell as a command
-            // line, and its own child exits 1 in silence when it cannot run a program. The name is for
-            // startedAs to find; no variable has it, so taking it away changes nothing.
-            spawn.addAll(List.of("/usr/bin/env", "-u", name, "--"));
+                            directory.toString(),
+                            "/usr/bin/env",
+                            "--")));
             spec.environment().forEach((variable, value) -> {
                 // tmux puts its own client's PATH over the one the session was given, and that sh can
                 // leave out or change any variable.
@@ -197,7 +200,7 @@ public final class Program implements AutoCloseable {
             }
             // From 3.8 this has to follow respawn-pane, which runs no hook that could wait: the pane
             // names no process once the program has ended.
-            commands.add(List.of("display-message", "-p", "-t", target, name + ",#{pane_pid}," + TERMINAL + ",."));
+            commands.add(List.of("display-message", "-p", "-t", target, token + ",#{pane_pid}," + TERMINAL + ",."));
             if (running.atLeast(PANE_CREATED_HOOK_SINCE)) {
                 // tmux looks a hook up when the process starts and runs it later, in a queue that a
                 // user's hook can hold. Set after the program has started, it can only be late.
@@ -209,17 +212,17 @@ public final class Program implements AutoCloseable {
                         "pane-created",
                         CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
-            String[] started = answer(server, daemon, name, commands).split(",", 2);
+            String[] started = answer(server, daemon, token, commands).split(",", 2);
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, pane, name, started[0], started[1], spec);
+            return new Program(server, pane, token, started[0], started[1], spec);
         } catch (RuntimeException failure) {
             try {
-                toItsEnd(server, patient -> removeStarted(patient, daemon, name));
+                toItsEnd(server, patient -> removeStarted(patient, daemon, token));
             } catch (RuntimeException cleanup) {
                 failure.addSuppressed(
                         new IllegalStateException("could not remove the program's session " + name, cleanup));
@@ -233,14 +236,22 @@ public final class Program implements AutoCloseable {
      * program can end. It first puts a blank cell of this start's own colour into the pane's history,
      * where it stays above the program's rows: {@code respawn-pane} clears only what is shown.
      */
-    private static String holder(String name) {
-        return "printf '\\033[" + mark(name) + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647";
+    private static String holder(String token) {
+        return "printf '\\033[" + mark(token) + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647";
     }
 
     /** The end of the escape sequence that gives a start's mark its colour. */
-    private static String mark(String name) {
-        int colour = name.hashCode();
+    private static String mark(String token) {
+        int colour = token.hashCode();
         return "38;2;" + (colour >> 16 & 255) + ";" + (colour >> 8 & 255) + ";" + (colour & 255) + "m";
+    }
+
+    /** That command, started in a way that {@link #startedAs} tells from every other. */
+    private static List<String> by(String token, String... command) {
+        // No variable has that name, so taking it away changes nothing.
+        List<String> started = new ArrayList<>(List.of("/usr/bin/env", "-u", token, "--"));
+        started.addAll(List.of(command));
+        return started;
     }
 
     private static void awaitMark(Server server, ServerSnapshot daemon, String target) {
@@ -603,10 +614,10 @@ public final class Program implements AutoCloseable {
     }
 
     /** Removes what a start that failed had made, whose pane it may not have been told. */
-    private static void removeStarted(Server server, ServerSnapshot daemon, String name) {
+    private static void removeStarted(Server server, ServerSnapshot daemon, String token) {
         List<PaneId> made;
         try {
-            List<String> panes = List.of("list-panes", "-a", "-F", startedAs(name) + ",#{pane_id},.");
+            List<String> panes = List.of("list-panes", "-a", "-F", startedAs(token) + ",#{pane_id},.");
             CommandResult listed = again(() -> server.cmd(daemon, panes));
             for (int left = TIMES_AGAIN; left > 0 && !listed.stdout().stream().allMatch(Program::whole); left--) {
                 listed = again(() -> server.cmd(daemon, panes));
@@ -622,7 +633,7 @@ public final class Program implements AutoCloseable {
         } catch (TargetGoneException | ServerUnavailableException gone) {
             return;
         }
-        made.forEach(pane -> removePane(server, daemon, pane, startedAs(name)));
+        made.forEach(pane -> removePane(server, daemon, pane, startedAs(token)));
     }
 
     /**
@@ -668,15 +679,19 @@ public final class Program implements AutoCloseable {
      * A pane keeps the command it was last started with, and a process until its terminal closes. From
      * 3.8a it has no terminal name once {@code respawn-pane -E} has emptied it.
      */
-    private static String held(String name, String pid) {
+    private static String held(String token, String pid) {
         String process = "#{||:#{==:#{pane_pid}," + pid + "},#{==:#{pane_pid},}}";
         String untouched = "#{&&:#{!=:#{pane_tty},},#{==:#{" + RESPAWNED + "},}}";
-        return "#{&&:" + startedAs(name) + ",#{&&:" + untouched + "," + process + "}}";
+        return "#{&&:" + startedAs(token) + ",#{&&:" + untouched + "," + process + "}}";
     }
 
-    /** A tmux condition: the pane's command, the program's or the placeholder's, is from that start. */
-    private static String startedAs(String name) {
-        return "#{m:*" + name + "*,#{pane_start_command}}";
+    /**
+     * A tmux condition: the pane's command, the program's or the placeholder's, is from that start.
+     * tmux quotes a word with a space in it, so a command line that someone wrote, whatever it holds,
+     * begins with a quote.
+     */
+    private static String startedAs(String token) {
+        return "#{m:/usr/bin/env -u " + token + " -- *,#{pane_start_command}}";
     }
 
     /** Runs a command on that pane if the condition is true of it, and prints {@link #NOT_DONE} if not. */
