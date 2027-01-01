@@ -155,7 +155,12 @@ final class PaneWait {
             } catch (DispatchException.TimedOut expired) {
                 return Ended.TIMED_OUT;
             } catch (LibTmuxException unreadable) {
-                return afterFailedRead(pane, unreadable, paneGoneIsAnAnswer);
+                String what = "pane " + pane.id().value();
+                try {
+                    return afterFailedRead(pane, Server.unlessInterrupted(what, unreadable), paneGoneIsAnAnswer);
+                } catch (LibTmuxException failure) {
+                    throw Server.unlessInterrupted(what, failure);
+                }
             }
             long remaining = deadline - clock.getAsLong();
             if (remaining <= 0) {

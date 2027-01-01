@@ -1090,6 +1090,49 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /**
+     * An interrupt reaches a run wherever it is, and the transport reports it as a failure of the
+     * command it was sending. The caller is told what it was each time, and nothing is left.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"new-session", "respawn-pane", "pane_dead_status", "capture-pane"})
+    void aRunThatIsInterruptedSaysSo(String step, Server server) {
+        List<PaneId> before = paneIds(server);
+        AtomicBoolean interrupted = new AtomicBoolean();
+        TmuxTransport interrupting = through((request, tmux) -> {
+            if (names(request, step) && interrupted.compareAndSet(false, true)) {
+                Thread.currentThread().interrupt();
+            }
+            return tmux.execute(request);
+        });
+        try (Server run = Server.using(server.config(), interrupting)) {
+            InterruptedException stopped =
+                    assertThrows(InterruptedException.class, () -> run.runProgram(sh("exit 7"), WAIT));
+
+            assertInstanceOf(DispatchException.Failed.class, stopped.getCause());
+            assertFalse(Thread.interrupted(), "the exception carries the interrupt");
+        }
+        assertEquals(before, paneIds(server), "nothing of the program is left");
+    }
+
+    @Test
+    void aTerminationThatIsInterruptedSaysSoAndLeavesTheProgram(Server server) throws Exception {
+        AtomicBoolean interrupted = new AtomicBoolean();
+        TmuxTransport interrupting = through((request, tmux) -> {
+            if (names(request, "kill -TERM") && interrupted.compareAndSet(false, true)) {
+                Thread.currentThread().interrupt();
+            }
+            return tmux.execute(request);
+        });
+        try (Server asked = Server.using(server.config(), interrupting);
+                Program program = asked.startProgram(ProgramSpec.builder("cat").build())) {
+            assertThrows(InterruptedException.class, () -> program.terminate(WAIT));
+
+            assertFalse(Thread.interrupted(), "the exception carries the interrupt");
+            assertEquals(new ProgramExit.TimedOut(), program.awaitExit(Duration.ZERO));
+        }
+    }
+
     /** Something else respawning the pane starts a process whose end is not the program's. */
     @Test
     void anotherProcessInThePaneIsNotReportedAsTheProgram(Server server) throws Exception {

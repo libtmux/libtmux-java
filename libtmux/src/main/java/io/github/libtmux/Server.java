@@ -392,6 +392,8 @@ public final class Server implements AutoCloseable {
                 // Something else took the pane after the program's end was read, which stays exact.
                 return new ProgramResult(exit, unread);
             }
+        } catch (LibTmuxException failure) {
+            throw unlessInterrupted("a program", failure);
         }
     }
 
@@ -809,7 +811,7 @@ public final class Server implements AutoCloseable {
             }
         } catch (DispatchException.TimedOut e) {
             if (Thread.interrupted()) {
-                throw cancelled(channel, e);
+                throw cancelled("channel " + channel, e);
             }
             if (reserveSignalCapacity && e.outcome() == DispatchOutcome.NOT_DISPATCHED) {
                 throw e;
@@ -818,7 +820,7 @@ public final class Server implements AutoCloseable {
             return isAlive() ? WakeReason.TIMED_OUT : WakeReason.SERVER_GONE;
         } catch (DispatchException e) {
             if (Thread.interrupted()) {
-                throw cancelled(channel, e);
+                throw cancelled("channel " + channel, e);
             }
             throw e;
         }
@@ -833,10 +835,22 @@ public final class Server implements AutoCloseable {
      * which of the two happened. Reported the way {@link Pane#awaitText} reports it, because a caller
      * cancelling one wait and cancelling the other is doing the same thing.
      */
-    private static InterruptedException cancelled(String channel, Throwable cause) {
-        InterruptedException interrupted = new InterruptedException("interrupted while waiting on channel " + channel);
+    private static InterruptedException cancelled(String what, Throwable cause) {
+        InterruptedException interrupted = new InterruptedException("interrupted while waiting on " + what);
         interrupted.initCause(cause);
         return interrupted;
+    }
+
+    /**
+     * That failure, unless it is how the transport reported an interrupt.
+     *
+     * @since 0.1.6
+     */
+    static LibTmuxException unlessInterrupted(String what, LibTmuxException failure) throws InterruptedException {
+        if (Thread.interrupted()) {
+            throw cancelled(what, failure);
+        }
+        return failure;
     }
 
     /** The server's key bindings: {@code prefix} when binding, every table when listing. */

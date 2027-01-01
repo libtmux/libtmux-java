@@ -35,6 +35,12 @@ changelog](../CHANGELOG.md).
   This is the Java API only: the Kotlin, Scala and Clojure modules and the MCP
   server do not offer it yet. (#172)
 
+### Fixed
+
+- **An interrupt during `Pane.awaitText`, `Pane.watchText` or `Pane.await`
+  always throws `InterruptedException`.** One that arrived while tmux was being
+  read threw `DispatchException.Failed` instead. (#379)
+
 ## 0.1.5 — 2026-12-22
 
 No entries for `libtmux`.

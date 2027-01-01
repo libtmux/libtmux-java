@@ -1,6 +1,8 @@
 package io.github.libtmux;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -128,6 +130,43 @@ final class PaneWaitTest {
             } finally {
                 Thread.interrupted();
             }
+        }
+    }
+
+    /**
+     * The interrupt can come while a read is under way, or while a wait asks what a failed read
+     * means. The transport reports it as the failure of what it was sending.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"the read", "the question after it"})
+    void anInterruptDuringAReadIsACancellationToo(String during) {
+        SlowTmux tmux = new SlowTmux() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                boolean reads = request.commands().toString().contains("capture-pane");
+                if (reads || asked) {
+                    if (!reads || during.equals("the read")) {
+                        Thread.currentThread().interrupt();
+                    }
+                    asked = true;
+                    throw new DispatchException.Failed(
+                            "interrupted while awaiting tmux", DispatchOutcome.UNKNOWN, null);
+                }
+                return super.execute(request);
+            }
+
+            private boolean asked;
+        };
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+
+            InterruptedException cancelled =
+                    assertThrows(InterruptedException.class, () -> pane.awaitText("listening", Duration.ofSeconds(5)));
+
+            assertInstanceOf(DispatchException.Failed.class, cancelled.getCause());
+            assertFalse(Thread.interrupted(), "the exception carries the interrupt");
+        } finally {
+            Thread.interrupted();
         }
     }
 

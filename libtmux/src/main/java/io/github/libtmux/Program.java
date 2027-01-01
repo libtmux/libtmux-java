@@ -462,6 +462,8 @@ public final class Program implements AutoCloseable {
                 sent = again(() -> when(server, pane.snapshot(), pane.id(), running, kill));
             } catch (TargetGoneException | ServerUnavailableException gone) {
                 return new Unavailable(Reason.SERVER_GONE);
+            } catch (LibTmuxException failure) {
+                throw Server.unlessInterrupted("pane " + pane.id().value(), failure);
             }
             if (done(sent)) {
                 return awaitExit(timeout);
