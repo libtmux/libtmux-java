@@ -291,7 +291,7 @@ final class ProgramIntegrationTest {
     void aPaneWhoseCommandNamesTheProgramsSessionIsLeftAlone(String then, int seconds, Server server) {
         Session users = server.newSession(session -> session.named("users").running("sleep", "600"));
         String opens = String.join(" ", server.config().endpointCommand())
-                + " new-window -d -t =users: 'echo watching #{session_name}; sleep 600'; " + then;
+                + " new-window -d -t users: 'echo watching #{session_name}; sleep 600'; " + then;
         assertTrue(server.cmd("set-hook", "-g", "after-new-session", "run-shell \"" + opens + "\"")
                 .succeeded());
 
