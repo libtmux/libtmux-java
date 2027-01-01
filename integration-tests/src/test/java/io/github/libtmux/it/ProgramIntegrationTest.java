@@ -1307,14 +1307,20 @@ final class ProgramIntegrationTest {
         }
     }
 
-    @Test
-    void aServerThatIsGoneIsReportedByTerminate(Server server) throws Exception {
+    /** Also when another server answers in its place, which refuses what is meant for the first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aServerThatIsGoneIsReportedByTerminate(boolean replaced, Server server) throws Exception {
         try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
             server.killServer();
+            if (replaced) {
+                server.newSession("replacement");
+            }
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.SERVER_GONE), program.terminate(WAIT));
         }
+        assertEquals(replaced, server.isAlive(), "closing leaves the other server alone");
     }
 
     /**
