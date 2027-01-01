@@ -173,10 +173,16 @@ command of one word to the default shell as `-c` text
 ([`spawn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453),
 unchanged at 3.8). An executable with no arguments is one word, so a path that
 holds a space is split there and the pane exits 127. `Program` therefore
-always starts `/bin/sh -c 'exec "$@"' sh EXECUTABLE ARGUMENT...`, which is
-never one word, and `exec` leaves the executable as the pane's process. When
-`execvp` itself fails, tmux's child exits 1 with nothing on the screen; through
-`sh` the pane shows the shell's message and exits 126 or 127.
+always starts `/usr/bin/env -u NAME -- EXECUTABLE ARGUMENT...`, which is never
+one word and leaves the executable as the pane's process. When `execvp` itself
+fails, tmux's child exits 1 with nothing on the screen; through `env` the pane
+shows a message and exits 126 or 127.
+
+A shell in that place changes what the program is given. `dash` imports only
+variables whose names it allows, so `spring.profiles.active` is dropped, and it
+sets `IFS`, `OPTIND` and `PPID` itself. `bash` can print warnings and traces of
+its own first. `env` takes any word with `=` for a variable, so an executable
+with one in its path still goes through `sh`, after `env`.
 
 ## A program's last output can be lost
 
@@ -232,9 +238,9 @@ command over the one from the session and from `-e`, unless that client is
 attached
 ([`spawn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L314-L325),
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L413-L424)).
-A `PATH` set with `ProgramSpec.Builder.env` therefore did not arrive, and a
-program found only there ended with status 127. The `sh` that starts the
-program now sets it.
+`Program` therefore gives a `PATH` set with `ProgramSpec.Builder.env` to the
+`env` that starts the program. Without that it does not arrive, and a program
+found only there ends with status 127.
 
 ## Rows past the history limit go in silence before 3.8
 
@@ -337,10 +343,10 @@ process and 3.3a and 3.6 called the pane dead with no status.
 
 A pane keeps the command it was last started with, `pane_start_command`, after
 that command has ended, on every release. `Program` starts its program through
-`/bin/sh -c ': NAME; exec "$@"'`, where NAME is the session's name, which no
-other start has. A pane is the program's while its command holds that name and
-`pane_pid` is the program's process or empty. Both are read in one answer with
-the exit status.
+`/usr/bin/env -u NAME`, where NAME is the session's name, which no other start
+has and no variable is called. A pane is the program's while its command holds
+that name and `pane_pid` is the program's process or empty. Both are read in
+one answer with the exit status.
 
 A respawn that names no command runs the same one again. `pane_pid` tells the
 two apart through 3.7c, and on 3.8 while the second one runs. From 3.8

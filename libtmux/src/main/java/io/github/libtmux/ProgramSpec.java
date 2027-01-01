@@ -25,15 +25,18 @@ import org.jspecify.annotations.Nullable;
  * ProgramResult result = server.runProgram(spec, Duration.ofSeconds(10));
  * }</pre>
  *
- * <p>tmux starts the program through {@code /bin/sh} on the host its server runs on, so that host
- * needs one. The program is given the environment tmux gives a new pane, which is the server's and
- * not the caller's: the server's global environment, the variables set here over it, and tmux's own
- * {@code TERM}, {@code TMUX}, {@code TMUX_PANE} and {@code SHELL}. Of the caller's environment only
- * the variables the tmux option {@code update-environment} names are copied, and {@code PATH}, which
- * tmux takes from the command that starts the program unless it is set here.
+ * <p>tmux starts the program through {@code /usr/bin/env} on the host its server runs on, and through
+ * {@code /bin/sh} where {@code env} alone cannot, so that host needs both. The program is given the
+ * environment tmux gives a new pane, which is the server's and not the caller's: the server's global
+ * environment, the variables set here over it, and tmux's own {@code TERM}, {@code TMUX},
+ * {@code TMUX_PANE} and {@code SHELL}. Of the caller's environment only the variables the tmux option
+ * {@code update-environment} names are copied, and {@code PATH}, which tmux takes from the command that
+ * starts the program unless it is set here.
  *
- * <p>{@code /bin/sh} gets that environment as well. Where it is bash and {@code LC_ALL} names a
- * locale the host lacks, bash writes a warning to the program's terminal before the program starts.
+ * <p>{@code /bin/sh} can leave out a variable whose name no shell allows, such as
+ * {@code spring.profiles.active}. One that is set here arrives all the same, unless the executable's
+ * path holds {@code =}. Where {@code /bin/sh} is bash, a warning of its own, such as one about a locale
+ * the host lacks, can come before what the program draws.
  *
  * @since 0.1.6
  */
@@ -66,8 +69,8 @@ public final class ProgramSpec {
      *
      * @param executable a path, or a name the pane's {@code PATH} resolves
      * @throws IllegalArgumentException if the executable is empty, holds a NUL, or starts with
-     *     {@code -}, which a shell's {@code exec} could read as an option; name that file with a
-     *     path, such as {@code ./-name}
+     *     {@code -}, which {@code env} could read as an option; name that file with a path, such as
+     *     {@code ./-name}
      */
     public static Builder builder(String executable) {
         return new Builder(executable);
@@ -157,8 +160,8 @@ public final class ProgramSpec {
                 throw new IllegalArgumentException("executable is empty");
             }
             if (executable.startsWith("-")) {
-                throw new IllegalArgumentException("executable starts with '-', which a shell's exec could read as an"
-                        + " option; name the file with a path, such as ./" + executable);
+                throw new IllegalArgumentException("executable starts with '-', which env could read as an option;"
+                        + " name the file with a path, such as ./" + executable);
             }
             this.executable = executable;
         }

@@ -131,25 +131,29 @@ public final class Program implements AutoCloseable {
                     answer(server, daemon, name, List.of(holder.build().argv(name + ",#{pane_id},."))));
             String target = paneId.value();
 
-            // Always through sh: tmux gives a command of one word to the default shell as a command
-            // line, and exec reports a program it cannot run where tmux's own child exits 1 in silence.
-            List<String> spawn = new ArrayList<>(List.of("respawn-pane", "-k", "-t", target, "--", "/bin/sh", "-c"));
-            // The name is for startedAs to find. It does nothing, and is gone once sh becomes the program.
-            StringBuilder script = new StringBuilder(": ").append(name).append("; ");
-            List<String> read = new ArrayList<>();
-            String path = spec.environment().get("PATH");
-            if (path != null) {
-                // tmux puts its own client's PATH over the one the session was given.
-                script.append("PATH=$1; export PATH; shift; ");
-                read.add(path);
-            }
-            spec.directory().ifPresent(directory -> {
-                script.append("cd -- \"$1\" || exit 125; shift; ");
-                read.add(directory.toString());
+            List<String> spawn = new ArrayList<>(List.of("respawn-pane", "-k", "-t", target, "--"));
+            spec.directory()
+                    .ifPresent(directory -> spawn.addAll(List.of(
+                            "/bin/sh",
+                            "-c",
+                            "cd -- \"$1\" || exit 125; shift; exec \"$@\"",
+                            "sh",
+                            directory.toString())));
+            // Always through env: tmux gives a command of one word to the default shell as a command
+            // line, and its own child exits 1 in silence when it cannot run a program. The name is for
+            // startedAs to find; no variable has it, so taking it away changes nothing.
+            spawn.addAll(List.of("/usr/bin/env", "-u", name, "--"));
+            spec.environment().forEach((variable, value) -> {
+                // tmux puts its own client's PATH over the one the session was given, and that sh can
+                // leave out or change any variable.
+                if (spec.directory().isPresent() || variable.equals("PATH")) {
+                    spawn.add(variable + "=" + value);
+                }
             });
-            spawn.add(script.append("exec \"$@\"").toString());
-            spawn.add("sh");
-            spawn.addAll(read);
+            if (spec.executable().indexOf('=') >= 0) {
+                // env would read it as one more variable.
+                spawn.addAll(List.of("/bin/sh", "-c", "exec \"$@\"", "sh"));
+            }
             spawn.add(spec.executable());
             spawn.addAll(spec.arguments());
 

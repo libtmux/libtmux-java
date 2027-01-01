@@ -33,7 +33,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -584,9 +586,20 @@ final class ProgramIntegrationTest {
         assertEquals(List.of("0 arguments"), Files.readAllLines(directory.resolve("worker task.ran")));
     }
 
-    /** tmux's own child exits 1 when it cannot run a program; the shell's statuses say which step failed. */
+    /** {@code env} would take a name with an equals sign for one more variable. */
     @Test
-    void aProgramThatCannotStartEndsWithTheShellsStatus(Server server) throws Exception {
+    void anExecutableWhoseNameHoldsAnEqualsSignRuns(Server server) throws Exception {
+        Path worker = executable("worker=task", "exit 31");
+
+        ProgramResult result =
+                server.runProgram(ProgramSpec.builder(worker.toString()).build(), WAIT);
+
+        assertEquals(new ProgramExit.Exited(31), result.exit());
+    }
+
+    /** tmux's own child exits 1 when it cannot run a program; the status here says which step failed. */
+    @Test
+    void aProgramThatCannotStartEndsWithAStatusOfItsOwn(Server server) throws Exception {
         ProgramResult missing =
                 server.runProgram(ProgramSpec.builder("no-such-program-here").build(), WAIT);
         ProgramResult nowhere = server.runProgram(
@@ -633,6 +646,40 @@ final class ProgramIntegrationTest {
 
         assertEquals(new ProgramExit.Exited(0), result.exit());
         assertEquals(List.of("server", "program", "set"), Files.readAllLines(receipt));
+    }
+
+    /**
+     * A shell can drop a variable whose name it does not allow, and sets some others itself. The
+     * program is {@code awk}, which reads its environment without one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void variablesArriveWhateverTheirNames(boolean inDirectory, Server server) throws Exception {
+        Path receipt = directory.resolve("variables");
+        assertTrue(server.cmd("set-environment", "-g", "from.server", "server").succeeded());
+        Map<String, String> given = new LinkedHashMap<>();
+        given.put("spring.profiles.active", "prod");
+        given.put("with-dash", "two words");
+        given.put("1ST", "$as given");
+        given.put("IFS", ":");
+        given.put("OPTIND", "7");
+        given.put("PPID", "none");
+        List<String> names = new ArrayList<>(given.keySet());
+        List<String> expected = new ArrayList<>(given.values());
+        if (!inDirectory) {
+            names.add("from.server");
+            expected.add("server");
+        }
+        ProgramSpec.Builder spec = ProgramSpec.builder("awk")
+                .args("BEGIN { for (i = 2; i < ARGC; i++) print ENVIRON[ARGV[i]] > ARGV[1] }", receipt.toString())
+                .args(names)
+                .environment(given);
+
+        ProgramResult result =
+                server.runProgram(inDirectory ? spec.in(directory).build() : spec.build(), WAIT);
+
+        assertEquals(new ProgramExit.Exited(0), result.exit());
+        assertEquals(expected, Files.readAllLines(receipt));
     }
 
     /** tmux puts the PATH of its own client over the one the session was given. */
