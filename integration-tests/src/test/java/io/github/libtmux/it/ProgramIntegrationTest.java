@@ -1,5 +1,6 @@
 package io.github.libtmux.it;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -538,6 +539,48 @@ final class ProgramIntegrationTest {
 
             assertEquals(told, program.awaitExit(WAIT));
         }
+    }
+
+    /**
+     * From 3.8 a pane that was respawned can read as the program's again, once the second run has ended
+     * on a terminal of the same name. A mark that is set and taken away again stands for it here. The
+     * first answer that tells of the replacement decides, whichever step asked.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"awaitExit", "terminate", "screen", "close"})
+    void aReplacementThatWasToldOnceIsRemembered(String told, Server server) throws Exception {
+        ProgramExit.Unavailable replaced = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED);
+        AtomicBoolean marked = new AtomicBoolean();
+        TmuxTransport forgetting = through((request, tmux) -> {
+            CommandResult answer = tmux.execute(request);
+            if (names(request, "#{@libtmux-program-respawned}") && marked.compareAndSet(true, false)) {
+                assertTrue(server.cmd("set-option", "-gu", "@libtmux-program-respawned")
+                        .succeeded());
+            }
+            return answer;
+        });
+        Pane pane;
+        try (Server asked = Server.using(server.config(), forgetting);
+                Program program = asked.startProgram(ProgramSpec.builder("cat").build())) {
+            pane = program.pane();
+            assertTrue(server.cmd("set-option", "-g", "@libtmux-program-respawned", "1")
+                    .succeeded());
+            marked.set(true);
+
+            switch (told) {
+                case "awaitExit" -> assertEquals(replaced, program.awaitExit(SHORT_WAIT));
+                case "terminate" -> assertEquals(replaced, program.terminate(SHORT_WAIT));
+                case "screen" -> assertThrows(TargetGoneException.class, program::screen);
+                default -> assertDoesNotThrow(program::close);
+            }
+
+            assertFalse(marked.get(), "tmux told of the replacement once");
+            assertEquals(replaced, program.awaitExit(SHORT_WAIT));
+            assertEquals(replaced, program.terminate(SHORT_WAIT));
+            assertThrows(TargetGoneException.class, program::screen);
+        }
+        assertTrue(paneIds(server).contains(pane.id()), "the pane is left to the replacement");
+        assertEquals("0", server.pane(pane.id()).orElseThrow().expand("#{pane_dead}"), "which was not signalled");
     }
 
     /** What a replacement draws is not the program's, and nothing in the rows would say so. */

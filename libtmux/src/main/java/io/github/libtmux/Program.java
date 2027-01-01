@@ -49,7 +49,8 @@ import org.jspecify.annotations.Nullable;
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
  * to the program: after something else respawns the pane, its end is no longer this program's, and
  * a wait reports {@link ProgramExit.Unavailable.Reason#PROCESS_REPLACED} whether the replacement
- * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it.
+ * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it. Once
+ * one of them has found that out, they all keep to it.
  *
  * <p>On tmux 3.8 and later one respawn can be missed: one that names no command, so that the program
  * is run a second time, once that run has ended too. It is missed when a user's hook did it, such as
@@ -97,7 +98,7 @@ public final class Program implements AutoCloseable {
      */
     private static final Duration REMOVAL = Duration.ofSeconds(10);
 
-    /** Printed in place of a command whose condition was false, or cut short. */
+    /** Starts what is printed in place of a command whose condition was false, or cut short. */
     private static final String NOT_DONE = "libtmux-program-not-done";
 
     /**
@@ -125,6 +126,13 @@ public final class Program implements AutoCloseable {
     private final int screenRows;
     private final int screenBytes;
     private final AtomicBoolean exitCollected = new AtomicBoolean();
+
+    /**
+     * Whether tmux has said that the pane holds another process. Kept, because from 3.8 on tmux can
+     * show that process as the program's once it has ended.
+     */
+    private final AtomicBoolean replaced = new AtomicBoolean();
+
     private boolean closed;
 
     /**
@@ -340,6 +348,10 @@ public final class Program implements AutoCloseable {
             ended = PaneWait.awaitCondition(
                     pane,
                     bounded -> {
+                        if (replaced.get()) {
+                            seen.set(knownOr(seen.get(), Reason.PROCESS_REPLACED));
+                            return true;
+                        }
                         String answer = again(() -> bounded.expand(state));
                         ProgramExit exit = exitOf(pane.id(), answer);
                         if (exit == null) {
@@ -347,6 +359,9 @@ public final class Program implements AutoCloseable {
                         }
                         boolean missing = exit.equals(statusMissing);
                         if (exit instanceof Unavailable why && !missing) {
+                            if (why.reason() == Reason.PROCESS_REPLACED) {
+                                replaced.set(true);
+                            }
                             seen.set(knownOr(seen.get(), why.reason()));
                             return true;
                         }
@@ -474,9 +489,12 @@ public final class Program implements AutoCloseable {
         String running = "#{&&:" + held + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}";
         String kill = CommandStrings.stringify(List.of("run-shell", "-b", "/bin/sh -c '" + killOwnChild(pid) + "'"));
         for (int left = TIMES_AGAIN; ; left--) {
+            if (replaced.get()) {
+                return awaitExit(timeout);
+            }
             CommandResult sent;
             try {
-                sent = again(() -> when(server, pane.snapshot(), pane.id(), running, kill));
+                sent = again(() -> when(server, pane.snapshot(), pane.id(), running, kill, held));
             } catch (TargetGoneException | ServerUnavailableException gone) {
                 return new Unavailable(Reason.SERVER_GONE);
             } catch (LibTmuxException failure) {
@@ -484,6 +502,9 @@ public final class Program implements AutoCloseable {
             }
             if (done(sent)) {
                 return awaitExit(timeout);
+            }
+            if (othersHold(pane.id(), sent.stdout())) {
+                replaced.set(true);
             }
             ProgramExit now = awaitExit(Duration.ZERO);
             if (!(now instanceof ProgramExit.TimedOut)) {
@@ -509,6 +530,9 @@ public final class Program implements AutoCloseable {
      */
     @Operation(Kind.READ)
     public ProgramScreen screen() {
+        if (replaced.get()) {
+            throw replaced();
+        }
         // One row more than the bound, so rows left above it are known to exist.
         CaptureSpec.Builder newest = CaptureSpec.builder();
         CaptureSpec rows = screenRows >= Integer.MAX_VALUE - 1
@@ -544,7 +568,8 @@ public final class Program implements AutoCloseable {
             throw new MalformedResponseException("tmux did not report the program's history");
         }
         if (!state[0].equals(target) || !state[1].equals("1")) {
-            throw new TargetGoneException("the program's pane no longer holds the program");
+            replaced.set(state[0].equals(target));
+            throw replaced();
         }
         boolean marked = read.size() > 1 && read.get(1).contains(mark);
         // The mark is above the program's first row, and not the program's.
@@ -553,6 +578,10 @@ public final class Program implements AutoCloseable {
                 ProgramScreen.bounded(read.subList(Math.min(first, read.size()), read.size()), screenRows, screenBytes);
         boolean complete = marked && state[2].equals(terminal) && state[4].equals("0");
         return complete ? kept : new ProgramScreen(kept.rows(), true);
+    }
+
+    private static TargetGoneException replaced() {
+        return new TargetGoneException("the program's pane no longer holds the program");
     }
 
     /**
@@ -582,7 +611,13 @@ public final class Program implements AutoCloseable {
             return;
         }
         try {
-            toItsEnd(server, patient -> removePane(patient, pane.snapshot(), pane.id(), held));
+            if (!replaced.get()) {
+                toItsEnd(server, patient -> {
+                    if (!removePane(patient, pane.snapshot(), pane.id(), held)) {
+                        replaced.set(true);
+                    }
+                });
+            }
         } catch (LibTmuxException failure) {
             failure.addSuppressed(new IllegalStateException(
                     "could not remove the program's pane " + pane.id().value()));
@@ -646,33 +681,36 @@ public final class Program implements AutoCloseable {
      * By the pane's id and not by its session, which others can add to and the pane can leave.
      *
      * @param ours a tmux condition that is true while the pane is this program's to remove
+     * @return false if the pane is there and another's, and so was left
      */
-    private static void removePane(Server server, ServerSnapshot daemon, PaneId pane, String ours) {
+    private static boolean removePane(Server server, ServerSnapshot daemon, PaneId pane, String ours) {
         String kill = CommandStrings.stringify(List.of("kill-pane", "-t", pane.value()));
         for (int left = TIMES_AGAIN; ; left--) {
             LibTmuxException refused = new MalformedResponseException("tmux did not say whose the program's pane is");
             try {
-                CommandResult sent = again(() -> when(server, daemon, pane, ours, kill));
+                CommandResult sent = again(() -> when(server, daemon, pane, ours, kill, ours));
                 if (done(sent)) {
-                    return;
+                    return true;
                 }
                 if (!sent.succeeded()) {
                     refused = server.failed("kill-pane", sent);
                 }
                 if (refused instanceof ServerUnavailableException) {
-                    return;
+                    return true;
                 }
                 // A hook's job that failed is reported as this command's failure, and a condition that
-                // was cut short is false, so the pane decides. Its id is compared here, because
-                // display-message reads a literal % as part of a date. A pane that is gone prints none.
-                List<String> asked = List.of("display-message", "-p", "-t", pane.value(), "#{pane_id}," + ours + ",.");
-                List<String> said = again(() -> server.cmd(daemon, asked)).stdout();
-                if (said.contains(pane.value() + ",0,.") || said.contains(",0,.")) {
-                    return;
+                // was cut short is false, so the pane decides. One that is gone prints no id.
+                List<String> said = new ArrayList<>(sent.stdout());
+                said.addAll(again(() -> server.cmd(daemon, whose(pane, ours))).stdout());
+                if (othersHold(pane, said)) {
+                    return false;
+                }
+                if (said.contains(NOT_DONE + ",,0,.")) {
+                    return true;
                 }
             } catch (TargetGoneException | ServerUnavailableException gone) {
                 // Nothing of this program is on whatever answers now.
-                return;
+                return true;
             }
             if (left == 0) {
                 throw refused;
@@ -700,16 +738,32 @@ public final class Program implements AutoCloseable {
         return "#{m:/usr/bin/env -u " + token + " -- *,#{pane_start_command}}";
     }
 
-    /** Runs a command on that pane if the condition is true of it, and prints {@link #NOT_DONE} if not. */
+    /**
+     * Runs a command on that pane if the condition is true of it, and asks {@link #whose} pane it is if
+     * not.
+     */
     private static CommandResult when(
-            Server server, ServerSnapshot daemon, PaneId pane, String condition, String command) {
-        String otherwise = CommandStrings.stringify(List.of("display-message", "-p", NOT_DONE));
+            Server server, ServerSnapshot daemon, PaneId pane, String condition, String command, String ours) {
+        String otherwise = CommandStrings.stringify(whose(pane, ours));
         return server.cmd(
                 daemon, List.of("if-shell", "-F", "-t", pane.value(), in(pane, condition), command, otherwise));
     }
 
+    /**
+     * Prints {@link #NOT_DONE}, the pane's id and whether it is ours. The id is compared here, because
+     * {@code display-message} reads a literal {@code %} as part of a date.
+     */
+    private static List<String> whose(PaneId pane, String ours) {
+        return List.of("display-message", "-p", "-t", pane.value(), NOT_DONE + ",#{pane_id}," + ours + ",.");
+    }
+
     private static boolean done(CommandResult sent) {
-        return sent.succeeded() && !sent.stdout().contains(NOT_DONE);
+        return sent.succeeded() && sent.stdout().stream().noneMatch(line -> line.startsWith(NOT_DONE));
+    }
+
+    /** Whether {@link #whose} was answered, in full, with a pane that is there and not ours. */
+    private static boolean othersHold(PaneId pane, List<String> said) {
+        return said.contains(NOT_DONE + "," + pane.value() + ",0,.");
     }
 
     /** Whether a line has the mark at its end, which one that tmux cut short does not. */
