@@ -480,7 +480,9 @@ and the command exits 0 with what it had
 [`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L4748-L4764)).
 The lines `Program` reads about its pane therefore end in a mark: a wait looks
 again when it is missing, and a start or a read of the screen fails. A start
-that fails removes its pane.
+that fails removes its pane. A listing of the server's panes has no such mark,
+but a row that was cut has too few fields or too many, and a start takes the
+listing again.
 
 A condition of `if-shell -F` that is cut short is false, and the command exits
 0 with the other branch. With a 3.8 server stopped for 120 ms at a time, 1 of 60

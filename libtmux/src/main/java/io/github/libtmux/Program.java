@@ -162,7 +162,7 @@ public final class Program implements AutoCloseable {
     /** {@link Server#startProgram}'s implementation. */
     static Program start(Server server, ProgramSpec spec) {
         Objects.requireNonNull(spec, "spec");
-        ServerSnapshot daemon = server.snapshot();
+        ServerSnapshot daemon = listed(server::snapshot);
         String name = "libtmux-program-" + UUID.randomUUID();
         // Not the name, which a user's hook on the new session can put into a pane of the user's.
         String token = "libtmux-start-" + UUID.randomUUID();
@@ -232,7 +232,7 @@ public final class Program implements AutoCloseable {
             List<String> answer = answer(server, daemon, token, commands);
             String[] started = answer.getFirst().split(",", 3);
             String terminal = terminal(started[2], answer.subList(1, answer.size()));
-            ServerSnapshot fresh = server.refresh(daemon);
+            ServerSnapshot fresh = listed(() -> server.refresh(daemon));
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
@@ -254,10 +254,12 @@ public final class Program implements AutoCloseable {
      * What holds the pane until the program replaces it, so that the pane's options are set before the
      * program can end. It first puts a blank cell of this start's own colour into the pane's history,
      * where it stays above the program's rows: {@code respawn-pane} clears only what is shown. A
-     * warning that {@code sh} printed is deleted before, or it would go there too.
+     * warning that {@code sh} printed is deleted before, or it would go there too, and one of
+     * {@code sleep} would push blank rows there.
      */
     private static String holder(String token) {
-        return "printf '\\033[H\\033[10000M\\033[" + mark(token) + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647";
+        return "printf '\\033[H\\033[10000M\\033[" + mark(token)
+                + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647 2>/dev/null";
     }
 
     /** The end of the escape sequence that gives a start's mark its colour. */
@@ -843,6 +845,21 @@ public final class Program implements AutoCloseable {
             }
         }
         return step.get();
+    }
+
+    /**
+     * Lists again when a row does not have the shape it was asked for, as one that tmux cut short does
+     * not. A listing changes nothing.
+     */
+    private static ServerSnapshot listed(Supplier<ServerSnapshot> listing) {
+        for (int left = TIMES_AGAIN; left > 0; left--) {
+            try {
+                return listing.get();
+            } catch (MalformedResponseException cutShort) {
+                // Listed again, and for the last time below.
+            }
+        }
+        return listing.get();
     }
 
     /**

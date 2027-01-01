@@ -382,6 +382,36 @@ final class ProgramIntegrationTest {
         assertEquals(before, paneIds(server), "the program's pane is gone");
     }
 
+    /** So is one that a start begins or ends with, where the cut row does not have its fields. */
+    @Test
+    void aListingThatWasCutShortDoesNotStopAStart(Server server) throws Exception {
+        AtomicBoolean cutBefore = new AtomicBoolean();
+        AtomicBoolean cutAfter = new AtomicBoolean();
+        AtomicBoolean spawned = new AtomicBoolean();
+        TmuxTransport slow = through((request, tmux) -> {
+            CommandResult result = tmux.execute(request);
+            if (names(request, "respawn-pane")) {
+                spawned.set(true);
+            }
+            if (!names(request, "list-panes") || !(spawned.get() ? cutAfter : cutBefore).compareAndSet(false, true)) {
+                return result;
+            }
+            return new CommandResult(
+                    result.exitCode(),
+                    result.stdout().stream()
+                            .map(row -> row.matches(".*%[0-9]+.*") ? row.substring(0, row.length() / 2) : row)
+                            .toList(),
+                    result.stderr());
+        });
+        try (Server started = Server.using(server.config(), slow)) {
+            assertEquals(
+                    new ProgramExit.Exited(7),
+                    started.runProgram(sh("exit 7"), WAIT).exit());
+        }
+        assertTrue(cutBefore.get(), "a row was cut short before the start");
+        assertTrue(cutAfter.get(), "a row was cut short after it");
+    }
+
     /** After {@code runProgram} the caller has nothing else to remove it by. */
     @Test
     void whatCouldNotBeRemovedIsNamed(Server server) {
@@ -645,6 +675,43 @@ final class ProgramIntegrationTest {
         ProgramScreen nearly = numbered(server, 120);
         assertEquals("1", nearly.rows().getFirst());
         assertFalse(nearly.truncated(), "every row is there, in a history that is nearly full");
+    }
+
+    /** With no history there is nowhere for the mark that a start waits for. */
+    @Test
+    void aStartDoesNotWaitWhereTmuxKeepsNoHistory(Server server) {
+        assertTrue(server.cmd("set-option", "-g", "history-limit", "0").succeeded());
+        long started = System.nanoTime();
+
+        try (Program program = server.startProgram(sh("echo drawn; exec cat"))) {
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
+
+            assertTrue(took.compareTo(Duration.ofSeconds(5)) < 0, "the start took " + took);
+            assertTrue(Await.until(() -> program.screen().rows().contains("drawn")), "the program drew its row");
+            assertTrue(program.screen().truncated(), "nothing tells that tmux has dropped none");
+        }
+    }
+
+    /**
+     * What holds the pane before the program is a {@code sh}, which can print on its own: bash does
+     * about a locale the host lacks. Here it is glibc's loader, about a library that is not there.
+     */
+    @Test
+    void whatTheShellBeforeTheProgramPrintsIsNotTakenForAMissingRow(Server server) throws Exception {
+        String absent = directory.resolve("absent.so").toString();
+        ProcessBuilder sh = new ProcessBuilder("/bin/sh", "-c", ":").redirectErrorStream(true);
+        sh.environment().put("LD_PRELOAD", absent);
+        assumeTrue(sh.start().getInputStream().readAllBytes().length > 0, "the loader prints no such warning");
+
+        try (Program program = server.startProgram(ProgramSpec.builder("sh")
+                .args("-c", "echo drawn; exec cat")
+                .env("LD_PRELOAD", absent)
+                .build())) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("drawn")), "the program drew its row");
+
+            assertFalse(program.screen().truncated(), "every row is there");
+            assertNotEquals("", program.screen().rows().getFirst(), "a row of its own comes before the program's");
+        }
     }
 
     /**
