@@ -22,6 +22,7 @@ import io.github.libtmux.SessionId;
 import io.github.libtmux.TmuxVersion;
 import io.github.libtmux.exception.DispatchException;
 import io.github.libtmux.exception.LibTmuxException;
+import io.github.libtmux.exception.MalformedResponseException;
 import io.github.libtmux.exception.TargetGoneException;
 import io.github.libtmux.junit5.TmuxExtension;
 import io.github.libtmux.transport.CommandRequest;
@@ -35,15 +36,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -263,7 +268,7 @@ final class ProgramIntegrationTest {
         AtomicBoolean interrupted = new AtomicBoolean();
         TmuxTransport failing = through((request, tmux) -> {
             CommandResult result = tmux.execute(request);
-            if (names(request, "respawn-pane")) {
+            if (names(request, "new-session")) {
                 throw new DispatchException.TimedOut("tmux exceeded its deadline", DispatchOutcome.UNKNOWN, null);
             }
             if (looksForWhatIsLeft(request) && interrupted.compareAndSet(false, true)) {
@@ -360,7 +365,7 @@ final class ProgramIntegrationTest {
         AtomicBoolean cut = new AtomicBoolean();
         TmuxTransport slow = through((request, tmux) -> {
             CommandResult result = tmux.execute(request);
-            if (names(request, "respawn-pane")) {
+            if (names(request, "new-session")) {
                 throw new DispatchException.TimedOut("tmux exceeded its deadline", DispatchOutcome.UNKNOWN, null);
             }
             if (!looksForWhatIsLeft(request) || !cut.compareAndSet(false, true)) {
@@ -412,6 +417,210 @@ final class ProgramIntegrationTest {
         assertTrue(cutAfter.get(), "a row was cut short after it");
     }
 
+    /**
+     * A user's hook can open a pane with the very words the program's pane was started with. A start
+     * that fails removes its own by the id that tmux named. Where the answer with that id was lost, it
+     * cannot tell the two apart, and names them.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"new-session", "respawn-pane"})
+    void aPaneWithACopyOfTheProgramsCommandIsLeftByAFailedStart(String step, Server server) {
+        Session users = server.newSession(session -> session.named("users").running("sleep", "600"));
+        Set<PaneId> before = new HashSet<>(paneIds(server));
+        String opens =
+                String.join(" ", server.config().endpointCommand()) + " new-window -d -t users: #{pane_start_command}";
+        assertTrue(server.cmd("set-hook", "-g", "after-new-session", "run-shell \"" + opens + "; true\"")
+                .succeeded());
+        TmuxTransport failing = through((request, tmux) -> {
+            CommandResult result = tmux.execute(request);
+            if (names(request, step)) {
+                throw new DispatchException.TimedOut("tmux exceeded its deadline", DispatchOutcome.UNKNOWN, null);
+            }
+            return result;
+        });
+        DispatchException.TimedOut failure;
+        try (Server started = Server.using(server.config(), failing)) {
+            failure = assertThrows(
+                    DispatchException.TimedOut.class,
+                    () -> started.startProgram(ProgramSpec.builder("cat").build()));
+        }
+
+        Set<PaneId> theirs = users.refresh().windows().stream()
+                .flatMap(window -> window.panes().stream())
+                .map(Pane::id)
+                .filter(pane -> !before.contains(pane))
+                .collect(Collectors.toSet());
+        assertEquals(1, theirs.size(), "the user's pane is there");
+        Set<PaneId> left = new HashSet<>(paneIds(server));
+        left.removeAll(before);
+        if (step.equals("respawn-pane")) {
+            assertEquals(theirs, left, "the program's pane is gone");
+            assertEquals(0, failure.getSuppressed().length);
+        } else {
+            assertEquals(2, left.size(), "neither was removed");
+            String why = String.valueOf(failure.getSuppressed()[0].getCause());
+            assertTrue(left.stream().allMatch(pane -> why.contains(pane.value())), why);
+        }
+    }
+
+    /**
+     * A user's hook can print the row that names the program's pane once more, for a pane of the user's.
+     * tmux can have cut its own row short by then, or print nothing in its place, so that the other one
+     * is all there is. No program is started in the user's pane, and nothing is removed for it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"whole", "cut short", "empty"})
+    void aRowThatAHookPrintsForAUsersPaneDoesNotGiveItToTheProgram(String own, Server server) {
+        Pane users = server.newSession(session -> session.named("users").running("sleep", "600"))
+                .activePane()
+                .orElseThrow();
+        String state = "#{pane_pid} #{pane_dead} #{remain-on-exit} #{pane_start_command}";
+        String before = users.expand(state);
+        List<PaneId> panes = paneIds(server);
+        assertTrue(server.cmd("set-hook", "-g", "after-new-session", "display-message -p -t users '#{E:hook_flag_F}'")
+                .succeeded());
+        TmuxTransport slow = through((request, tmux) -> {
+            CommandResult result = tmux.execute(request);
+            if (!names(request, "new-session")) {
+                return result;
+            }
+            List<String> rows = new ArrayList<>(result.stdout());
+            assertEquals(2, rows.size(), "the hook printed the row, too");
+            String row = rows.getFirst();
+            rows.set(
+                    0,
+                    switch (own) {
+                        case "whole" -> row;
+                        case "cut short" -> row.substring(0, row.indexOf('%'));
+                        default -> "";
+                    });
+            return new CommandResult(result.exitCode(), rows, result.stderr());
+        });
+        LibTmuxException refused;
+        try (Server started = Server.using(server.config(), slow)) {
+            refused = assertThrows(LibTmuxException.class, () -> started.runProgram(sh("exit 7"), WAIT));
+        }
+
+        assertEquals(before, users.expand(state), "the user's pane is as it was");
+        List<PaneId> left = new ArrayList<>(paneIds(server));
+        left.removeAll(panes);
+        if (own.equals("empty")) {
+            String session = server.pane(left.getFirst())
+                    .orElseThrow()
+                    .window()
+                    .session()
+                    .name();
+            assertEquals(1, left.size(), "what the start made is left");
+            assertEquals("could not remove the program's session " + session, refused.getSuppressed()[0].getMessage());
+        } else {
+            assertEquals(List.of(), left, "what the start made is gone");
+        }
+    }
+
+    /**
+     * The pane that such a row names can run a command made of a part of the program's, and is still
+     * not the program's to start in or to remove.
+     */
+    @Test
+    void aPaneWithAPartOfTheProgramsCommandIsNotTakenForIt(Server server) {
+        Session users = server.newSession(session -> session.named("users").running("sleep", "600"));
+        String opens = String.join(" ", server.config().endpointCommand())
+                + " new-window -d -t users: #{s| -- .*| -- sleep 600|:pane_start_command}";
+        assertTrue(server.cmd("set-hook", "-g", "after-new-session", "run-shell \"" + opens + "; true\"")
+                .succeeded());
+        List<Pane> theirs = new ArrayList<>();
+        TmuxTransport other = through((request, tmux) -> {
+            CommandResult result = tmux.execute(request);
+            if (!names(request, "new-session")) {
+                return result;
+            }
+            theirs.addAll(users.refresh().windows().stream()
+                    .flatMap(window -> window.panes().stream())
+                    .filter(pane -> pane.expand("#{pane_start_command}").matches(".*-start-.* -- sleep 600"))
+                    .toList());
+            String row = result.stdout().getFirst();
+            String named =
+                    row.substring(0, row.indexOf('%')) + theirs.getFirst().id().value() + ",.";
+            return new CommandResult(result.exitCode(), List.of("", named), result.stderr());
+        });
+        try (Server started = Server.using(server.config(), other)) {
+            assertThrows(TargetGoneException.class, () -> started.runProgram(sh("exit 7"), WAIT));
+        }
+
+        assertEquals(1, theirs.size(), "the hook opened a pane");
+        assertTrue(paneIds(server).contains(theirs.getFirst().id()), "the user's pane is there");
+        assertTrue(theirs.getFirst().expand("#{pane_start_command}").endsWith(" -- sleep 600"), "with its command");
+    }
+
+    /** What another client put into the pane before the program is that client's, and is named. */
+    @Test
+    void aPaneTakenBeforeTheProgramStartsIsLeft(Server server) {
+        List<PaneId> before = paneIds(server);
+        List<Pane> taken = new ArrayList<>();
+        TmuxTransport late = through((request, tmux) -> {
+            if (names(request, "respawn-pane")) {
+                taken.addAll(server.panes().stream()
+                        .filter(pane -> !before.contains(pane.id()))
+                        .toList());
+                taken.getFirst().respawn("sleep", "600");
+            }
+            return tmux.execute(request);
+        });
+        TargetGoneException refused;
+        try (Server started = Server.using(server.config(), late)) {
+            refused = assertThrows(
+                    TargetGoneException.class,
+                    () -> started.startProgram(ProgramSpec.builder("cat").build()));
+        }
+
+        Pane pane = taken.getFirst();
+        assertEquals("sleep 600 0", pane.expand("#{pane_start_command} #{pane_dead}"), "what took it still runs");
+        assertEquals(
+                "could not remove the program's session "
+                        + pane.window().session().name(),
+                refused.getSuppressed()[0].getMessage());
+    }
+
+    /**
+     * It can do so with the row that names the program's process as well, which tells a start by its pane
+     * that it is not the program's.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aRowThatAHookPrintsForAnotherProcessIsNotThePrograms(boolean cut, Server server) throws Exception {
+        server.newSession(session -> session.named("users").running("sleep", "600"));
+        List<PaneId> panes = paneIds(server);
+        TmuxTransport hooked = through((request, tmux) -> {
+            if (!names(request, "respawn-pane")) {
+                return tmux.execute(request);
+            }
+            assertTrue(server.cmd(
+                            "set-hook",
+                            "-g",
+                            "after-display-message",
+                            "display-message -p -t users '#{E:hook_argument_0}'")
+                    .succeeded());
+            CommandResult result = tmux.execute(request);
+            assertTrue(server.cmd("set-hook", "-gu", "after-display-message").succeeded());
+            List<String> rows = new ArrayList<>(result.stdout());
+            assertTrue(rows.get(1).startsWith("libtmux-start-"), "the hook printed the row, too");
+            if (cut) {
+                rows.set(0, rows.getFirst().replaceFirst(",[^,]*,\\.$", ""));
+            }
+            return new CommandResult(result.exitCode(), rows, result.stderr());
+        });
+        try (Server started = Server.using(server.config(), hooked)) {
+            if (cut) {
+                assertThrows(MalformedResponseException.class, () -> started.runProgram(sh("exit 7"), WAIT));
+            } else {
+                assertEquals(
+                        new ProgramExit.Exited(7),
+                        started.runProgram(sh("exit 7"), WAIT).exit());
+            }
+        }
+        assertEquals(panes, paneIds(server), "nothing of the program is left");
+    }
+
     /** After {@code runProgram} the caller has nothing else to remove it by. */
     @Test
     void whatCouldNotBeRemovedIsNamed(Server server) {
@@ -447,7 +656,7 @@ final class ProgramIntegrationTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"#{==:#{pane_id},", "#{==:#{pid},"})
-    void closingAndEndingAskAgainWhenAConditionWasCutShort(String test, Server server) throws Exception {
+    void aStepIsSentAgainWhenItsConditionWasCutShort(String test, Server server) throws Exception {
         List<PaneId> before = paneIds(server);
         List<String> cut = new ArrayList<>();
         TmuxTransport slow = new TmuxTransport() {
@@ -455,10 +664,8 @@ final class ProgramIntegrationTest {
 
             @Override
             public CommandResult execute(CommandRequest request) {
-                String step = request.commands().stream()
-                        .flatMap(List::stream)
-                        .filter(word -> word.contains("kill"))
-                        .map(word -> word.contains("kill-pane") ? "kill-pane" : "kill -TERM")
+                String step = Stream.of("remain-on-exit-format", "respawn-pane", "kill -TERM", "kill-pane")
+                        .filter(command -> names(request, command))
                         .findFirst()
                         .orElse("");
                 if (step.isEmpty() || cut.contains(step)) {
@@ -487,7 +694,10 @@ final class ProgramIntegrationTest {
             assertInstanceOf(ProgramExit.Signalled.class, program.terminate(WAIT));
         }
 
-        assertEquals(List.of("kill -TERM", "kill-pane"), cut, "a condition of each step was cut");
+        assertEquals(
+                List.of("remain-on-exit-format", "respawn-pane", "kill -TERM", "kill-pane"),
+                cut,
+                "a condition of each step was cut");
         assertEquals(before, paneIds(server), "the program's pane is gone");
     }
 
@@ -1316,7 +1526,7 @@ final class ProgramIntegrationTest {
                 CommandResult result = delegate.execute(request);
                 List<String> told = result.stdout().stream()
                         .map(line -> line.replaceFirst(
-                                "^(libtmux-start-[0-9a-f-]{36}),[0-9]+,", "$1," + stranger.pid() + ","))
+                                "^(libtmux-start-[0-9a-f-]{36},%[0-9]+),[0-9]+,", "$1," + stranger.pid() + ","))
                         .toList();
                 return new CommandResult(result.exitCode(), told, result.stderr());
             }

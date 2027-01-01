@@ -48,6 +48,13 @@ final class ProgramTest {
         assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "%3,0,0,,,."));
     }
 
+    /** A user's hook can print the answer for a pane of the user's, and tmux nothing for this one. */
+    @Test
+    void anAnswerAboutAnotherPaneSaysNothing() {
+        assertNull(Program.exitOf(PANE, "%0,1,1,0,,."));
+        assertNull(Program.exitOf(PANE, "\n%0,0,0,,,."));
+    }
+
     /** Without its end, an answer can lack the field that says how the program ended. */
     @Test
     void anAnswerThatTmuxCutShortSaysNothing() {

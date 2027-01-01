@@ -339,7 +339,8 @@ public final class Server implements AutoCloseable {
      *     session is made
      * @throws LibTmuxException if tmux refuses to make the session or to start the program in it, or
      *     this thread is interrupted, which stays set; what the start had made is removed again, or
-     *     named by a suppressed exception when tmux does not let it
+     *     named by a suppressed exception when tmux does not let it or a user's hook has made it
+     *     impossible to tell from a pane of the user's
      * @since 0.1.6
      */
     @Operation(Kind.LIFECYCLE)
@@ -1635,6 +1636,21 @@ public final class Server implements AutoCloseable {
     CommandResult tryTogether(ServerSnapshot snapshot, List<List<String>> commands) {
         return fence.guarded(
                 snapshot, CommandStrings.group(commands), "", new TmuxFeatures.Intent(commands, false, false));
+    }
+
+    /**
+     * As {@link #tryTogether(ServerSnapshot, List)}, while a condition is true of {@code target}, and
+     * {@code otherwise} in the group's place while it is not.
+     *
+     * @since 0.1.6
+     */
+    CommandResult tryTogether(
+            ServerSnapshot snapshot,
+            String target,
+            String condition,
+            List<List<String>> commands,
+            List<String> otherwise) {
+        return fence.guarded(snapshot, target, condition, commands, otherwise);
     }
 
     /**

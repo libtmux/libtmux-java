@@ -530,11 +530,11 @@ final class PaneWaitTest {
                             "-F",
                             "-t",
                             "%1",
-                            "#{&&:#{==:#{pane_id},%1},#{&&:"
+                            "#{?#{&&:#{==:#{pane_id},%1},#{&&:"
                                     + "#{&&:#{m:/usr/bin/env -u libtmux-start-test -- *,#{pane_start_command}},"
                                     + "#{&&:#{&&:#{==:#{pane_tty},/dev/pts/9},#{==:#{@libtmux-program-respawned},}},"
                                     + "#{||:#{==:#{pane_pid},11},#{==:#{pane_pid},}}}},"
-                                    + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
+                                    + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}},1,0}"),
                     sent.subList(0, 5));
             // The double splits a command that is quoted twice, so the signal is looked for among its words.
             String job = sent.subList(5, sent.size()).stream()

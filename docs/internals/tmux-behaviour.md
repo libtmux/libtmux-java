@@ -132,6 +132,16 @@ A command that fails removes the rest of its group, so the line is there only
 when every command before it ran
 ([`cmd-queue.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-queue.c#L752-L757)).
 
+A hook can print that line once more, for a pane of the user's:
+`set-hook -g after-new-session "display-message -p -t mine '#{E:hook_flag_F}'"`
+does. When tmux then cuts its own line short, or prints an empty one, the line
+that names the user's pane is the only whole one. A start that believed it put
+the program in the user's pane, and removed that pane at the end. `Program`
+therefore takes no line where two differ. It also has tmux replace what the
+pane holds only while `pane_start_command` is the placeholder's, from its first
+word to its last. Where it is not, the start fails, removes nothing, and names
+the session it may have left.
+
 The hook runs between two commands of the group, and while its job runs, the
 pane's own program goes on, and so do other clients. With `after-capture-pane`
 set to `run-shell 'sleep 0.6'`, rows that were read after the pane's state were
@@ -459,9 +469,11 @@ process at all. The hook runs for that one too and records an empty process
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
 
 A start that fails or is interrupted may not have been told that id. Until the
-program replaces it, the pane runs a placeholder, and the command of either
-holds the session's name, so the cleanup removes the pane whose
-`pane_start_command` has it.
+program replaces it, the pane runs a placeholder whose command holds a random
+word of that start, so the cleanup removes the pane whose `pane_start_command`
+is that command. A user's hook that opens a pane with `#{pane_start_command}`
+copies it. With two such panes the cleanup cannot tell which is the program's.
+It then removes neither, and names both.
 
 The session's name does not lead to that pane either. A hook such as
 `set-hook -g after-new-session 'split-window -h'` runs before the next command
@@ -484,13 +496,22 @@ that fails removes its pane. A listing of the server's panes has no such mark,
 but a row that was cut has too few fields or too many, and a start takes the
 listing again.
 
-A condition of `if-shell -F` that is cut short is false, and the command exits
-0 with the other branch. With a 3.8 server stopped for 120 ms at a time, 1 of 60
-runs reported its program's status and left the pane there. `Program` has the
-other branch print a line, and then asks whose the pane is. The guard every
-command of a captured server runs behind is such a condition too, and reads as
-another server when it is cut. Nothing has run then, so `Program` sends the step
-up to four times more before it believes that.
+A condition of `if-shell -F` that is cut short is most often false, and the
+command exits 0 with the other branch. With a 3.8 server stopped for 120 ms at a
+time, 1 of 60 runs reported its program's status and left the pane there.
+`Program` has the other branch print a line, and then asks whose the pane is.
+The guard every command of a captured server runs behind is such a condition
+too, and reads as another server when it is cut. Nothing has run then, so
+`Program` sends the step up to four times more before it believes that.
+
+It can also be true. Once the time is up each side of a comparison is empty,
+and the two are equal
+([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L4867-L4889),
+[`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L6717-L6718)).
+With a clock that leapt by 110 ms in 1 of 30 readings, `#{==:#{pane_pid},1}` was
+1 in 215 of 2000 readings on 3.7 and in 114 of 2000 on 3.8b.
+`#{?#{==:#{pane_pid},1},1,0}` never was, because the 1 is then left out as
+well, so `Program` writes its conditions that way.
 
 ## A command whose target pane is gone can read another pane
 

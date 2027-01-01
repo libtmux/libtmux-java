@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -166,19 +167,23 @@ public final class Program implements AutoCloseable {
         String name = "libtmux-program-" + UUID.randomUUID();
         // Not the name, which a user's hook on the new session can put into a pane of the user's.
         String token = "libtmux-start-" + UUID.randomUUID();
+        // A word of its own, so that no pane that quotes this one's command can pass for the program's,
+        // and again at the end, for runs.
+        List<String> placeholder = by(token + "-holder", "/bin/sh", "-c", holder(token), token);
+        String waiting = runs(placeholder);
         SessionSpec.Builder holder = SessionSpec.builder()
                 .named(name)
                 .environment(spec.environment())
-                .running(by(token, "/bin/sh", "-c", holder(token)).toArray(String[]::new));
+                .running(placeholder.toArray(String[]::new));
         spec.size().ifPresent(holder::sized);
 
+        AtomicReference<@Nullable PaneId> named = new AtomicReference<>();
         try {
             TmuxVersion running = server.version(daemon);
             // By its id from here on, and not through the session: a user's hook on new-session can
             // open another pane or window there, and the session's active pane is then that one.
-            PaneId paneId = new PaneId(
-                    answer(server, daemon, token, List.of(holder.build().argv(token + ",#{pane_id},.")))
-                            .getFirst());
+            PaneId paneId = created(server, daemon, token, holder.build().argv(token + ",#{pane_id},."));
+            named.set(paneId);
             String target = paneId.value();
             awaitMark(server, daemon, target);
 
@@ -205,10 +210,20 @@ public final class Program implements AutoCloseable {
             spawn.add(spec.executable());
             spawn.addAll(spec.arguments());
 
-            List<List<String>> commands = new ArrayList<>(List.of(
-                    List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
-                    // Empty, or tmux writes "Pane is dead" over the program's last rows.
-                    List.of("set-option", "-p", "-t", target, "remain-on-exit-format", "")));
+            // A step of their own: a user's hook can wait after each, and tmux checks the placeholder
+            // right before it replaces it.
+            whileWaiting(
+                    server,
+                    daemon,
+                    paneId,
+                    waiting,
+                    token,
+                    List.of(
+                            List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
+                            // Empty, or tmux writes "Pane is dead" over the program's last rows.
+                            List.of("set-option", "-p", "-t", target, "remain-on-exit-format", ""),
+                            List.of("display-message", "-p", "-t", target, token + ",#{pane_id},,.")));
+            List<List<String>> commands = new ArrayList<>();
             commands.add(spawn);
             if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
                 commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
@@ -216,7 +231,11 @@ public final class Program implements AutoCloseable {
             // From 3.8 this has to follow respawn-pane, which runs no hook that could wait: the pane
             // names no process once the program has ended.
             commands.add(List.of(
-                    "display-message", "-p", "-t", target, token + ",#{pane_pid},#{pane_tty}," + TERMINAL + ",."));
+                    "display-message",
+                    "-p",
+                    "-t",
+                    target,
+                    token + ",#{pane_id},#{pane_pid},#{pane_tty}," + TERMINAL + ",."));
             if (running.atLeast(PANE_CREATED_HOOK_SINCE)) {
                 // tmux looks a hook up when the process starts and runs it later, in a queue that a
                 // user's hook can hold. Set after the program has started, it can only be late.
@@ -229,7 +248,7 @@ public final class Program implements AutoCloseable {
                         CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
             commands.add(sizedBy(target));
-            List<String> answer = answer(server, daemon, token, commands);
+            List<String> answer = whileWaiting(server, daemon, paneId, waiting, token, commands);
             String[] started = answer.getFirst().split(",", 3);
             String terminal = terminal(started[2], answer.subList(1, answer.size()));
             ServerSnapshot fresh = listed(() -> server.refresh(daemon));
@@ -241,7 +260,7 @@ public final class Program implements AutoCloseable {
             return new Program(server, pane, token, started[0], started[1], terminal, spec);
         } catch (RuntimeException failure) {
             try {
-                toItsEnd(server, patient -> removeStarted(patient, daemon, token));
+                toItsEnd(server, patient -> removeStarted(patient, daemon, waiting, token, named.get()));
             } catch (RuntimeException cleanup) {
                 failure.addSuppressed(
                         new IllegalStateException("could not remove the program's session " + name, cleanup));
@@ -303,28 +322,70 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Runs a group in which one command prints {@code mark}, a comma, what is wanted and {@code ,.},
-     * and returns what is wanted, then the lines printed after it.
+     * Runs the command that makes the program's pane and prints the start's row of it, and returns the
+     * pane that the row names.
      *
-     * <p>A user's hook can run a job that prints into this answer and sets its exit status: "A hook's
-     * job answers for the command it follows" in {@code docs/internals/tmux-behaviour.md}. So that line
-     * decides, and it is there only when no command before it failed. Its end shows that tmux did not
-     * cut it short.
+     * <p>A user's hook can run a job that prints into this answer and sets its exit status, or print
+     * the row once more, for a pane of the user's: "A hook's job answers for the command it follows"
+     * in {@code docs/internals/tmux-behaviour.md}. So the row decides, its end shows that tmux did not
+     * cut it short, and where there are two that differ, none is taken.
      */
-    private static List<String> answer(Server server, ServerSnapshot daemon, String mark, List<List<String>> commands) {
+    private static PaneId created(Server server, ServerSnapshot daemon, String token, List<String> command) {
+        List<List<String>> commands = List.of(command);
         CommandResult sent = again(() -> server.tryTogether(daemon, commands));
-        List<String> said = sent.stdout().stream()
-                .dropWhile(line -> !line.startsWith(mark + ",") || !whole(line))
+        List<String> rows = sent.stdout().stream()
+                .filter(line -> line.startsWith(token + ","))
+                .distinct()
                 .toList();
-        if (said.isEmpty()) {
-            throw sent.succeeded()
-                    ? new MalformedResponseException("tmux did not report the program's pane and process")
-                    : server.failedTogether(commands, sent);
+        if (rows.size() == 1 && rows.getFirst().matches(token + ",%[0-9]+,\\.")) {
+            return new PaneId(rows.getFirst()
+                    .substring(token.length() + 1, rows.getFirst().length() - 2));
         }
-        List<String> wanted = new ArrayList<>(said);
-        wanted.set(
-                0, said.getFirst().substring(mark.length() + 1, said.getFirst().length() - 2));
-        return wanted;
+        throw rows.size() > 1
+                ? new MalformedResponseException("tmux named the program's pane in two ways: a hook prints it too")
+                : unanswered(server, commands, sent);
+    }
+
+    /**
+     * Runs a group while that pane holds the placeholder, and returns what the start's row, which the
+     * group prints, says after the pane's id, then the lines printed after that row.
+     *
+     * <p>The pane can be another one's: a hook can have printed the row that named it, and tmux nothing
+     * in place of its own.
+     *
+     * @param waiting a tmux condition that is true while the pane holds the placeholder
+     * @throws TargetGoneException if it holds something else, and the group has not run
+     */
+    private static List<String> whileWaiting(
+            Server server, ServerSnapshot daemon, PaneId pane, String waiting, String token, List<List<String>> group) {
+        String row = token + "," + pane.value() + ",";
+        for (int left = TIMES_AGAIN; ; left--) {
+            CommandResult sent = again(() ->
+                    server.tryTogether(daemon, pane.value(), sure(in(pane, waiting)), group, whose(pane, waiting)));
+            List<String> said = sent.stdout().stream()
+                    .dropWhile(line -> !line.startsWith(row) || !whole(line))
+                    .toList();
+            if (!said.isEmpty()) {
+                List<String> wanted = new ArrayList<>(said);
+                wanted.set(
+                        0,
+                        said.getFirst().substring(row.length(), said.getFirst().length() - 2));
+                return wanted;
+            }
+            if (othersHold(pane, sent.stdout())) {
+                throw new TargetGoneException(
+                        "pane " + pane.value() + ", which tmux named for the program, holds something else");
+            }
+            if (left == 0 || sent.stdout().stream().noneMatch(line -> line.startsWith(NOT_DONE))) {
+                throw unanswered(server, group, sent);
+            }
+        }
+    }
+
+    private static LibTmuxException unanswered(Server server, List<List<String>> commands, CommandResult sent) {
+        return sent.succeeded()
+                ? new MalformedResponseException("tmux did not report the program's pane and process")
+                : server.failedTogether(commands, sent);
     }
 
     /**
@@ -450,8 +511,8 @@ public final class Program implements AutoCloseable {
      * Reads one answer about the pane: its id, whether it is dead, whether it is the program's, the
      * exit status, the signal and a mark at the end.
      *
-     * @return how the program ended, or null while it is still running and when tmux cut its answer
-     *     short, which calls for another look
+     * @return how the program ended, or null while it is still running, and when the answer is cut
+     *     short or about another pane, which calls for another look
      */
     static @Nullable ProgramExit exitOf(PaneId pane, String state) {
         // From 3.7 tmux stops expanding a format after 100 ms and reports success.
@@ -463,8 +524,12 @@ public final class Program implements AutoCloseable {
             throw new MalformedResponseException("tmux did not report the program's state: " + state);
         }
         // display-message does not fail on a pane that is gone: it expands the format against nothing.
-        if (!fields[0].equals(pane.value())) {
+        if (fields[0].isEmpty()) {
             return new Unavailable(Reason.PANE_GONE);
+        }
+        // A user's hook can print this answer for another pane, and tmux nothing for this one.
+        if (!fields[0].equals(pane.value())) {
+            return null;
         }
         if (!fields[2].equals("1")) {
             return new Unavailable(Reason.PROCESS_REPLACED);
@@ -715,27 +780,51 @@ public final class Program implements AutoCloseable {
         }
     }
 
-    /** Removes what a start that failed had made, whose pane it may not have been told. */
-    private static void removeStarted(Server server, ServerSnapshot daemon, String token) {
+    /**
+     * Removes what a start that failed had made.
+     *
+     * @param waiting a tmux condition that is true of a pane that holds the placeholder
+     * @param named the pane that tmux named for it, or null when the start did not get that far
+     * @throws IllegalStateException if the pane it may have made cannot be told from another's, or
+     *     holds something else, and so was left
+     */
+    private static void removeStarted(
+            Server server, ServerSnapshot daemon, String waiting, String token, @Nullable PaneId named) {
         List<PaneId> made;
         try {
-            List<String> panes = List.of("list-panes", "-a", "-F", startedAs(token) + ",#{pane_id},.");
-            CommandResult listed = again(() -> server.cmd(daemon, panes));
-            for (int left = TIMES_AGAIN; left > 0 && !listed.stdout().stream().allMatch(Program::whole); left--) {
-                listed = again(() -> server.cmd(daemon, panes));
-            }
-            made = listed.stdout().stream()
-                    .filter(row -> row.startsWith("1,%") && whole(row))
-                    .map(row -> new PaneId(row.substring(2, row.length() - 2)))
-                    .distinct()
-                    .toList();
-            if (made.isEmpty() && !listed.succeeded()) {
-                throw server.failed("list-panes", listed);
-            }
+            made = named != null ? List.of(named) : candidates(server, daemon, waiting);
         } catch (TargetGoneException | ServerUnavailableException gone) {
             return;
         }
-        made.forEach(pane -> removePane(server, daemon, pane, startedAs(token)));
+        if (made.size() > 1) {
+            // A user's hook has opened a pane with the same command.
+            throw new IllegalStateException("one of these panes is the program's, and was left: "
+                    + made.stream().map(PaneId::value).collect(Collectors.joining(", ")));
+        }
+        for (PaneId pane : made) {
+            if (!removePane(server, daemon, pane, "#{||:" + waiting + "," + startedAs(token) + "}")) {
+                throw new IllegalStateException(
+                        "pane " + pane.value() + ", which tmux named for the program, holds something else");
+            }
+        }
+    }
+
+    /** The panes that hold the placeholder, by that condition. */
+    private static List<PaneId> candidates(Server server, ServerSnapshot daemon, String waiting) {
+        List<String> panes = List.of("list-panes", "-a", "-F", waiting + ",#{pane_id},.");
+        CommandResult listed = again(() -> server.cmd(daemon, panes));
+        for (int left = TIMES_AGAIN; left > 0 && !listed.stdout().stream().allMatch(Program::whole); left--) {
+            listed = again(() -> server.cmd(daemon, panes));
+        }
+        List<PaneId> made = listed.stdout().stream()
+                .filter(row -> row.startsWith("1,%") && whole(row))
+                .map(row -> new PaneId(row.substring(2, row.length() - 2)))
+                .distinct()
+                .toList();
+        if (made.isEmpty() && !listed.succeeded()) {
+            throw server.failed("list-panes", listed);
+        }
+        return made;
     }
 
     /**
@@ -791,12 +880,30 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * A tmux condition: the pane's command, the program's or the placeholder's, is from that start.
-     * tmux quotes a word with a space in it, so a command line that someone wrote, whatever it holds,
-     * begins with a quote.
+     * A tmux condition: the pane's command is the program's, from that start. tmux quotes a word with a
+     * space in it, so a command line that someone wrote, whatever it holds, begins with a quote.
      */
     private static String startedAs(String token) {
         return "#{m:/usr/bin/env -u " + token + " -- *,#{pane_start_command}}";
+    }
+
+    /**
+     * A tmux condition: the pane's command is that one, from its first word to its last. A {@code *}
+     * stands for each character that tmux can quote, and for the quotes.
+     */
+    private static String runs(List<String> command) {
+        return command.stream()
+                .map(word ->
+                        word.matches("[A-Za-z0-9/-]+") ? word : "*" + word.replaceAll("[^A-Za-z0-9 /-]+", "*") + "*")
+                .collect(Collectors.joining(" ", "#{m:", ",#{pane_start_command}}"));
+    }
+
+    /**
+     * That condition, as 1 or 0, and as nothing when tmux cut it short. On its own it can then be true:
+     * both sides of a comparison are empty.
+     */
+    private static String sure(String condition) {
+        return "#{?" + condition + ",1,0}";
     }
 
     /**
@@ -807,7 +914,7 @@ public final class Program implements AutoCloseable {
             Server server, ServerSnapshot daemon, PaneId pane, String condition, String command, String ours) {
         String otherwise = CommandStrings.stringify(whose(pane, ours));
         return server.cmd(
-                daemon, List.of("if-shell", "-F", "-t", pane.value(), in(pane, condition), command, otherwise));
+                daemon, List.of("if-shell", "-F", "-t", pane.value(), sure(in(pane, condition)), command, otherwise));
     }
 
     /**
@@ -815,7 +922,7 @@ public final class Program implements AutoCloseable {
      * {@code display-message} reads a literal {@code %} as part of a date.
      */
     private static List<String> whose(PaneId pane, String ours) {
-        return List.of("display-message", "-p", "-t", pane.value(), NOT_DONE + ",#{pane_id}," + ours + ",.");
+        return List.of("display-message", "-p", "-t", pane.value(), NOT_DONE + ",#{pane_id}," + sure(ours) + ",.");
     }
 
     private static boolean done(CommandResult sent) {
