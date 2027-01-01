@@ -1249,6 +1249,38 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /**
+     * From 3.8 tmux runs no pane-created hook for a respawn that another hook does. The first run holds
+     * its terminal open here, so that the second cannot be given one of the same name.
+     */
+    @Test
+    void aSecondRunThatAUsersHookStartedIsNotReportedAsTheProgram(Server server) throws Exception {
+        Path runs = directory.resolve("runs");
+        ProgramSpec counting = ProgramSpec.builder("sh")
+                .args(
+                        "-c",
+                        "echo run >> \"$1\"; [ $(wc -l < \"$1\") -eq 1 ] || exit 42; trap '' HUP; echo first; sleep 20",
+                        "sh",
+                        runs.toString())
+                .build();
+        PaneId pane;
+        try (Program program = server.startProgram(counting)) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("first")), "the first run is there");
+            pane = program.pane().id();
+            String target = pane.value();
+            assertTrue(server.cmd("set-hook", "-g", "window-renamed", "respawn-pane -k -t " + target)
+                    .succeeded());
+            assertTrue(server.cmd("rename-window", "-t", target, "renamed").succeeded());
+            assertTrue(Await.until(() -> recorded(program, "42")), "the second run ended");
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED),
+                    program.awaitExit(WAIT));
+            assertThrows(TargetGoneException.class, program::screen);
+        }
+        assertTrue(paneIds(server).contains(pane), "the second run's pane is left to it");
+    }
+
     @Test
     void aPaneClosedUnderTheProgramIsReportedAsGone(Server server) throws Exception {
         try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {

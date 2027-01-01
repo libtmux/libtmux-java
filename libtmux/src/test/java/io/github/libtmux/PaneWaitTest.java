@@ -532,7 +532,7 @@ final class PaneWaitTest {
                             "%1",
                             "#{&&:#{==:#{pane_id},%1},#{&&:"
                                     + "#{&&:#{m:/usr/bin/env -u libtmux-start-test -- *,#{pane_start_command}},"
-                                    + "#{&&:#{&&:#{!=:#{pane_tty},},#{==:#{@libtmux-program-respawned},}},"
+                                    + "#{&&:#{&&:#{==:#{pane_tty},/dev/pts/9},#{==:#{@libtmux-program-respawned},}},"
                                     + "#{||:#{==:#{pane_pid},11},#{==:#{pane_pid},}}}},"
                                     + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
                     sent.subList(0, 5));
@@ -554,23 +554,33 @@ final class PaneWaitTest {
     void aProcessThatIsNotANumberIsRefused(String pid) {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            assertThrows(MalformedResponseException.class, () -> program(server, pid));
+            assertThrows(MalformedResponseException.class, () -> program(server, pid, "/dev/pts/9"));
             assertTrue(tmux.signals.isEmpty());
+        }
+    }
+
+    /** So is the terminal's name, and one that tmux did not give would take every pane for another's. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "#{pane_tty}", "/dev/pts/9,", "/dev/pts/9}"})
+    void aTerminalWithoutAUsableNameIsRefused(String tty) {
+        try (Server server = new SlowTmux().server()) {
+            assertThrows(MalformedResponseException.class, () -> program(server, "11", tty));
         }
     }
 
     /** The owner of a program that the fixture's first pane, {@code %1}, runs as process 11. */
     private static Program program(Server server) {
-        return program(server, "11");
+        return program(server, "11", "/dev/pts/9");
     }
 
-    private static Program program(Server server, String pid) {
+    private static Program program(Server server, String pid, String tty) {
         Pane pane = server.panes().get(0);
         return new Program(
                 server,
                 pane,
                 "libtmux-start-test",
                 pid,
+                tty,
                 "24/latest/",
                 ProgramSpec.builder("true").build());
     }

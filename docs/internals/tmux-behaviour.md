@@ -361,8 +361,9 @@ A pane keeps the command it was last started with, `pane_start_command`, after
 that command has ended, on every release. `Program` starts its program, and the
 process that holds the pane before it, through `/usr/bin/env -u TOKEN --`,
 where TOKEN is random, belongs to one start and is no variable's name. A pane is
-the program's while its command begins with those words and `pane_pid` is the
-program's process or empty. Both are read in one answer with the exit status.
+the program's while its command begins with those words, `pane_tty` is the
+program's terminal and `pane_pid` is its process or empty. They are read in one
+answer with the exit status.
 
 TOKEN is not the session's name, which a user's hook on `after-new-session` can
 write into the command of a pane it opens. Nor is it enough that a command
@@ -375,8 +376,7 @@ A respawn that names no command runs the same one again. `pane_pid` tells the
 two apart through 3.7c, and on 3.8 while the second one runs. From 3.8
 `respawn-pane -k -E` empties the pane and keeps its command too. On 3.8b such a
 pane never reads as dead, and its `pane_tty` is empty, which it is in no other
-state, so `Program` asks for that as well. On 3.8 `pane_tty` keeps its value.
-3.8 is also the first release whose panes have a `pane-created` hook, and it
+state. On 3.8 `pane_tty` keeps its value. 3.8 is also the first release whose panes have a `pane-created` hook, and it
 runs for both respawns
 ([`options-table.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/options-table.c#L2006-L2007),
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L104-L110),
@@ -392,8 +392,25 @@ which a `run-shell` in any user's event hook holds until the job ends. With
 started ran after the program had ended in 30 of 30 runs on 3.8. `Program`
 therefore sets its hook after the program has started, so it cannot run for
 the program itself, and only a respawn that names no command depends on it, and
-on 3.8 one that empties the pane. While the queue is held, or when something
-has unset the hook, those are missed. A pane emptied on 3.8 then reports the
+on 3.8 one that empties the pane.
+
+The hook does not tell of every respawn. It is late while the queue is held,
+and something can unset it. It never runs for a respawn that is itself a command
+of an event hook, because tmux runs no hook for what a hook does
+([`hooks.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/hooks.c#L246-L248)).
+A user's `pane-died` hook that says `respawn-pane` is such a one.
+
+What is left is the terminal's name. The system gives out the lowest number that
+is free. The program got its terminal while the process that held the pane still
+had a lower one, so a later run of the same command gets the lower one if it is
+free by then. With `pane-died` set to
+`if-shell -F '#{==:#{pane_dead_status},0}' respawn-pane`, a program that exits 0
+the first time and 42 the second was told from its second run in 16 of 40 runs
+on 3.8 and 3.8b on a busy system, and in 0 of 20 without the name. With
+`respawn-pane -k` in a `window-renamed` hook it was told in 78 of 80, and
+always while the first run held its terminal open. Nothing else in the pane
+counts its processes, so a second run that has ended on a terminal of the same
+name passes for the program. A pane that a hook emptied on 3.8 reports the
 hangup that the respawn sent the program, and its rows can be another's.
 
 `display-message -p -t` on a pane that no longer exists does not fail on 3.3a,

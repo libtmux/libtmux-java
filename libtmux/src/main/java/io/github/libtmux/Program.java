@@ -49,9 +49,14 @@ import org.jspecify.annotations.Nullable;
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
  * to the program: after something else respawns the pane, its end is no longer this program's, and
  * a wait reports {@link ProgramExit.Unavailable.Reason#PROCESS_REPLACED} whether the replacement
- * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it. On tmux
- * 3.8 and later a respawn that names no command can be missed while a hook on the server holds tmux's
- * queue, and on 3.8 itself one that empties the pane.
+ * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it.
+ *
+ * <p>On tmux 3.8 and later one respawn can be missed: one that names no command, so that the program
+ * is run a second time, once that run has ended too. It is missed when a user's hook did it, such as
+ * a {@code pane-died} hook that says {@code respawn-pane}, or while a hook holds tmux's queue, and
+ * then only if tmux gave the second run a terminal of the same name. The exit, the rows and the pane
+ * that {@link #close} removes are then those of the second run. On 3.8 itself a respawn that empties
+ * the pane is missed in the same two cases.
  *
  * @since 0.1.6
  */
@@ -124,17 +129,20 @@ public final class Program implements AutoCloseable {
 
     /**
      * The owner of the program that the start {@code token} runs as process {@code pid} of
-     * {@code pane}, in a terminal that was {@code terminal}.
+     * {@code pane}, in the terminal {@code tty} that was {@code terminal}.
      */
-    Program(Server server, Pane pane, String token, String pid, String terminal, ProgramSpec spec) {
-        // The number is written into the formats and the kill command sent for this program.
+    Program(Server server, Pane pane, String token, String pid, String tty, String terminal, ProgramSpec spec) {
+        // Both are written into the formats sent for this program, and the number into the kill command.
         if (pid.isEmpty() || !pid.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
             throw new MalformedResponseException("tmux did not report the program's process as a number");
+        }
+        if (!tty.matches("[A-Za-z0-9/._-]+")) {
+            throw new MalformedResponseException("tmux did not report the program's terminal by its name");
         }
         this.server = server;
         this.pane = pane;
         this.pid = pid;
-        this.held = held(token, pid);
+        this.held = held(token, pid, tty);
         this.mark = mark(token);
         this.terminal = terminal;
         this.screenRows = spec.screenRows();
@@ -200,7 +208,8 @@ public final class Program implements AutoCloseable {
             }
             // From 3.8 this has to follow respawn-pane, which runs no hook that could wait: the pane
             // names no process once the program has ended.
-            commands.add(List.of("display-message", "-p", "-t", target, token + ",#{pane_pid}," + TERMINAL + ",."));
+            commands.add(List.of(
+                    "display-message", "-p", "-t", target, token + ",#{pane_pid},#{pane_tty}," + TERMINAL + ",."));
             if (running.atLeast(PANE_CREATED_HOOK_SINCE)) {
                 // tmux looks a hook up when the process starts and runs it later, in a queue that a
                 // user's hook can hold. Set after the program has started, it can only be late.
@@ -212,14 +221,14 @@ public final class Program implements AutoCloseable {
                         "pane-created",
                         CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
-            String[] started = answer(server, daemon, token, commands).split(",", 2);
+            String[] started = answer(server, daemon, token, commands).split(",", 3);
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, pane, token, started[0], started[1], spec);
+            return new Program(server, pane, token, started[0], started[1], started[2], spec);
         } catch (RuntimeException failure) {
             try {
                 toItsEnd(server, patient -> removeStarted(patient, daemon, token));
@@ -676,12 +685,12 @@ public final class Program implements AutoCloseable {
 
     /**
      * A tmux condition: the pane holds that process, running or ended, and nothing has respawned it.
-     * A pane keeps the command it was last started with, and a process until its terminal closes. From
-     * 3.8a it has no terminal name once {@code respawn-pane -E} has emptied it.
+     * A pane keeps the command it was last started with and the name of its last terminal, and from
+     * 3.8 its process only until the terminal closes.
      */
-    private static String held(String token, String pid) {
+    private static String held(String token, String pid, String tty) {
         String process = "#{||:#{==:#{pane_pid}," + pid + "},#{==:#{pane_pid},}}";
-        String untouched = "#{&&:#{!=:#{pane_tty},},#{==:#{" + RESPAWNED + "},}}";
+        String untouched = "#{&&:#{==:#{pane_tty}," + tty + "},#{==:#{" + RESPAWNED + "},}}";
         return "#{&&:" + startedAs(token) + ",#{&&:" + untouched + "," + process + "}}";
     }
 
