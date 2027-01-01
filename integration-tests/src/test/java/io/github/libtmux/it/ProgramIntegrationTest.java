@@ -321,6 +321,35 @@ final class ProgramIntegrationTest {
         assertEquals(before, paneIds(server), "the program's pane is gone");
     }
 
+    /** From 3.7 a slow tmux cuts a listing's rows short too, and the cut row is the program's. */
+    @Test
+    void aListingThatWasCutShortIsReadAgainToCleanUp(Server server) {
+        List<PaneId> before = paneIds(server);
+        AtomicBoolean cut = new AtomicBoolean();
+        TmuxTransport slow = through((request, tmux) -> {
+            CommandResult result = tmux.execute(request);
+            if (names(request, "respawn-pane")) {
+                throw new DispatchException.TimedOut("tmux exceeded its deadline", DispatchOutcome.UNKNOWN, null);
+            }
+            if (!looksForWhatIsLeft(request) || !cut.compareAndSet(false, true)) {
+                return result;
+            }
+            return new CommandResult(
+                    result.exitCode(),
+                    result.stdout().stream()
+                            .map(row -> row.startsWith("1,") ? "1," : row)
+                            .toList(),
+                    result.stderr());
+        });
+        try (Server started = Server.using(server.config(), slow)) {
+            assertThrows(
+                    DispatchException.TimedOut.class,
+                    () -> started.startProgram(ProgramSpec.builder("cat").build()));
+        }
+        assertTrue(cut.get(), "a row was cut short");
+        assertEquals(before, paneIds(server), "the program's pane is gone");
+    }
+
     /** After {@code runProgram} the caller has nothing else to remove it by. */
     @Test
     void whatCouldNotBeRemovedIsNamed(Server server) {
@@ -628,7 +657,7 @@ final class ProgramIntegrationTest {
 
     /**
      * tmux puts what a hook's job prints into the answer of the command the hook follows, and takes
-     * the job's exit status for the client's. Neither says anything about the start.
+     * the job's exit status for the client's. Neither says anything about the run.
      */
     @ParameterizedTest
     @CsvSource({
@@ -637,9 +666,10 @@ final class ProgramIntegrationTest {
         "after-new-session, kill-session -t =libtmux-no-such-session",
         "after-set-option, run-shell 'exit 1'",
         "after-set-option, run-shell 'echo printed'",
-        "after-set-option, kill-session -t =libtmux-no-such-session"
+        "after-set-option, kill-session -t =libtmux-no-such-session",
+        "after-kill-pane, run-shell 'exit 1'"
     })
-    void aUsersHookDoesNotStopAStart(String hook, String command, Server server) throws Exception {
+    void aUsersHookDoesNotStopARun(String hook, String command, Server server) throws Exception {
         List<PaneId> before = paneIds(server);
         assertTrue(server.cmd("set-hook", "-g", hook, command).succeeded());
 
@@ -1196,6 +1226,16 @@ final class ProgramIntegrationTest {
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE), program.awaitExit(WAIT));
+        }
+    }
+
+    @Test
+    void aServerThatIsGoneIsReportedByTerminate(Server server) throws Exception {
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            server.killServer();
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.SERVER_GONE), program.terminate(WAIT));
         }
     }
 
