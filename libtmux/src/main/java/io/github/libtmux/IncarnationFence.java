@@ -96,6 +96,8 @@ final class IncarnationFence {
     /**
      * Runs a group only while {@code condition} is true in the context of {@code target}, and
      * {@code otherwise} in its place when it is not, or when tmux cut it short.
+     *
+     * @since 0.1.6
      */
     CommandResult guardedWhile(
             ServerSnapshot snapshot,
