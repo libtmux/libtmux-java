@@ -271,6 +271,16 @@ The two come from different events, so a read can find the pane dead with both
 fields empty. `Program.awaitExit` keeps reading for 500 ms after the pane dies
 before it reports `STATUS_MISSING`.
 
+The status can be there first as well. tmux does not close the terminal of a
+program that has ended while bytes wait in it
+([`window.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/window.c#L370-L385),
+[`window.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/window.c#L494-L516)),
+and looks again only when the terminal closes, which a child of the program can
+hold off for as long as it runs. On 3.8 a program that exited 7 and left a child
+writing could then read as `pane_dead` 0 with `pane_dead_status` 7.
+`Program.awaitExit` reports that status, after the same 500 ms, in which tmux
+reads what the program wrote.
+
 On a tmux built with utempter, as Ubuntu 24.04's 3.4 package is, 3.3a through
 3.5 can miss the child's `SIGCHLD` while `utempter_remove_record` runs
 ([`server-fn.c` at 3.5](https://github.com/tmux/tmux/blob/3.5/server-fn.c#L318-L330)).

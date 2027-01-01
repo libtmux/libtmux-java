@@ -720,6 +720,19 @@ final class ProgramIntegrationTest {
     }
 
     /**
+     * tmux keeps a pane open while bytes wait in its terminal, and a child that goes on writing sees
+     * to that. The child ends when the close takes its terminal away.
+     */
+    @Test
+    void aProgramThatLeftAChildWritingIsReportedWithItsOwnExit(Server server) throws Exception {
+        String child = "(trap '' HUP; while echo child; do :; done) 2>/dev/null &";
+        try (Program program = server.startProgram(sh(child + " sleep 0.2; exit 7"))) {
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(WAIT));
+            assertEquals(new ProgramExit.Exited(7), program.terminate(WAIT));
+        }
+    }
+
+    /**
      * A program can close its terminal and go on. Before 3.7 tmux calls its pane dead at once, with
      * no exit status. From 3.7 the pane stays alive until the program exits, and 3.8 names no process
      * for it meanwhile. On every release the status the program ends with is the program's, and

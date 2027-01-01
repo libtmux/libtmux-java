@@ -78,12 +78,14 @@ public final class Program implements AutoCloseable {
     private static final String NOT_DONE = "libtmux-program-not-done";
 
     /**
-     * How long a pane may be dead with no exit status before the status is called missing.
+     * How long a pane may be dead with no exit status before the status is called missing, and how
+     * long its terminal may stay open after the status is known before the wait ends anyway.
      *
      * <p>tmux marks the pane dead when its terminal closes and records the status when it reaps the
-     * child, and the two arrive in either order a moment apart.
+     * child, and the two arrive in either order a moment apart. Something the program started can
+     * keep the terminal open for as long as it runs.
      */
-    private static final Duration STATUS_GRACE = Duration.ofMillis(500);
+    private static final Duration END_GRACE = Duration.ofMillis(500);
 
     private final Server server;
     private final Pane pane;
@@ -229,6 +231,9 @@ public final class Program implements AutoCloseable {
      * <p>A deadline or an interrupt ends this wait only. The program keeps running until it ends,
      * {@link #terminate} stops it, or {@link #close} removes it.
      *
+     * <p>The end is the program's own. Something it started can go on and hold its terminal open, and
+     * the wait then gives tmux half a second to read what the program wrote.
+     *
      * <p>A tmux before 3.6 can miss a program's exit. On one, the first wait that finds the program's
      * terminal closed and no exit status recorded has tmux run a single {@code sh} job, once for the
      * program however many waits follow. tmux records the status when that job ends.
@@ -248,26 +253,35 @@ public final class Program implements AutoCloseable {
         // Ends in a mark, which an answer that tmux cut short does not.
         String state = "#{pane_id},#{pane_dead}," + held + ",#{pane_dead_status},#{pane_dead_signal},.";
         AtomicReference<ProgramExit> seen = new AtomicReference<>(new ProgramExit.TimedOut());
-        AtomicLong deadSince = new AtomicLong();
+        AtomicLong endedSince = new AtomicLong();
         PaneWait.Ended ended;
         try {
             ended = PaneWait.awaitCondition(
                     pane,
                     bounded -> {
-                        ProgramExit exit = exitOf(pane.id(), again(() -> bounded.expand(state)));
+                        String answer = again(() -> bounded.expand(state));
+                        ProgramExit exit = exitOf(pane.id(), answer);
                         if (exit == null) {
                             return false;
                         }
-                        if (exit.equals(statusMissing)) {
-                            long now = System.nanoTime();
-                            if (!seen.getAndSet(statusMissing).equals(statusMissing)) {
-                                deadSince.set(now);
+                        boolean missing = exit.equals(statusMissing);
+                        if (exit instanceof Unavailable why && !missing) {
+                            seen.set(knownOr(seen.get(), why.reason()));
+                            return true;
+                        }
+                        boolean first = seen.getAndSet(exit) instanceof ProgramExit.TimedOut;
+                        if (!missing && paneDead(answer)) {
+                            return true;
+                        }
+                        // Half of the end is there. The other half, or the last rows, can follow.
+                        long now = System.nanoTime();
+                        if (first) {
+                            endedSince.set(now);
+                            if (missing) {
                                 collectExitIfMissed(bounded);
                             }
-                            return now - deadSince.get() >= STATUS_GRACE.toNanos();
                         }
-                        seen.set(exit);
-                        return true;
+                        return now - endedSince.get() >= END_GRACE.toNanos();
                     },
                     timeout,
                     PaneWait.POLL,
@@ -275,14 +289,21 @@ public final class Program implements AutoCloseable {
                     System::nanoTime,
                     TimeUnit.NANOSECONDS::sleep);
         } catch (TargetGoneException | ServerUnavailableException gone) {
-            return new Unavailable(Reason.SERVER_GONE);
+            return knownOr(seen.get(), Reason.SERVER_GONE);
         }
-        // A deadline that finds the pane dead and no status yet reports that, not a running program.
+        // A deadline that finds half of the end reports that half, not a running program.
         return switch (ended) {
             case SIGNALLED, TIMED_OUT -> seen.get();
-            case SERVER_GONE -> new Unavailable(Reason.SERVER_GONE);
-            case PANE_GONE -> new Unavailable(Reason.PANE_GONE);
+            case SERVER_GONE -> knownOr(seen.get(), Reason.SERVER_GONE);
+            case PANE_GONE -> knownOr(seen.get(), Reason.PANE_GONE);
         };
+    }
+
+    /** The end that was read before the pane or the server went, or why there is none. */
+    private static ProgramExit knownOr(ProgramExit seen, Reason why) {
+        return seen instanceof ProgramExit.Exited || seen instanceof ProgramExit.Signalled
+                ? seen
+                : new Unavailable(why);
     }
 
     /**
@@ -325,9 +346,7 @@ public final class Program implements AutoCloseable {
         if (!fields[2].equals("1")) {
             return new Unavailable(Reason.PROCESS_REPLACED);
         }
-        if (!fields[1].equals("1")) {
-            return null;
-        }
+        // Before whether the pane is dead: it is not while something else holds the terminal open.
         if (!fields[3].isEmpty()) {
             try {
                 return new ProgramExit.Exited(Integer.parseInt(fields[3]));
@@ -335,7 +354,14 @@ public final class Program implements AutoCloseable {
                 throw new MalformedResponseException("tmux reported an exit status that is not a number", notAStatus);
             }
         }
-        return fields[4].isEmpty() ? new Unavailable(Reason.STATUS_MISSING) : new ProgramExit.Signalled(fields[4]);
+        if (!fields[4].isEmpty()) {
+            return new ProgramExit.Signalled(fields[4]);
+        }
+        return paneDead(state) ? new Unavailable(Reason.STATUS_MISSING) : null;
+    }
+
+    private static boolean paneDead(String state) {
+        return state.split(",", 3)[1].equals("1");
     }
 
     /**

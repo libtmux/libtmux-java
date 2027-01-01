@@ -33,6 +33,14 @@ final class ProgramTest {
         assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "%3,1,1,,,."));
     }
 
+    /** What the program started can hold its terminal open, and the pane is not dead until it closes. */
+    @Test
+    void anExitThatTmuxRecordedCountsWhileTheTerminalIsOpen() {
+        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "%3,0,1,7,,."));
+        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "%3,0,1,,15,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "%3,0,0,7,,."));
+    }
+
     @Test
     void anotherPaneOrAnotherProcessIsNotTheProgram() {
         assertEquals(new Unavailable(Reason.PANE_GONE), Program.exitOf(PANE, ",,0,,,."));

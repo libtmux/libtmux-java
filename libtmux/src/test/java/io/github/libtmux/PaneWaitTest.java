@@ -398,6 +398,37 @@ final class PaneWaitTest {
         }
     }
 
+    /** The wait gives the terminal a moment to close, for the program's last rows, and then ends. */
+    @Test
+    void anExitIsReportedWhileSomethingElseHoldsTheTerminal() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,7,";
+            Program program = program(server);
+
+            long start = System.nanoTime();
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ofSeconds(30)));
+            long waited = System.nanoTime() - start;
+
+            assertTrue(waited >= Duration.ofMillis(400).toNanos(), "the terminal was given time to close");
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ZERO));
+            assertEquals(List.of(), tmux.jobs);
+        }
+    }
+
+    /** An exit that tmux has told stays the program's when its pane goes, or is taken, just after. */
+    @ParameterizedTest
+    @ValueSource(strings = {",,0,,", "%1,0,0,,"})
+    void anExitThatWasReadOutlivesThePane(String afterwards) throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,7,";
+            tmux.programStateAfterReads(2, afterwards);
+
+            assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
+        }
+    }
+
     /**
      * tmux before 3.6 built with utempter can miss a program's exit, and then records its status only
      * when another of its own children ends. The wait has it run one.
