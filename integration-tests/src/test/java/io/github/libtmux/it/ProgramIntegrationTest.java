@@ -1010,8 +1010,7 @@ final class ProgramIntegrationTest {
 
             assertTrue(server.cmd("join-pane", "-d", "-v", "-s", target, "-t", shared)
                     .succeeded());
-            assertTrue(server.cmd("break-pane", "-d", "-s", target, "-t", "shared:")
-                    .succeeded());
+            program.pane().breakOut("apart");
 
             assertEquals("24", program.pane().expand("#{pane_height}"));
             assertFalse(program.screen().rows().contains("20"), "tmux kept the rows below the cursor");
