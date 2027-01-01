@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -616,6 +617,45 @@ final class ProgramIntegrationTest {
                     OptionalInt.of(15),
                     assertInstanceOf(ProgramExit.Signalled.class, program.terminate(WAIT))
                             .number());
+        }
+    }
+
+    /**
+     * On 3.8 a pane can name no process and have no status although its program was collected long
+     * ago, and the program's number can be another process's by then. Here the start is told the
+     * number of a process that tmux did not start, which stands in for that.
+     */
+    @Test
+    void aProcessThatTmuxDidNotStartIsNotSignalled(Server server) throws Exception {
+        assumeTrue(server.version().atLeast(new TmuxVersion(3, 8, "")), "before 3.8 a pane always names its process");
+        Process stranger = new ProcessBuilder("sleep", "600").start();
+        TmuxTransport mistaken = new TmuxTransport() {
+            private final ProcessTransport delegate = new ProcessTransport();
+
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                CommandResult result = delegate.execute(request);
+                List<String> told = result.stdout().stream()
+                        .map(line -> line.replaceFirst(
+                                "^(libtmux-program-[0-9a-f-]{36}),[0-9]+,\\.$", "$1," + stranger.pid() + ",."))
+                        .toList();
+                return new CommandResult(result.exitCode(), told, result.stderr());
+            }
+
+            @Override
+            public void close() {
+                delegate.close();
+            }
+        };
+        try (Server told = Server.using(server.config(), mistaken);
+                Program program = told.startProgram(sh("trap '' HUP; exec sleep 5 </dev/null >/dev/null 2>&1"))) {
+            assertTrue(Await.until(() -> terminalClosed(program)), "the program closed its terminal");
+
+            assertEquals(new ProgramExit.TimedOut(), program.terminate(SHORT_WAIT));
+
+            assertFalse(stranger.waitFor(1, TimeUnit.SECONDS), "the other process still runs");
+        } finally {
+            stranger.destroyForcibly();
         }
     }
 

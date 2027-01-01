@@ -326,7 +326,9 @@ public final class Program implements AutoCloseable {
      *
      * <p>tmux runs {@code kill} itself, so the signal reaches the program wherever the server runs.
      * It goes to the program alone, not to processes the program started, and only while the pane
-     * still runs it: a program that has already ended is reported and not signalled again.
+     * still runs it: a program that has already ended is reported and not signalled again. The
+     * server's host shows, in {@code /proc} or through {@code ps}, that the process is one tmux
+     * started; where it has neither, no signal is sent and this is {@link ProgramExit.TimedOut}.
      *
      * @param timeout how long to wait for the program to end after the signal
      * @return the signal or the exit status the program ended with, or {@link ProgramExit.TimedOut}
@@ -341,12 +343,13 @@ public final class Program implements AutoCloseable {
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("timeout is negative: " + timeout);
         }
-        // A reaped child's number can belong to another process, so the pane must still hold this
-        // program with no status recorded. The job runs in sh whatever the server's default shell is.
+        // A reaped child's number can belong to another process. So the pane must still hold this
+        // program with no status recorded, and the process must be a child of the tmux server, since
+        // from 3.8 a respawn can leave a pane that names no process and has no status either. The job
+        // runs in sh whatever the server's default shell is.
         String running =
                 in(pane.id(), "#{&&:" + held + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}");
-        String kill = CommandStrings.stringify(
-                List.of("run-shell", "-b", "/bin/sh -c 'kill -TERM " + pid + " 2>/dev/null; :'"));
+        String kill = CommandStrings.stringify(List.of("run-shell", "-b", "/bin/sh -c '" + killOwnChild(pid) + "'"));
         CommandResult sent;
         try {
             sent = server.cmd(
@@ -510,6 +513,18 @@ public final class Program implements AutoCloseable {
     /** A tmux condition: the pane's command, the program's or the placeholder's, is from that start. */
     private static String startedAs(String name) {
         return "#{m:*" + name + "*,#{pane_start_command}}";
+    }
+
+    /**
+     * A script for {@code run-shell} that signals the process only as the tmux server's child, which a
+     * number that was handed out again is not. Linux shows the parent in {@code /proc}, where
+     * {@code ps} is often not installed.
+     */
+    private static String killOwnChild(String pid) {
+        String status = "/proc/" + pid + "/status";
+        return "{ if [ -r " + status + " ]; then while read -r k v; do [ \"$k\" = PPid: ] && p=$v; done <" + status
+                + "; else p=$(ps -o ppid= -p " + pid + "); fi; [ \"$p\" -eq #{pid} ] && kill -TERM " + pid
+                + "; } 2>/dev/null; :";
     }
 
     /** That condition on that pane: when a target is gone, tmux tests an attached client's pane in its place. */

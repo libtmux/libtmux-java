@@ -413,3 +413,10 @@ before it tests the process, and sends the signal to the process number it
 recorded at the start, never to `#{pane_pid}`. A read of the program's end
 compares `#{pane_id}` too, so empty fields are a pane that is gone and neither
 a running program nor an exit status.
+
+The job that sends the signal first reads the process's parent, which has to be
+the tmux server. On 3.8 a respawn whose `fork` failed, or `respawn-pane -k -E`
+after the program ended, leaves a pane that is not dead and names no process,
+as a program without a terminal does
+([`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L348-L349)),
+and the program's number may be another process's by then.

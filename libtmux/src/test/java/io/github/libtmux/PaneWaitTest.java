@@ -467,7 +467,11 @@ final class PaneWaitTest {
                                     + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
                     sent.subList(0, 5));
             // The double splits a command that is quoted twice, so the signal is looked for among its words.
-            assertTrue(sent.subList(5, sent.size()).contains("kill -TERM 11 2>/dev/null; :"), sent.toString());
+            String job = sent.subList(5, sent.size()).stream()
+                    .filter(word -> word.contains("kill"))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(job.contains("[ \"$p\" -eq #{pid} ] && kill -TERM 11;"), sent.toString());
         }
     }
 
