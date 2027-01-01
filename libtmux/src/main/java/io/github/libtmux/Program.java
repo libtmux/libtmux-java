@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -84,6 +85,12 @@ public final class Program implements AutoCloseable {
      * reply is cut short and still succeeds" in {@code docs/internals/tmux-behaviour.md}.
      */
     private static final int TIMES_AGAIN = 4;
+
+    /**
+     * The least time a removal is given for each step, since the deadline of the server's own may be
+     * what has just ended a start.
+     */
+    private static final Duration REMOVAL = Duration.ofSeconds(10);
 
     /** Printed in place of a command whose condition was false, or cut short. */
     private static final String NOT_DONE = "libtmux-program-not-done";
@@ -212,9 +219,10 @@ public final class Program implements AutoCloseable {
             return new Program(server, pane, name, started[0], started[1], spec);
         } catch (RuntimeException failure) {
             try {
-                evenIfInterrupted(() -> removeStarted(server, daemon, name));
+                toItsEnd(server, patient -> removeStarted(patient, daemon, name));
             } catch (RuntimeException cleanup) {
-                failure.addSuppressed(cleanup);
+                failure.addSuppressed(
+                        new IllegalStateException("could not remove the program's session " + name, cleanup));
             }
             throw failure;
         }
@@ -540,11 +548,13 @@ public final class Program implements AutoCloseable {
      *
      * <p>tmux hangs up the program's terminal and sends nothing else. A program that ignores
      * {@code SIGHUP}, or that has outlived the close of its terminal, runs on: call
-     * {@link #terminate} first to end it, or to see it end. Runs even on an interrupted thread, and
-     * leaves the interrupt set. Does nothing when the pane or the server is already gone, or another
+     * {@link #terminate} first to end it, or to see it end. An interrupt, before or meanwhile, does
+     * not stop the removal, and is left set. Each step is given ten seconds, or the server's own
+     * timeout if that is longer. Does nothing when the pane or the server is already gone, or another
      * server answers in its place. Idempotent.
      *
-     * @throws LibTmuxException if tmux refuses to remove a pane that is still there
+     * @throws LibTmuxException if tmux refuses to remove a pane that is still there, or does not
+     *     answer; a suppressed exception names the pane
      */
     @Operation(Kind.LIFECYCLE)
     @Override
@@ -552,15 +562,37 @@ public final class Program implements AutoCloseable {
         if (closed) {
             return;
         }
-        evenIfInterrupted(() -> removePane(server, pane.snapshot(), pane.id(), held));
+        try {
+            toItsEnd(server, patient -> removePane(patient, pane.snapshot(), pane.id(), held));
+        } catch (LibTmuxException failure) {
+            failure.addSuppressed(new IllegalStateException(
+                    "could not remove the program's pane " + pane.id().value()));
+            throw failure;
+        }
         closed = true;
     }
 
-    /** Runs a removal that an interrupted thread could not send, and leaves the interrupt set. */
-    private static void evenIfInterrupted(Runnable removal) {
-        boolean interrupted = Thread.interrupted();
+    /**
+     * Runs a removal, which can be repeated, again for each interrupt that stopped it, and leaves the
+     * interrupt set.
+     */
+    private static void toItsEnd(Server server, Consumer<Server> removal) {
+        Duration own = server.config().defaultTimeout();
+        Server patient = server.within(own.compareTo(REMOVAL) < 0 ? REMOVAL : own);
+        boolean interrupted = false;
         try {
-            removal.run();
+            while (true) {
+                interrupted |= Thread.interrupted();
+                try {
+                    removal.accept(patient);
+                    return;
+                } catch (LibTmuxException stopped) {
+                    // A transport reports an interrupt as a failure and sets it again.
+                    if (!Thread.currentThread().isInterrupted()) {
+                        throw stopped;
+                    }
+                }
+            }
         } finally {
             if (interrupted) {
                 Thread.currentThread().interrupt();

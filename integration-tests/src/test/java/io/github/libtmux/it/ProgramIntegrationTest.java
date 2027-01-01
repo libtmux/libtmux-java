@@ -39,7 +39,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -217,6 +220,134 @@ final class ProgramIntegrationTest {
         assertEquals(1, made.size(), "the start had made one pane");
         assertFalse(paneIds(server).contains(made.getFirst().id()), "the program's pane is gone");
         assertEquals("0", added.getFirst().expand("#{pane_dead}"), "the window that was added is still there");
+    }
+
+    /**
+     * An interrupt can come before the removal, as its command is sent, and while tmux runs it. The
+     * pane is gone each time, and the interrupt is still set.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"before", "as it is sent", "while it runs"})
+    void closingUnderAnInterruptRemovesThePane(String when, Server server) {
+        List<PaneId> before = paneIds(server);
+        AtomicBoolean interrupted = new AtomicBoolean(when.equals("before"));
+        TmuxTransport interrupting = through((request, tmux) -> {
+            if (!names(request, "kill-pane") || !interrupted.compareAndSet(false, true)) {
+                return tmux.execute(request);
+            }
+            if (when.equals("while it runs")) {
+                tmux.execute(request);
+            }
+            Thread.currentThread().interrupt();
+            return tmux.execute(request);
+        });
+        try (Server closing = Server.using(server.config(), interrupting)) {
+            Program program = closing.startProgram(ProgramSpec.builder("cat").build());
+            if (when.equals("before")) {
+                Thread.currentThread().interrupt();
+            }
+
+            program.close();
+
+            assertTrue(Thread.interrupted(), "the interrupt is left set");
+        }
+        assertTrue(interrupted.get());
+        assertEquals(before, paneIds(server), "the program's pane is gone");
+    }
+
+    /** As it does for closing, an interrupt can reach the thread while a failed start is cleaned up. */
+    @Test
+    void anInterruptWhileAFailedStartIsCleanedUpLeavesNothing(Server server) {
+        List<PaneId> before = paneIds(server);
+        AtomicBoolean interrupted = new AtomicBoolean();
+        TmuxTransport failing = through((request, tmux) -> {
+            CommandResult result = tmux.execute(request);
+            if (names(request, "respawn-pane")) {
+                throw new DispatchException.TimedOut("tmux exceeded its deadline", DispatchOutcome.UNKNOWN, null);
+            }
+            if (looksForWhatIsLeft(request) && interrupted.compareAndSet(false, true)) {
+                Thread.currentThread().interrupt();
+                return tmux.execute(request);
+            }
+            return result;
+        });
+        try (Server started = Server.using(server.config(), failing)) {
+            assertThrows(
+                    DispatchException.TimedOut.class,
+                    () -> started.startProgram(ProgramSpec.builder("cat").build()));
+
+            assertTrue(Thread.interrupted(), "the interrupt is left set");
+        }
+        assertTrue(interrupted.get(), "the cleanup was interrupted");
+        assertEquals(before, paneIds(server), "the program's pane is gone");
+    }
+
+    /** What stalled tmux past the start's deadline can outlast a second one of the same length. */
+    @Test
+    void aStartThatRanOutOfTimeIsGivenLongerToCleanUp(Server server) throws Exception {
+        List<PaneId> before = paneIds(server);
+        String tmuxProcess =
+                server.cmd("display-message", "-p", "#{pid}").stdout().getFirst();
+        List<Process> resuming = new CopyOnWriteArrayList<>();
+        TmuxTransport stalling = through((request, tmux) -> {
+            if (names(request, "respawn-pane")) {
+                try {
+                    assertEquals(
+                            0,
+                            new ProcessBuilder("kill", "-STOP", tmuxProcess)
+                                    .start()
+                                    .waitFor());
+                    resuming.add(new ProcessBuilder("sh", "-c", "sleep 3; kill -CONT " + tmuxProcess).start());
+                } catch (IOException | InterruptedException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }
+            return tmux.execute(request);
+        });
+        try (Server hurried = Server.using(
+                server.config().toBuilder()
+                        .defaultTimeout(Duration.ofSeconds(1))
+                        .build(),
+                stalling)) {
+            assertThrows(
+                    DispatchException.TimedOut.class,
+                    () -> hurried.startProgram(ProgramSpec.builder("cat").build()));
+        } finally {
+            for (Process resumes : resuming) {
+                resumes.waitFor();
+            }
+        }
+        assertEquals(1, resuming.size(), "tmux was stopped once");
+        assertEquals(before, paneIds(server), "the program's pane is gone");
+    }
+
+    /** After {@code runProgram} the caller has nothing else to remove it by. */
+    @Test
+    void whatCouldNotBeRemovedIsNamed(Server server) {
+        TmuxTransport refusing = through((request, tmux) -> {
+            boolean fails = names(request, "respawn-pane") && names(request, "absent");
+            if (fails || looksForWhatIsLeft(request) || names(request, "kill-pane")) {
+                throw new DispatchException.TimedOut("tmux exceeded its deadline", DispatchOutcome.UNKNOWN, null);
+            }
+            return tmux.execute(request);
+        });
+        try (Server left = Server.using(server.config(), refusing)) {
+            DispatchException.TimedOut start = assertThrows(
+                    DispatchException.TimedOut.class,
+                    () -> left.startProgram(ProgramSpec.builder("absent").build()));
+            Program program = left.startProgram(ProgramSpec.builder("cat").build());
+            DispatchException.TimedOut close = assertThrows(DispatchException.TimedOut.class, program::close);
+
+            String session = server.sessions().stream()
+                    .map(Session::name)
+                    .filter(name -> name.startsWith("libtmux-program-"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("could not remove the program's session " + session, start.getSuppressed()[0].getMessage());
+            assertEquals(
+                    "could not remove the program's pane " + program.pane().id().value(),
+                    close.getSuppressed()[0].getMessage());
+        }
     }
 
     /**
@@ -1047,6 +1178,32 @@ final class ProgramIntegrationTest {
             }
             assertEquals(before, bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}"));
         }
+    }
+
+    /** A transport that hands each request to {@code step}, with the real transport to pass it on to. */
+    private static TmuxTransport through(BiFunction<CommandRequest, TmuxTransport, CommandResult> step) {
+        ProcessTransport tmux = new ProcessTransport();
+        return new TmuxTransport() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                return step.apply(request, tmux);
+            }
+
+            @Override
+            public void close() {
+                tmux.close();
+            }
+        };
+    }
+
+    /** Whether the request has that command in it, which can be inside the text of a guard. */
+    private static boolean names(CommandRequest request, String command) {
+        return request.commands().stream().flatMap(List::stream).anyMatch(word -> word.contains(command));
+    }
+
+    /** Whether the request is the one a failed start sends to find the pane it may have made. */
+    private static boolean looksForWhatIsLeft(CommandRequest request) {
+        return names(request, "list-panes") && names(request, "#{m:*libtmux-program-");
     }
 
     /** Runs a tmux command of words without spaces on the program's pane. */

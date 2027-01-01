@@ -333,7 +333,8 @@ public final class Server implements AutoCloseable {
      * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
      *     session is made
      * @throws LibTmuxException if tmux refuses to make the session or to start the program in it, or
-     *     this thread is interrupted, which stays set; what the start had made is removed again
+     *     this thread is interrupted, which stays set; what the start had made is removed again, or
+     *     named by a suppressed exception when tmux does not let it
      * @since 0.1.6
      */
     @Operation(Kind.LIFECYCLE)
