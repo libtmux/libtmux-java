@@ -169,6 +169,9 @@ public final class ProgramSpec {
         /**
          * Adds arguments, each passed to the program as one argument whatever it holds.
          *
+         * <p>tmux takes no command longer than about 16 kB, so a start whose arguments come to more
+         * than that fails and leaves nothing behind.
+         *
          * @throws IllegalArgumentException if an argument holds a NUL
          */
         public Builder args(String... arguments) {
@@ -177,6 +180,9 @@ public final class ProgramSpec {
 
         /**
          * Adds arguments, each passed to the program as one argument whatever it holds.
+         *
+         * <p>tmux takes no command longer than about 16 kB, so a start whose arguments come to more
+         * than that fails and leaves nothing behind.
          *
          * @throws IllegalArgumentException if an argument holds a NUL
          */

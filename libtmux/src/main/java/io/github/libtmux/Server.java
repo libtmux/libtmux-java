@@ -317,6 +317,11 @@ public final class Server implements AutoCloseable {
      * keeps that pane when the program ends, so its exit status is there for a wait that starts
      * late. Sessions, windows and clients already on the server are not touched.
      *
+     * <p>A start fails where the option {@code destroy-unattached} is {@code on}, which has tmux
+     * remove every session that no client is attached to. So does a start or a read whose answer a
+     * user's hook spoils: one on {@code display-message}, {@code capture-pane} or a {@code list-}
+     * command that runs a job that fails or, from tmux 3.8, prints.
+     *
      * <pre>{@code
      * // Given: Server server
      * try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
