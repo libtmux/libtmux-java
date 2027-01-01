@@ -1650,7 +1650,7 @@ public final class Server implements AutoCloseable {
             String condition,
             List<List<String>> commands,
             List<String> otherwise) {
-        return fence.guarded(snapshot, target, condition, commands, otherwise);
+        return fence.guardedWhile(snapshot, target, condition, commands, otherwise);
     }
 
     /**
