@@ -303,7 +303,8 @@ final class ProgramIntegrationTest {
             assertEquals("sleep 6", then, late.toString());
         }
 
-        assertTrue(server.sessions().stream().noneMatch(session -> session.name().startsWith("libtmux-program-")));
+        assertTrue(
+                server.sessions().stream().noneMatch(session -> session.name().startsWith("libtmux-program-")));
         List<Pane> theirs = users.refresh().windows().stream()
                 .flatMap(window -> window.panes().stream())
                 .filter(pane -> pane.expand("#{pane_start_command}").contains("watching libtmux-program-"))
