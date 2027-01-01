@@ -256,6 +256,27 @@ final class ProgramIntegrationTest {
         assertTrue(paneIds(server).contains(emptied.id()), "the empty pane is still there");
     }
 
+    /**
+     * A hook that runs late, or that something unset, leaves the pane itself to say that it was
+     * emptied. From 3.8a its terminal has no name. On 3.8 what is left is the program's own hangup.
+     */
+    @Test
+    void aPaneRespawnedEmptyIsToldWithoutTheHookWhereItsTerminalIsGone(Server server) throws Exception {
+        TmuxVersion running = server.version();
+        assumeTrue(running.atLeast(new TmuxVersion(3, 8, "")), "respawn-pane -E is new in 3.8");
+        ProgramExit told = running.atLeast(new TmuxVersion(3, 8, "a"))
+                ? new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED)
+                : new ProgramExit.Signalled("1");
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            String target = program.pane().id().value();
+            assertTrue(
+                    server.cmd("set-hook", "-pu", "-t", target, "pane-created").succeeded());
+            assertTrue(server.cmd("respawn-pane", "-k", "-E", "-t", target).succeeded());
+
+            assertEquals(told, program.awaitExit(WAIT));
+        }
+    }
+
     /** What a replacement draws is not the program's, and nothing in the rows would say so. */
     @Test
     void theScreenOfAReplacementIsRefused(Server server) throws Exception {
@@ -342,6 +363,30 @@ final class ProgramIntegrationTest {
         assertEquals(
                 new ProgramExit.Exited(7), server.runProgram(sh("exit 7"), WAIT).exit());
         assertEquals(before, paneIds(server), "nothing of the program is left");
+    }
+
+    /**
+     * A job in a user's hook on an event holds the queue in which tmux runs every such hook, and a
+     * program can end long before the queue moves on. Its end is still the program's, and closing
+     * still removes its pane.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "window-linked, run-shell 'sleep 0.5'",
+        "window-linked, run-shell true",
+        "window-layout-changed, run-shell 'sleep 0.5'"
+    })
+    void aUsersHookThatHoldsTmuxsQueueDoesNotChangeTheProgramsEnd(String hook, String command, Server server)
+            throws Exception {
+        List<PaneId> before = paneIds(server);
+        assertTrue(server.cmd("set-hook", "-g", hook, command).succeeded());
+
+        for (int run = 0; run < 5; run++) {
+            assertEquals(
+                    new ProgramExit.Exited(7),
+                    server.runProgram(sh("exit 7"), WAIT).exit());
+        }
+        assertEquals(before, paneIds(server), "nothing of the programs is left");
     }
 
     /**

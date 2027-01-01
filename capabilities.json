@@ -235,8 +235,7 @@
         {
           "command": "set-option",
           "flags": [
-            "-p",
-            "-F"
+            "-p"
           ]
         },
         {

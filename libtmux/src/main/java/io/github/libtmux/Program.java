@@ -46,7 +46,9 @@ import org.jspecify.annotations.Nullable;
  * first wait is still reported. Several threads can wait on one program. Leave the pane's process
  * to the program: after something else respawns the pane, its end is no longer this program's, and
  * a wait reports {@link ProgramExit.Unavailable.Reason#PROCESS_REPLACED} whether the replacement
- * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it.
+ * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it. On tmux
+ * 3.8 and later a respawn that names no command can be missed while a hook on the server holds tmux's
+ * queue, and on 3.8 itself one that empties the pane.
  *
  * @since 0.1.6
  */
@@ -56,25 +58,14 @@ public final class Program implements AutoCloseable {
     private static final String HOLDER = "exec sleep 2147483647";
 
     /**
-     * The first release that names no process for a pane whose terminal has closed, and the first
-     * whose panes have a {@code pane-created} hook, which runs for every process started in the
-     * pane: "A dead pane's exit status arrives separately, and can be lost" in
+     * The first release whose panes have a {@code pane-created} hook, and the first that names no
+     * process for a pane whose terminal has closed: "Telling a respawned pane from the program's" in
      * {@code docs/internals/tmux-behaviour.md}.
      */
-    private static final TmuxVersion CLOSED_PANE_NAMES_NO_PROCESS_SINCE = new TmuxVersion(3, 8, "");
+    private static final TmuxVersion PANE_CREATED_HOOK_SINCE = new TmuxVersion(3, 8, "");
 
-    /** Where the pane of such a release keeps the process that its latest spawn started. */
-    private static final String SPAWNED = "@libtmux-program-pid";
-
-    /**
-     * Where the pane keeps the name of the start that made it, which is how a failed start finds it.
-     * Until this is set, the holder has the name among its arguments.
-     */
-    private static final String STARTED_AS = "@libtmux-program";
-
-    /** Ends in {@code ,.}, which an answer that tmux cut short does not. */
-    private static final String STATE =
-            "#{pane_id},#{pane_dead},#{pane_pid},#{pane_dead_status},#{pane_dead_signal},#{" + SPAWNED + "},.";
+    /** Set by that hook on a pane that has been respawned since the program started. */
+    private static final String RESPAWNED = "@libtmux-program-respawned";
 
     /**
      * How long a pane may be dead with no exit status before the status is called missing.
@@ -87,13 +78,16 @@ public final class Program implements AutoCloseable {
     private final Server server;
     private final Pane pane;
     private final String pid;
+    /** A tmux condition that is true while the pane is this program's. */
+    private final String held;
+
     private final int screenRows;
     private final int screenBytes;
     private final AtomicBoolean exitCollected = new AtomicBoolean();
     private boolean closed;
 
-    /** The owner of the program that runs as process {@code pid} of {@code pane}. */
-    Program(Server server, Pane pane, String pid, ProgramSpec spec) {
+    /** The owner of the program that the start {@code name} runs as process {@code pid} of {@code pane}. */
+    Program(Server server, Pane pane, String name, String pid, ProgramSpec spec) {
         // The number is written into the formats and the kill command sent for this program.
         if (pid.isEmpty() || !pid.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
             throw new MalformedResponseException("tmux did not report the program's process as a number");
@@ -101,6 +95,7 @@ public final class Program implements AutoCloseable {
         this.server = server;
         this.pane = pane;
         this.pid = pid;
+        this.held = held(name, pid);
         this.screenRows = spec.screenRows();
         this.screenBytes = spec.screenBytes();
     }
@@ -127,34 +122,40 @@ public final class Program implements AutoCloseable {
             // Always through sh: tmux gives a command of one word to the default shell as a command
             // line, and exec reports a program it cannot run where tmux's own child exits 1 in silence.
             List<String> spawn = new ArrayList<>(List.of("respawn-pane", "-k", "-t", target, "--", "/bin/sh", "-c"));
+            // The name is for startedAs to find. It does nothing, and is gone once sh becomes the program.
+            String named = ": " + name + "; ";
             spec.directory()
                     .ifPresentOrElse(
                             directory -> spawn.addAll(List.of(
-                                    "cd -- \"$1\" || exit 125; shift; exec \"$@\"", "sh", directory.toString())),
-                            () -> spawn.addAll(List.of("exec \"$@\"", "sh")));
+                                    named + "cd -- \"$1\" || exit 125; shift; exec \"$@\"",
+                                    "sh",
+                                    directory.toString())),
+                            () -> spawn.addAll(List.of(named + "exec \"$@\"", "sh")));
             spawn.add(spec.executable());
             spawn.addAll(spec.arguments());
 
             List<List<String>> commands = new ArrayList<>(List.of(
-                    List.of("set-option", "-p", "-t", target, STARTED_AS, name),
                     List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
                     // Empty, or tmux writes "Pane is dead" over the program's last rows.
                     List.of("set-option", "-p", "-t", target, "remain-on-exit-format", "")));
-            if (running.atLeast(CLOSED_PANE_NAMES_NO_PROCESS_SINCE)) {
-                // Set before the program starts, so the program's own process is recorded as well.
+            commands.add(spawn);
+            if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
+                commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
+            }
+            // From 3.8 this has to follow respawn-pane, which runs no hook that could wait: the pane
+            // names no process once the program has ended.
+            commands.add(List.of("display-message", "-p", "-t", target, name + ",#{pane_pid},."));
+            if (running.atLeast(PANE_CREATED_HOOK_SINCE)) {
+                // tmux looks a hook up when the process starts and runs it later, in a queue that a
+                // user's hook can hold. Set after the program has started, it can only be late.
                 commands.add(List.of(
                         "set-hook",
                         "-p",
                         "-t",
                         target,
                         "pane-created",
-                        CommandStrings.stringify(List.of("set-option", "-p", "-F", SPAWNED, "#{pane_pid}"))));
+                        CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
-            commands.add(spawn);
-            if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
-                commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
-            }
-            commands.add(List.of("display-message", "-p", "-t", target, name + ",#{pane_pid},."));
             String pid = answer(server, daemon, name, commands);
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
@@ -162,7 +163,7 @@ public final class Program implements AutoCloseable {
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, pane, pid, spec);
+            return new Program(server, pane, name, pid, spec);
         } catch (RuntimeException failure) {
             try {
                 evenIfInterrupted(() -> removeStarted(server, daemon, name));
@@ -174,8 +175,8 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Runs a group whose last command prints {@code mark}, a comma, what is wanted and {@code ,.}, and
-     * returns what is wanted.
+     * Runs a group in which one command prints {@code mark}, a comma, what is wanted and {@code ,.},
+     * and returns what is wanted.
      *
      * <p>A user's hook can run a job that prints into this answer and sets its exit status: "A hook's
      * job answers for the command it follows" in {@code docs/internals/tmux-behaviour.md}. So that line
@@ -227,6 +228,8 @@ public final class Program implements AutoCloseable {
     @Operation(Kind.WAIT)
     public ProgramExit awaitExit(Duration timeout) throws InterruptedException {
         Unavailable statusMissing = new Unavailable(Reason.STATUS_MISSING);
+        // Ends in a mark, which an answer that tmux cut short does not.
+        String state = "#{pane_id},#{pane_dead}," + held + ",#{pane_dead_status},#{pane_dead_signal},.";
         AtomicReference<ProgramExit> seen = new AtomicReference<>(new ProgramExit.TimedOut());
         AtomicLong deadSince = new AtomicLong();
         PaneWait.Ended ended;
@@ -234,7 +237,7 @@ public final class Program implements AutoCloseable {
             ended = PaneWait.awaitCondition(
                     pane,
                     bounded -> {
-                        ProgramExit exit = exitOf(pane.id(), pid, bounded.expand(STATE));
+                        ProgramExit exit = exitOf(pane.id(), bounded.expand(state));
                         if (exit == null) {
                             return false;
                         }
@@ -283,30 +286,26 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Reads one answer to {@link #STATE}.
+     * Reads one answer about the pane: its id, whether it is dead, whether it is the program's, the
+     * exit status, the signal and a mark at the end.
      *
      * @return how the program ended, or null while it is still running and when tmux cut its answer
      *     short, which calls for another look
      */
-    static @Nullable ProgramExit exitOf(PaneId pane, String pid, String state) {
-        // From 3.7 tmux stops expanding a format after 100 ms and reports success. Without its last
-        // field, the answer for a dead pane on 3.8 would read as another process's.
+    static @Nullable ProgramExit exitOf(PaneId pane, String state) {
+        // From 3.7 tmux stops expanding a format after 100 ms and reports success.
         if (!state.endsWith(",.")) {
             return null;
         }
-        String[] fields = state.substring(0, state.length() - 2).split(",", 6);
-        if (fields.length != 6) {
+        String[] fields = state.substring(0, state.length() - 2).split(",", -1);
+        if (fields.length != 5) {
             throw new MalformedResponseException("tmux did not report the program's state: " + state);
         }
         // display-message does not fail on a pane that is gone: it expands the format against nothing.
         if (!fields[0].equals(pane.value())) {
             return new Unavailable(Reason.PANE_GONE);
         }
-        // From 3.8 tmux names no process once a pane's terminal has closed, where earlier releases
-        // keep the last one. There the pane's hook has recorded the process each spawn started, a
-        // replacement's too.
-        String process = fields[2].isEmpty() ? fields[5] : fields[2];
-        if (!process.equals(pid)) {
+        if (!fields[2].equals("1")) {
             return new Unavailable(Reason.PROCESS_REPLACED);
         }
         if (!fields[1].equals("1")) {
@@ -344,9 +343,8 @@ public final class Program implements AutoCloseable {
         }
         // A reaped child's number can belong to another process, so the pane must still hold this
         // program with no status recorded. The job runs in sh whatever the server's default shell is.
-        String running = in(
-                pane.id(),
-                "#{&&:" + holdsProgram(pid) + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}");
+        String running =
+                in(pane.id(), "#{&&:" + held + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}");
         String kill = CommandStrings.stringify(
                 List.of("run-shell", "-b", "/bin/sh -c 'kill -TERM " + pid + " 2>/dev/null; :'"));
         CommandResult sent;
@@ -393,7 +391,7 @@ public final class Program implements AutoCloseable {
                                         "-p",
                                         "-t",
                                         target,
-                                        "#{pane_id}," + holdsProgram(pid)
+                                        "#{pane_id}," + held
                                                 + ",#{history_size},#{history_limit},#{history_collected},."),
                                 rows.argv(target, server.version(daemon))))
                 .stdout();
@@ -432,7 +430,7 @@ public final class Program implements AutoCloseable {
         if (closed) {
             return;
         }
-        evenIfInterrupted(() -> removePane(server, pane.snapshot(), pane.id(), holdsProgram(pid)));
+        evenIfInterrupted(() -> removePane(server, pane.snapshot(), pane.id(), held));
         closed = true;
     }
 
@@ -450,10 +448,10 @@ public final class Program implements AutoCloseable {
 
     /** Removes what a start that failed had made, whose pane it may not have been told. */
     private static void removeStarted(Server server, ServerSnapshot daemon, String name) {
-        String startedHere = "#{||:#{==:#{" + STARTED_AS + "}," + name + "},#{m:*" + name + "*,#{pane_start_command}}}";
         List<PaneId> made;
         try {
-            CommandResult listed = server.cmd(daemon, List.of("list-panes", "-a", "-F", startedHere + ",#{pane_id}"));
+            CommandResult listed =
+                    server.cmd(daemon, List.of("list-panes", "-a", "-F", startedAs(name) + ",#{pane_id}"));
             made = listed.stdout().stream()
                     .filter(row -> row.startsWith("1,%"))
                     .map(row -> new PaneId(row.substring(2)))
@@ -465,7 +463,7 @@ public final class Program implements AutoCloseable {
         } catch (TargetGoneException | ServerUnavailableException gone) {
             return;
         }
-        made.forEach(pane -> removePane(server, daemon, pane, startedHere));
+        made.forEach(pane -> removePane(server, daemon, pane, startedAs(name)));
     }
 
     /**
@@ -499,12 +497,19 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * A tmux condition: the pane holds that process, running or ended, and not one that something
-     * else respawned there. A pane that names no process has a closed terminal, and its record says
-     * whose.
+     * A tmux condition: the pane holds that process, running or ended, and nothing has respawned it.
+     * A pane keeps the command it was last started with, and a process until its terminal closes. From
+     * 3.8a it has no terminal name once {@code respawn-pane -E} has emptied it.
      */
-    private static String holdsProgram(String pid) {
-        return "#{||:#{==:#{pane_pid}," + pid + "},#{&&:#{==:#{pane_pid},},#{==:#{" + SPAWNED + "}," + pid + "}}}";
+    private static String held(String name, String pid) {
+        String process = "#{||:#{==:#{pane_pid}," + pid + "},#{==:#{pane_pid},}}";
+        String untouched = "#{&&:#{!=:#{pane_tty},},#{==:#{" + RESPAWNED + "},}}";
+        return "#{&&:" + startedAs(name) + ",#{&&:" + untouched + "," + process + "}}";
+    }
+
+    /** A tmux condition: the pane's command, the program's or the placeholder's, is from that start. */
+    private static String startedAs(String name) {
+        return "#{m:*" + name + "*,#{pane_start_command}}";
     }
 
     /** That condition on that pane: when a target is gone, tmux tests an attached client's pane in its place. */

@@ -293,37 +293,50 @@ three `run-shell -b` jobs left three lines on 3.5 and none on 3.3a, 3.4, 3.5a,
 ([`format.c` at 3.7c](https://github.com/tmux/tmux/blob/3.7c/format.c#L2283-L2290)),
 and is empty for one on 3.8
 ([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2578-L2585)).
-`Program` compares `pane_pid` with the process it started, to refuse the end of
-a process that something else respawned in the pane. On 3.8 a dead pane alone
-does not say whose process ended: after `respawn-pane -k` with `sh -c 'exit 9'`
-in a program's pane, the pane reads dead with status 9 and no `pane_pid`, the
-same as a program that exited 9.
-
-3.8 is also the first release whose panes have a `pane-created` hook, and it
-runs for a respawn as well as for a new pane
-([`options-table.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/options-table.c#L2006-L2007),
-[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L104-L110),
-[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
-From 3.8 `Program` therefore sets that hook on its pane before it starts the
-program, to run `set-option -p -F @libtmux-program-pid '#{pane_pid}'`. The
-option then holds the process of the pane's latest spawn after that process
-has ended, and a dead pane whose option is not the program's process is
-`PROCESS_REPLACED`, a respawn that named no command included. In 200 respawns
-with a command that exited at once, the option held the new process each time
-it was read after the respawn. A dead pane whose option has been unset names
-no process at all, and is `PROCESS_REPLACED` too. The hook is an option of the
-pane like any other: something that unsets it and then respawns the pane is
-not detected.
+On 3.8 a dead pane alone does not say whose process ended: after
+`respawn-pane -k` with `sh -c 'exit 9'` in a program's pane, the pane reads
+dead with status 9 and no `pane_pid`, the same as a program that exited 9.
 
 3.8 prints `pane_pid` only while the pane's terminal is open, and calls a pane
 dead only once the terminal has closed and the exit status is recorded
 ([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L2255-L2267)).
 A program that closed its terminal, ignored `SIGHUP` and kept running read as
 `pane_dead` 0 with no `pane_pid` on 3.8, where 3.7 and 3.7c still named its
-process and 3.3a and 3.6 called the pane dead with no status. `Program` reads
-the option for that pane as well, so on 3.8 the program is still running and
-not `PROCESS_REPLACED`, and `Program.terminate` tests the option when the pane
-names no process.
+process and 3.3a and 3.6 called the pane dead with no status.
+
+## Telling a respawned pane from the program's
+
+A pane keeps the command it was last started with, `pane_start_command`, after
+that command has ended, on every release. `Program` starts its program through
+`/bin/sh -c ': NAME; exec "$@"'`, where NAME is the session's name, which no
+other start has. A pane is the program's while its command holds that name and
+`pane_pid` is the program's process or empty. Both are read in one answer with
+the exit status.
+
+A respawn that names no command runs the same one again. `pane_pid` tells the
+two apart through 3.7c, and on 3.8 while the second one runs. From 3.8
+`respawn-pane -k -E` empties the pane and keeps its command too. On 3.8b the
+pane then has an empty `pane_tty`, which it has in no other state, and reads as
+not dead for good, so `Program` asks for that as well. On 3.8 the name stays.
+3.8 is also the first release whose panes have a `pane-created` hook, and it
+runs for both respawns
+([`options-table.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/options-table.c#L2006-L2007),
+[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L104-L110),
+[`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
+`Program` sets that hook on its pane, where it takes the place of a user's
+global one, to set the option `@libtmux-program-respawned`.
+
+tmux looks a hook up when the event happens and puts its commands in a queue
+([`hooks.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/hooks.c#L60-L78),
+[`hooks.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/hooks.c#L104-L146)),
+which a `run-shell` in any user's event hook holds until the job ends. With
+`window-linked` set to `run-shell 'sleep 0.5'`, a hook set before the program
+started ran after the program had ended in 30 of 30 runs on 3.8. `Program`
+therefore sets its hook after the program has started, so it cannot run for
+the program itself, and only a respawn that names no command depends on it, and
+on 3.8 one that empties the pane. While the queue is held, or when something
+has unset the hook, those are missed. A pane emptied on 3.8 then reports the
+hangup that the respawn sent the program, and its rows can be another's.
 
 `display-message -p -t` on a pane that no longer exists does not fail on 3.3a,
 3.4 or 3.8: it expands the format against nothing and prints empty fields. A

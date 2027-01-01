@@ -346,7 +346,7 @@ final class PaneWaitTest {
     void aDeadPaneWithNoExitStatusIsReportedAsMissingItAfterAMoment() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            tmux.programState = "%1,1,11,,,";
+            tmux.programState = "%1,1,1,,";
 
             long started = System.nanoTime();
             ProgramExit ended = program(server).awaitExit(Duration.ofSeconds(30));
@@ -363,7 +363,7 @@ final class PaneWaitTest {
     void aDeadlineThatFindsThePaneDeadDoesNotReportARunningProgram() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            tmux.programState = "%1,1,11,,,";
+            tmux.programState = "%1,1,1,,";
 
             assertEquals(
                     new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
@@ -377,7 +377,7 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
             Program program = program(server);
-            tmux.programState = "%1,1,11,7,,";
+            tmux.programState = "%1,1,1,7,";
             tmux.programStateTakes = Duration.ofSeconds(30);
 
             assertEquals(new ProgramExit.TimedOut(), program.awaitExit(Duration.ZERO));
@@ -391,8 +391,8 @@ final class PaneWaitTest {
     void anExitStatusRecordedJustAfterThePaneDiedIsReported() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            tmux.programState = "%1,1,11,,,";
-            tmux.programStateAfterReads(2, "%1,1,11,7,,");
+            tmux.programState = "%1,1,1,,";
+            tmux.programStateAfterReads(2, "%1,1,1,7,");
 
             assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
         }
@@ -407,8 +407,8 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         tmux.version = "3.4";
         try (Server server = tmux.server()) {
-            tmux.programState = "%1,1,11,,,";
-            tmux.programStateAfterAJob = "%1,1,11,7,,";
+            tmux.programState = "%1,1,1,,";
+            tmux.programStateAfterAJob = "%1,1,1,7,";
 
             assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
             assertEquals(List.of(List.of("run-shell", "-b", "-t", "%1", "/bin/sh -c :")), tmux.jobs);
@@ -426,7 +426,7 @@ final class PaneWaitTest {
         SlowTmux tmux = new SlowTmux();
         tmux.version = version;
         try (Server server = tmux.server()) {
-            tmux.programState = "%1,1,11,,,";
+            tmux.programState = "%1,1,1,,";
             Program program = program(server);
             ProgramExit missing = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING);
 
@@ -440,15 +440,15 @@ final class PaneWaitTest {
     /**
      * With a client attached, tmux reads an {@code if-shell} whose target pane is gone against that
      * client's pane. So the test that guards the signal names the program's pane before its process:
-     * a pane that only holds a process of the same number is not the program's. The process is the
-     * one the pane names, or the one it recorded when it names none, as tmux 3.8 does once the
-     * program has closed its terminal.
+     * a pane that only holds a process of the same number is not the program's. tmux 3.8 names no
+     * process once the program has closed its terminal, so the command the pane was started with
+     * is tested as well.
      */
     @Test
     void terminateSignalsOnlyBehindATestOfTheProgramsPaneAndProcess() throws InterruptedException {
         SlowTmux tmux = new SlowTmux();
         try (Server server = tmux.server()) {
-            tmux.programState = "%1,1,11,,15,";
+            tmux.programState = "%1,1,1,,15";
 
             assertEquals(new ProgramExit.Signalled("15"), program(server).terminate(Duration.ofSeconds(30)));
 
@@ -460,8 +460,10 @@ final class PaneWaitTest {
                             "-F",
                             "-t",
                             "%1",
-                            "#{&&:#{==:#{pane_id},%1},#{&&:#{||:#{==:#{pane_pid},11},"
-                                    + "#{&&:#{==:#{pane_pid},},#{==:#{@libtmux-program-pid},11}}},"
+                            "#{&&:#{==:#{pane_id},%1},#{&&:"
+                                    + "#{&&:#{m:*libtmux-program-test*,#{pane_start_command}},"
+                                    + "#{&&:#{&&:#{!=:#{pane_tty},},#{==:#{@libtmux-program-respawned},}},"
+                                    + "#{||:#{==:#{pane_pid},11},#{==:#{pane_pid},}}}},"
                                     + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}}"),
                     sent.subList(0, 5));
             // The double splits a command that is quoted twice, so the signal is looked for among its words.
@@ -490,7 +492,12 @@ final class PaneWaitTest {
 
     private static Program program(Server server, String pid) {
         Pane pane = server.panes().get(0);
-        return new Program(server, pane, pid, ProgramSpec.builder("true").build());
+        return new Program(
+                server,
+                pane,
+                "libtmux-program-test",
+                pid,
+                ProgramSpec.builder("true").build());
     }
 
     // ------------------------------------------------------------------------------- fixtures

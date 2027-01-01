@@ -21,72 +21,39 @@ final class ProgramTest {
 
     @Test
     void aDeadPaneReportsAnExitStatusOrASignal() {
-        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,42,7,,,."));
-        assertEquals(new ProgramExit.Exited(0), Program.exitOf(PANE, "42", "%3,1,42,0,,,."));
-        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "42", "%3,1,42,,15,,."));
-        assertEquals(new ProgramExit.Signalled("TERM"), Program.exitOf(PANE, "42", "%3,1,42,,TERM,,."));
-    }
-
-    /**
-     * tmux 3.8 names no process for a dead pane, where up to 3.7c the last one is still named. The
-     * last field is what the pane's hook recorded when the process that ended was started.
-     */
-    @Test
-    void aDeadPaneThatNamesNoProcessIsTheProgramWhenThePaneRecordedItsProcess() {
-        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,,7,,42,."));
-        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "42", "%3,1,,,15,42,."));
-        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,,,,42,."));
-    }
-
-    /**
-     * tmux 3.8 names no process either for a pane whose program closed its terminal and goes on, and
-     * does not call that pane dead until the program has exited.
-     */
-    @Test
-    void aLivePaneThatNamesNoProcessIsStillTheProgramWhenThePaneRecordedItsProcess() {
-        assertNull(Program.exitOf(PANE, "42", "%3,0,,,,42,."));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,43,."));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,,,,,."));
-    }
-
-    /** A replacement that has ended left its own exit status in the pane, and its own process in the record. */
-    @Test
-    void aDeadPaneThatRecordedAnotherProcessOrNoneIsNotTheProgram() {
-        Unavailable replaced = new Unavailable(Reason.PROCESS_REPLACED);
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,9,,43,."));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,,15,43,."));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,,."));
-        assertEquals(replaced, Program.exitOf(PANE, "42", "%3,1,,7,,42,43,."));
+        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "%3,1,1,7,,."));
+        assertEquals(new ProgramExit.Exited(0), Program.exitOf(PANE, "%3,1,1,0,,."));
+        assertEquals(new ProgramExit.Signalled("15"), Program.exitOf(PANE, "%3,1,1,,15,."));
+        assertEquals(new ProgramExit.Signalled("TERM"), Program.exitOf(PANE, "%3,1,1,,TERM,."));
     }
 
     @Test
     void aLivePaneIsStillRunningAndADeadOneWithNoRecordSaysSo() {
-        assertNull(Program.exitOf(PANE, "42", "%3,0,42,,,,."));
-        assertNull(Program.exitOf(PANE, "42", "%3,0,42,,,42,."));
-        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "42", "%3,1,42,,,,."));
+        assertNull(Program.exitOf(PANE, "%3,0,1,,,."));
+        assertEquals(new Unavailable(Reason.STATUS_MISSING), Program.exitOf(PANE, "%3,1,1,,,."));
     }
 
     @Test
     void anotherPaneOrAnotherProcessIsNotTheProgram() {
-        assertEquals(new Unavailable(Reason.PANE_GONE), Program.exitOf(PANE, "42", ",,,,,,."));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,1,43,93,,,."));
-        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "42", "%3,0,43,,,43,."));
+        assertEquals(new Unavailable(Reason.PANE_GONE), Program.exitOf(PANE, ",,0,,,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "%3,1,0,93,,."));
+        assertEquals(new Unavailable(Reason.PROCESS_REPLACED), Program.exitOf(PANE, "%3,0,0,,,."));
     }
 
-    /** On 3.8 a dead pane names no process, so without its end this answer reads as another process's. */
+    /** Without its end, an answer can lack the field that says how the program ended. */
     @Test
     void anAnswerThatTmuxCutShortSaysNothing() {
-        assertNull(Program.exitOf(PANE, "42", "%3,1,,7,,"));
-        assertNull(Program.exitOf(PANE, "42", "%3,1,,"));
-        assertNull(Program.exitOf(PANE, "42", ""));
-        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "42", "%3,1,,7,,42,."));
+        assertNull(Program.exitOf(PANE, "%3,1,1,,"));
+        assertNull(Program.exitOf(PANE, "%3,1,"));
+        assertNull(Program.exitOf(PANE, ""));
+        assertEquals(new ProgramExit.Exited(7), Program.exitOf(PANE, "%3,1,1,7,,."));
     }
 
     @Test
-    void anAnswerThatIsNotTheSixFieldsIsMalformed() {
-        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,."));
-        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,7,,."));
-        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "42", "%3,1,42,seven,,,."));
+    void anAnswerThatIsNotTheFiveFieldsIsMalformed() {
+        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "%3,1,1,."));
+        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "%3,1,1,7,,,."));
+        assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "%3,1,1,seven,,."));
     }
 
     /** tmux prints the number on Linux and the name where the platform lists names, in either case. */
