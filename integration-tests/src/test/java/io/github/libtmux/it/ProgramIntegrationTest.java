@@ -257,6 +257,24 @@ final class ProgramIntegrationTest {
         assertTrue(paneIds(server).contains(emptied.id()), "the empty pane is still there");
     }
 
+    /** The command the pane was started with tells a replacement that has ended, with no hook to help. */
+    @Test
+    void aReplacementThatHasEndedIsToldByItsCommandAlone(Server server) throws Exception {
+        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+            String target = program.pane().id().value();
+            if (server.version().atLeast(new TmuxVersion(3, 8, ""))) {
+                assertTrue(server.cmd("set-hook", "-pu", "-t", target, "pane-created")
+                        .succeeded());
+            }
+            program.pane().respawn("sh", "-c", "exit 9");
+            assertTrue(Await.until(() -> recorded(program, "9")), "the replacement ended");
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PROCESS_REPLACED),
+                    program.awaitExit(WAIT));
+        }
+    }
+
     /**
      * A hook that runs late, or that something unset, leaves the pane itself to say that it was
      * emptied. From 3.8a its terminal has no name. On 3.8 what is left is the program's own hangup.
@@ -364,6 +382,44 @@ final class ProgramIntegrationTest {
         assertEquals(
                 new ProgramExit.Exited(7), server.runProgram(sh("exit 7"), WAIT).exit());
         assertEquals(before, paneIds(server), "nothing of the program is left");
+    }
+
+    /**
+     * The command that prints the program's process runs a user's hook as well, whose job then sets
+     * the exit status of the whole start. The program runs, and the start says so. The hook is set
+     * for that step alone, because every read of a server needs the same command.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"run-shell 'exit 1'", "run-shell 'echo printed'"})
+    void aHookOnTheCommandThatNamesTheProcessDoesNotStopAStart(String command, Server server) throws Exception {
+        TmuxTransport hooked = new TmuxTransport() {
+            private final ProcessTransport delegate = new ProcessTransport();
+
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (request.commands().stream()
+                        .flatMap(List::stream)
+                        .noneMatch(word -> word.contains("respawn-pane"))) {
+                    return delegate.execute(request);
+                }
+                assertTrue(server.cmd("set-hook", "-g", "after-display-message", command)
+                        .succeeded());
+                try {
+                    return delegate.execute(request);
+                } finally {
+                    server.cmd("set-hook", "-gu", "after-display-message");
+                }
+            }
+
+            @Override
+            public void close() {
+                delegate.close();
+            }
+        };
+        try (Server beside = Server.using(server.config(), hooked);
+                Program program = beside.startProgram(sh("exit 7"))) {
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(WAIT));
+        }
     }
 
     /**
