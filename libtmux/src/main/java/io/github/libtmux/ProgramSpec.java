@@ -29,10 +29,10 @@ import org.jspecify.annotations.Nullable;
  * <p>tmux starts the program through {@code /usr/bin/env} on the host its server runs on, and through
  * {@code /bin/sh} where {@code env} alone cannot, so that host needs both. The program is given the
  * environment tmux gives a new pane, which is the server's and not the caller's: the server's global
- * environment, the variables set here over it, and tmux's own {@code TERM}, {@code TMUX},
- * {@code TMUX_PANE} and {@code SHELL}. Of the caller's environment only the variables the tmux option
- * {@code update-environment} names are copied, and {@code PATH}, which tmux takes from the command that
- * starts the program unless it is set here.
+ * environment with tmux's own {@code TERM}, {@code TMUX}, {@code TMUX_PANE} and {@code SHELL} over it.
+ * Of the caller's environment only the variables the tmux option {@code update-environment} names are
+ * copied, and {@code PATH}, which tmux takes from the command that starts the program. A variable set
+ * here comes before all of these.
  *
  * <p>{@code /bin/sh} can leave out a variable whose name no shell allows, such as
  * {@code spring.profiles.active}. One that is set here arrives all the same, unless the executable's
@@ -173,8 +173,8 @@ public final class ProgramSpec {
         /**
          * Adds arguments, each passed to the program as one argument whatever it holds.
          *
-         * <p>tmux takes no command longer than about 16 kB, so a start whose arguments come to more
-         * than that fails and leaves nothing behind.
+         * <p>tmux takes no command longer than about 16 kB, so a start whose arguments and variables
+         * come to more than that fails and leaves nothing behind.
          *
          * @throws IllegalArgumentException if an argument holds a NUL or an unpaired surrogate
          */
@@ -185,8 +185,8 @@ public final class ProgramSpec {
         /**
          * Adds arguments, each passed to the program as one argument whatever it holds.
          *
-         * <p>tmux takes no command longer than about 16 kB, so a start whose arguments come to more
-         * than that fails and leaves nothing behind.
+         * <p>tmux takes no command longer than about 16 kB, so a start whose arguments and variables
+         * come to more than that fails and leaves nothing behind.
          *
          * @throws IllegalArgumentException if an argument holds a NUL or an unpaired surrogate
          */

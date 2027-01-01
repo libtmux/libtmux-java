@@ -905,8 +905,8 @@ final class ProgramIntegrationTest {
     }
 
     /**
-     * A shell can drop a variable whose name it does not allow, and sets some others itself. The
-     * program is {@code awk}, which reads its environment without one.
+     * A shell can drop a variable whose name it does not allow, and sets some others itself, as tmux
+     * does. The program is {@code awk}, which reads its environment without a shell.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -920,6 +920,10 @@ final class ProgramIntegrationTest {
         given.put("IFS", ":");
         given.put("OPTIND", "7");
         given.put("PPID", "none");
+        given.put("TERM", "dumb");
+        given.put("SHELL", "/own/shell");
+        given.put("TMUX", "own");
+        given.put("TMUX_PANE", "own pane");
         List<String> names = new ArrayList<>(given.keySet());
         List<String> expected = new ArrayList<>(given.values());
         if (!inDirectory) {
@@ -939,19 +943,22 @@ final class ProgramIntegrationTest {
     }
 
     /** tmux puts the PATH of its own client over the one the session was given. */
-    @Test
-    void aPathSetForTheProgramFindsItAndReachesIt(Server server) throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPathSetForTheProgramFindsItAndReachesIt(boolean inDirectory, Server server) throws Exception {
         Path bin = Files.createDirectory(directory.resolve("own bin"));
         Files.createSymbolicLink(bin.resolve("own-program"), Path.of("/bin/sh"));
         String path = bin + ":/usr/bin:/bin";
-        ProgramSpec spec = ProgramSpec.builder("own-program")
-                .args("-c", "printf '%s\\n' \"$PATH\" > receipt")
-                .env("PATH", path)
-                .in(directory)
-                .build();
+        Path receipt = directory.resolve("receipt");
+        ProgramSpec.Builder spec = ProgramSpec.builder("own-program")
+                .args("-c", "printf '%s\\n' \"$PATH\" > \"$1\"", "sh", receipt.toString())
+                .env("PATH", path);
 
-        assertEquals(new ProgramExit.Exited(0), server.runProgram(spec, WAIT).exit());
-        assertEquals(List.of(path), Files.readAllLines(directory.resolve("receipt")));
+        ProgramResult result =
+                server.runProgram(inDirectory ? spec.in(directory).build() : spec.build(), WAIT);
+
+        assertEquals(new ProgramExit.Exited(0), result.exit());
+        assertEquals(List.of(path), Files.readAllLines(receipt));
     }
 
     /** Each program stays up after its fifty lines, so they are on the screen before it is read. */

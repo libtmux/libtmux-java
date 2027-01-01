@@ -184,13 +184,9 @@ public final class Program implements AutoCloseable {
                             directory.toString(),
                             "/usr/bin/env",
                             "--")));
-            spec.environment().forEach((variable, value) -> {
-                // tmux puts its own client's PATH over the one the session was given, and that sh can
-                // leave out or change any variable.
-                if (spec.directory().isPresent() || variable.equals("PATH")) {
-                    spawn.add(variable + "=" + value);
-                }
-            });
+            // The session was given them too, but tmux puts its own over some of those, such as TERM and
+            // PATH, and the sh above can leave out or change any.
+            spec.environment().forEach((variable, value) -> spawn.add(variable + "=" + value));
             if (spec.executable().indexOf('=') >= 0) {
                 // env would read it as one more variable.
                 spawn.addAll(List.of("/bin/sh", "-c", "exec \"$@\"", "sh"));

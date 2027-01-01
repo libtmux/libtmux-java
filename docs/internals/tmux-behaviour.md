@@ -238,9 +238,11 @@ command over the one from the session and from `-e`, unless that client is
 attached
 ([`spawn.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L314-L325),
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L413-L424)).
-`Program` therefore gives a `PATH` set with `ProgramSpec.Builder.env` to the
-`env` that starts the program. Without that it does not arrive, and a program
-found only there ends with status 127.
+It does the same with values of its own for `TERM`, `SHELL`, `TMUX` and
+`TMUX_PANE`, among others. `Program` therefore gives each variable set with
+`ProgramSpec.Builder.env` to the `env` that starts the program, too. Without
+that a `PATH` does not arrive, and a program found only there ends with status
+127.
 
 ## Rows can go from a pane without a trace
 
