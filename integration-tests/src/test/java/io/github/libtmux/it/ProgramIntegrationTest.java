@@ -394,14 +394,14 @@ final class ProgramIntegrationTest {
             DispatchException.TimedOut start = assertThrows(
                     DispatchException.TimedOut.class,
                     () -> left.startProgram(ProgramSpec.builder("absent").build()));
-            Program program = left.startProgram(ProgramSpec.builder("cat").build());
-            DispatchException.TimedOut close = assertThrows(DispatchException.TimedOut.class, program::close);
-
             String session = server.sessions().stream()
                     .map(Session::name)
                     .filter(name -> name.startsWith("libtmux-program-"))
                     .findFirst()
                     .orElseThrow();
+            Program program = left.startProgram(ProgramSpec.builder("cat").build());
+            DispatchException.TimedOut close = assertThrows(DispatchException.TimedOut.class, program::close);
+
             assertEquals("could not remove the program's session " + session, start.getSuppressed()[0].getMessage());
             assertEquals(
                     "could not remove the program's pane " + program.pane().id().value(),
@@ -1279,6 +1279,22 @@ final class ProgramIntegrationTest {
             assertThrows(TargetGoneException.class, program::screen);
         }
         assertTrue(paneIds(server).contains(pane), "the second run's pane is left to it");
+    }
+
+    /**
+     * While a terminal has output that tmux has not read, tmux does not call the pane dead. It knows
+     * the exit all the same, and the rows are marked as possibly incomplete.
+     */
+    @Test
+    void aChildThatNeverStopsWritingDoesNotHoldTheExitBack(Server server) throws Exception {
+        long started = System.nanoTime();
+
+        ProgramResult result =
+                server.runProgram(sh("timeout -s KILL 8 yes bg & sleep 0.3; exit 7"), Duration.ofSeconds(5));
+
+        assertEquals(new ProgramExit.Exited(7), result.exit());
+        assertTrue(result.screen().truncated(), "tmux has dropped rows by then");
+        assertTrue(System.nanoTime() - started < Duration.ofSeconds(5).toNanos(), "told before the child ended");
     }
 
     @Test
