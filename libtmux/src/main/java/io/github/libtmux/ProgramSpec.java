@@ -31,6 +31,9 @@ import org.jspecify.annotations.Nullable;
  * {@code TERM}, {@code TMUX}, {@code TMUX_PANE} and {@code SHELL}. Of the caller's environment only
  * the variables the tmux option {@code update-environment} names are copied.
  *
+ * <p>{@code /bin/sh} gets that environment as well. Where it is bash and {@code LC_ALL} names a
+ * locale the host lacks, bash writes a warning to the program's terminal before the program starts.
+ *
  * @since 0.1.6
  */
 public final class ProgramSpec {
