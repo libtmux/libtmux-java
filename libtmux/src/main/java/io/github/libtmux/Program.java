@@ -243,10 +243,11 @@ public final class Program implements AutoCloseable {
     /**
      * What holds the pane until the program replaces it, so that the pane's options are set before the
      * program can end. It first puts a blank cell of this start's own colour into the pane's history,
-     * where it stays above the program's rows: {@code respawn-pane} clears only what is shown.
+     * where it stays above the program's rows: {@code respawn-pane} clears only what is shown. A
+     * warning that {@code sh} printed is deleted before, or it would go there too.
      */
     private static String holder(String token) {
-        return "printf '\\033[" + mark(token) + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647";
+        return "printf '\\033[H\\033[10000M\\033[" + mark(token) + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647";
     }
 
     /** The end of the escape sequence that gives a start's mark its colour. */
