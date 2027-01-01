@@ -1607,13 +1607,21 @@ public final class Server implements AutoCloseable {
         return result;
     }
 
-    /** As {@link #runTogether}, for a caller that can tell from the answer whether the group ran. */
+    /**
+     * As {@link #runTogether}, for a caller that can tell from the answer whether the group ran.
+     *
+     * @since 0.1.6
+     */
     CommandResult tryTogether(ServerSnapshot snapshot, List<List<String>> commands) {
         return fence.guarded(
                 snapshot, CommandStrings.group(commands), "", new TmuxFeatures.Intent(commands, false, false));
     }
 
-    /** The failure of a group, which names every command in it because tmux does not say which failed. */
+    /**
+     * The failure of a group, which names every command in it because tmux does not say which failed.
+     *
+     * @since 0.1.6
+     */
     LibTmuxException failedTogether(List<List<String>> commands, CommandResult result) {
         return failed(commands.stream().map(List::getFirst).collect(Collectors.joining(" then ")), result);
     }
