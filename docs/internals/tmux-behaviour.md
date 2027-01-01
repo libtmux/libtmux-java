@@ -283,8 +283,17 @@ those either
 With 20 rows on 80 by 24 and the cursor moved up 15, a window 10 high kept 10,
 on 3.3a, 3.7c, 3.8 and 3.8b, and the others did not come back at 24 high. The
 pane keeps no record of the heights it had. `ProgramScreen.truncated` is
-therefore true once the height, `window-size`, which `resize-window` sets to
-`manual`, or `session_last_attached` is not what it was at the start.
+therefore true once the height, `window_id`, `window_linked_sessions`,
+`session_last_attached` or the window's own `window-size` is not what it was at
+the start. `resize-window` sets that option to `manual`. `#{window-size}` does
+not show it where the user's default is `manual` too, so it is read with
+`show-options -w` without `-A`.
+
+Some ways to another height and back leave none of these signs. The same rows
+went, and `truncated` was false, on 3.3a, 3.7c and 3.8b after a split that was
+closed again, and after a client of a second session that the window was linked
+into for a while. So it was after `resize-window` and back with `window-size`
+unset again.
 
 A program that switches to the alternate screen hides the rows that were on
 the normal one. tmux puts them aside

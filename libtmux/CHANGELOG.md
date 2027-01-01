@@ -31,7 +31,8 @@ changelog](../CHANGELOG.md).
   `ProgramScreen.truncated` is also true when tmux dropped rows at its
   `history-limit`, when the history was cleared, while the program is on the
   alternate screen, which hides rows of the normal one, and once a client has
-  attached or the window has been resized, which can cut rows with no trace.
+  attached or `resize-window` has sized the window, which can cut rows with no
+  trace.
   This is the Java API only: the Kotlin, Scala and Clojure modules and the MCP
   server do not offer it yet. (#172)
 

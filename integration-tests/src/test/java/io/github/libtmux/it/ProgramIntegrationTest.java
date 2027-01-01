@@ -699,6 +699,64 @@ final class ProgramIntegrationTest {
         }
     }
 
+    /** The user's own default can be what {@code resize-window} sets on a window. */
+    @Test
+    void aWindowMadeLowerIsReportedWhereWindowsAreManualByDefault(Server server) {
+        assumeTrue(
+                server.version().atLeast(new TmuxVersion(3, 7, "")),
+                "an older tmux ends when a session is made under that default");
+        assertTrue(server.cmd("set-option", "-wg", "window-size", "manual").succeeded());
+        try (Program program = server.startProgram(sh("seq 1 20; printf '\\033[15Aback\\n'; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("back")), "the program moved its cursor up");
+            assertFalse(program.screen().truncated(), "every row is there");
+
+            on(program, "resize-window -y 10");
+            on(program, "resize-window -y 24");
+
+            assertFalse(program.screen().rows().contains("20"), "tmux kept the rows below the cursor");
+            assertTrue(program.screen().truncated(), "rows are missing");
+        }
+    }
+
+    /** A pane that shares a window is lower there, and is as high as before in the next one of its own. */
+    @Test
+    void rowsCutInAnotherWindowAreReportedAsMissing(Server server) {
+        String shared = server.newSession(session -> session.named("shared").running("sleep", "600"))
+                .activePane()
+                .orElseThrow()
+                .id()
+                .value();
+        try (Program program = server.startProgram(sh("seq 1 20; printf '\\033[15Aback\\n'; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("back")), "the program moved its cursor up");
+            assertFalse(program.screen().truncated(), "every row is there");
+            String target = program.pane().id().value();
+
+            assertTrue(server.cmd("join-pane", "-d", "-v", "-s", target, "-t", shared)
+                    .succeeded());
+            assertTrue(server.cmd("break-pane", "-d", "-s", target, "-t", "shared:")
+                    .succeeded());
+
+            assertEquals("24", program.pane().expand("#{pane_height}"));
+            assertFalse(program.screen().rows().contains("20"), "tmux kept the rows below the cursor");
+            assertTrue(program.screen().truncated(), "rows are missing");
+        }
+    }
+
+    /** The other session's client can give the window any height, and leaves no sign in this one. */
+    @Test
+    void aWindowThatAnotherSessionHasTooIsReported(Server server) {
+        server.newSession(session -> session.named("other").running("sleep", "600"));
+        try (Program program = server.startProgram(sh("echo drawn; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("drawn")), "the program drew its row");
+            assertFalse(program.screen().truncated(), "every row is there");
+
+            assertTrue(server.cmd("link-window", "-d", "-s", program.pane().id().value(), "-t", "other:")
+                    .succeeded());
+
+            assertEquals(new ProgramScreen(List.of("drawn"), true), program.screen());
+        }
+    }
+
     /** A client can give the window any height while it is attached, and the next one another. */
     @Test
     void aScreenThatAClientCanHaveResizedIsReported(Server server) throws Exception {

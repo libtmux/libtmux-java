@@ -22,9 +22,12 @@ import kotlin.annotations.jvm.ReadOnly;
  *     stay within {@link ProgramSpec#screenRows()} or {@link ProgramSpec#screenBytes()}, when tmux has
  *     discarded some at its {@code history-limit}, when the history has been cleared, and while the
  *     program is on the alternate screen, which hides the rows of the normal one. tmux also cuts rows
- *     below the cursor when a window becomes lower, and does not say so. So this is true as well, with
- *     rows missing or not, once a client has attached to the program's session or its window has been
- *     resized. Only a split of that window which was undone again goes unnoticed
+ *     below the cursor when a pane becomes lower, and does not say so. So this is true as well, with
+ *     rows missing or not, once a client has attached to the program's session or
+ *     {@code resize-window} has sized its window, and while the pane has another height than at the
+ *     start, is in another window, or shares its window with another session. A height that changed in
+ *     another way and changed back goes unnoticed, such as by a split that was closed again, or by a
+ *     client of another session that had the window for a while
  * @since 0.1.6
  */
 public record ProgramScreen(@ReadOnly List<String> rows, boolean truncated) {

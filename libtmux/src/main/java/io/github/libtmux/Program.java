@@ -71,11 +71,12 @@ public final class Program implements AutoCloseable {
     private static final Duration MARK_WAIT = Duration.ofSeconds(5);
 
     /**
-     * The height of the program's terminal, and what changes when a client or {@code resize-window}
-     * can have made it another height in between: "Rows can go from a pane without a trace" in
-     * {@code docs/internals/tmux-behaviour.md}.
+     * The window and the height of the program's terminal, and what changes when a client can have made
+     * it another height in between: "Rows can go from a pane without a trace" in
+     * {@code docs/internals/tmux-behaviour.md}. {@link #sizedBy} tells of {@code resize-window}.
      */
-    private static final String TERMINAL = "#{pane_height}/#{window-size}/#{session_last_attached}";
+    private static final String TERMINAL =
+            "#{window_id}/#{pane_height}/#{window_linked_sessions}/#{session_last_attached}";
 
     /**
      * The first release whose panes have a {@code pane-created} hook, and the first that names no
@@ -121,7 +122,7 @@ public final class Program implements AutoCloseable {
     /** What the first row of the pane's history holds until tmux has dropped a row. */
     private final String mark;
 
-    /** What {@link #TERMINAL} was when the program started. */
+    /** What {@link #TERMINAL} and {@link #sizedBy} said when the program started. */
     private final String terminal;
 
     private final int screenRows;
@@ -176,7 +177,8 @@ public final class Program implements AutoCloseable {
             // By its id from here on, and not through the session: a user's hook on new-session can
             // open another pane or window there, and the session's active pane is then that one.
             PaneId paneId = new PaneId(
-                    answer(server, daemon, token, List.of(holder.build().argv(token + ",#{pane_id},."))));
+                    answer(server, daemon, token, List.of(holder.build().argv(token + ",#{pane_id},.")))
+                            .getFirst());
             String target = paneId.value();
             awaitMark(server, daemon, target);
 
@@ -226,14 +228,17 @@ public final class Program implements AutoCloseable {
                         "pane-created",
                         CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
-            String[] started = answer(server, daemon, token, commands).split(",", 3);
+            commands.add(sizedBy(target));
+            List<String> answer = answer(server, daemon, token, commands);
+            String[] started = answer.getFirst().split(",", 3);
+            String terminal = terminal(started[2], answer.subList(1, answer.size()));
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, pane, token, started[0], started[1], started[2], spec);
+            return new Program(server, pane, token, started[0], started[1], terminal, spec);
         } catch (RuntimeException failure) {
             try {
                 toItsEnd(server, patient -> removeStarted(patient, daemon, token));
@@ -282,23 +287,42 @@ public final class Program implements AutoCloseable {
     }
 
     /**
+     * Prints the window's own {@code window-size}, and nothing while it has none. {@code resize-window}
+     * sets it, and {@code #{window-size}} would read the same where the user's own default is
+     * {@code manual}.
+     */
+    private static List<String> sizedBy(String target) {
+        return List.of("show-options", "-w", "-v", "-t", target, "window-size");
+    }
+
+    /** What {@link #TERMINAL} said, with what {@link #sizedBy} printed after it. */
+    private static String terminal(String said, List<String> sizedBy) {
+        return said + "/" + String.join("/", sizedBy);
+    }
+
+    /**
      * Runs a group in which one command prints {@code mark}, a comma, what is wanted and {@code ,.},
-     * and returns what is wanted.
+     * and returns what is wanted, then the lines printed after it.
      *
      * <p>A user's hook can run a job that prints into this answer and sets its exit status: "A hook's
      * job answers for the command it follows" in {@code docs/internals/tmux-behaviour.md}. So that line
      * decides, and it is there only when no command before it failed. Its end shows that tmux did not
      * cut it short.
      */
-    private static String answer(Server server, ServerSnapshot daemon, String mark, List<List<String>> commands) {
+    private static List<String> answer(Server server, ServerSnapshot daemon, String mark, List<List<String>> commands) {
         CommandResult sent = again(() -> server.tryTogether(daemon, commands));
-        return sent.stdout().stream()
-                .filter(line -> line.startsWith(mark + ",") && whole(line))
-                .findFirst()
-                .map(line -> line.substring(mark.length() + 1, line.length() - 2))
-                .orElseThrow(() -> sent.succeeded()
-                        ? new MalformedResponseException("tmux did not report the program's pane and process")
-                        : server.failedTogether(commands, sent));
+        List<String> said = sent.stdout().stream()
+                .dropWhile(line -> !line.startsWith(mark + ",") || !whole(line))
+                .toList();
+        if (said.isEmpty()) {
+            throw sent.succeeded()
+                    ? new MalformedResponseException("tmux did not report the program's pane and process")
+                    : server.failedTogether(commands, sent);
+        }
+        List<String> wanted = new ArrayList<>(said);
+        wanted.set(
+                0, said.getFirst().substring(mark.length() + 1, said.getFirst().length() - 2));
+        return wanted;
     }
 
     /**
@@ -566,7 +590,8 @@ public final class Program implements AutoCloseable {
                                         "-",
                                         "-E",
                                         Integer.toString(-Integer.MAX_VALUE)),
-                                look)))
+                                look,
+                                sizedBy(target))))
                 .stdout();
         int last = read.size() - 1;
         while (last > 2 && !read.get(last).startsWith(target + ",")) {
@@ -596,7 +621,7 @@ public final class Program implements AutoCloseable {
         boolean complete = marked
                 && Arrays.equals(before, after)
                 && after[4].equals("0")
-                && after[2].equals(terminal);
+                && terminal(after[2], read.subList(last + 1, read.size())).equals(terminal);
         return complete ? kept : new ProgramScreen(kept.rows(), true);
     }
 
