@@ -730,6 +730,55 @@ final class ProgramIntegrationTest {
     }
 
     /**
+     * tmux runs a user's hook between two commands of one request, and the pane goes on while it waits.
+     * These hooks follow each capture, and change the pane themselves: its history is cleared, the
+     * program leaves the alternate screen, or something else takes the pane.
+     */
+    @Test
+    void aHistoryClearedWhileItIsReadIsReported(Server server) {
+        try (Program program = server.startProgram(sh("seq 1 100; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("100")), "the program drew its rows");
+            assertFalse(program.screen().truncated(), "every row is there");
+            String target = program.pane().id().value();
+            assertTrue(server.cmd("set-hook", "-g", "after-capture-pane", "clear-history -t " + target)
+                    .succeeded());
+
+            assertTrue(program.screen().truncated(), "rows were taken away");
+        }
+    }
+
+    @Test
+    void aProgramThatLeavesTheAlternateScreenWhileItIsReadIsReported(Server server) {
+        String script = "seq 1 60; printf '\\033[?1049h'; echo behind; read _; printf '\\033[?1049l'; exec cat";
+        try (Program program = server.startProgram(sh(script))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("behind")), "the program switched");
+            String target = program.pane().id().value();
+            String leaves = "send-keys -t " + target + " Enter ; run-shell 'sleep 1'";
+            assertTrue(
+                    server.cmd("set-hook", "-g", "after-capture-pane", leaves).succeeded());
+
+            ProgramScreen shown = program.screen();
+
+            assertEquals("0", program.pane().expand("#{alternate_on}"), "the program is back by now");
+            assertFalse(shown.rows().contains("60"), "the normal screen's rows were read");
+            assertTrue(shown.truncated(), "rows are missing");
+        }
+    }
+
+    @Test
+    void aPaneTakenWhileItsScreenIsReadIsRefused(Server server) {
+        try (Program program = server.startProgram(sh("echo from-the-program; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("from-the-program")), "the program drew");
+            String target = program.pane().id().value();
+            String takes = "respawn-pane -k -t " + target
+                    + " 'echo from-the-replacement; exec sleep 600' ; run-shell 'sleep 1'";
+            assertTrue(server.cmd("set-hook", "-g", "after-capture-pane", takes).succeeded());
+
+            assertThrows(TargetGoneException.class, program::screen);
+        }
+    }
+
+    /**
      * tmux puts what a hook's job prints into the answer of the command the hook follows, and takes
      * the job's exit status for the client's. Neither says anything about the run.
      */

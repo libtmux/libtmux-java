@@ -14,6 +14,7 @@ import io.github.libtmux.snapshot.ServerSnapshot;
 import io.github.libtmux.transport.CommandResult;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -540,17 +541,21 @@ public final class Program implements AutoCloseable {
                 : newest.from(-(screenRows + 1)).build();
         String target = pane.id().value();
         ServerSnapshot daemon = pane.snapshot();
-        // One group, so the rows are those of the process the first answer is about. No history is as
-        // long as the second command's bound, and tmux then ends at the first row.
+        List<String> look = List.of(
+                "display-message",
+                "-p",
+                "-t",
+                target,
+                "#{pane_id}," + held + "," + TERMINAL + ",#{history_size},#{alternate_on},.");
+        // One group, and yet the pane can change between two commands of it, where a user's hook waits.
+        // So the pane is looked at on both sides of the rows, and its first row, which has the mark
+        // while tmux has dropped none, is read after them.
         List<String> read = again(() -> server.runTogether(
                         daemon,
                         List.of(
-                                List.of(
-                                        "display-message",
-                                        "-p",
-                                        "-t",
-                                        target,
-                                        "#{pane_id}," + held + "," + TERMINAL + ",#{history_size},#{alternate_on},."),
+                                look,
+                                rows.argv(target, server.version(daemon)),
+                                // No history is as long as this bound, and tmux then ends at the first row.
                                 List.of(
                                         "capture-pane",
                                         "-p",
@@ -561,23 +566,52 @@ public final class Program implements AutoCloseable {
                                         "-",
                                         "-E",
                                         Integer.toString(-Integer.MAX_VALUE)),
-                                rows.argv(target, server.version(daemon)))))
+                                look)))
                 .stdout();
-        String[] state = read.getFirst().split(",", -1);
-        if (state.length != 6 || !state[5].equals(".")) {
-            throw new MalformedResponseException("tmux did not report the program's history");
+        int last = read.size() - 1;
+        while (last > 2 && !read.get(last).startsWith(target + ",")) {
+            last--;
         }
-        if (!state[0].equals(target) || !state[1].equals("1")) {
-            replaced.set(state[0].equals(target));
+        if (last <= 2) {
+            throw new MalformedResponseException("tmux did not report the program's pane around its rows");
+        }
+        String[] before = looked(read.getFirst());
+        String[] after = looked(read.get(last));
+        if (!before[1].equals("1") || !after[1].equals("1")) {
+            replaced.set(true);
             throw replaced();
         }
-        boolean marked = read.size() > 1 && read.get(1).contains(mark);
+        boolean marked = read.get(last - 1).contains(mark);
+        List<String> drawn = read.subList(1, last - 1);
         // The mark is above the program's first row, and not the program's.
-        int first = marked && Long.parseLong(state[3]) <= screenRows + 1L ? 3 : 2;
-        ProgramScreen kept =
-                ProgramScreen.bounded(read.subList(Math.min(first, read.size()), read.size()), screenRows, screenBytes);
-        boolean complete = marked && state[2].equals(terminal) && state[4].equals("0");
+        if (marked
+                && Long.parseLong(before[3]) <= screenRows + 1L
+                && drawn.getFirst().isEmpty()) {
+            drawn = drawn.subList(1, drawn.size());
+        }
+        while (!drawn.isEmpty() && drawn.getLast().isEmpty()) {
+            drawn = drawn.subList(0, drawn.size() - 1);
+        }
+        ProgramScreen kept = ProgramScreen.bounded(drawn, screenRows, screenBytes);
+        boolean complete = marked
+                && Arrays.equals(before, after)
+                && after[4].equals("0")
+                && after[2].equals(terminal);
         return complete ? kept : new ProgramScreen(kept.rows(), true);
+    }
+
+    /**
+     * Splits one look at the pane: its id, whether it is the program's, {@link #TERMINAL}, the size of
+     * its history, and whether the program is on the alternate screen.
+     */
+    private String[] looked(String line) {
+        String[] said = line.split(",", -1);
+        if (said.length != 6
+                || !said[5].equals(".")
+                || !said[0].equals(pane.id().value())) {
+            throw new MalformedResponseException("tmux did not report the program's pane around its rows");
+        }
+        return said;
     }
 
     private static TargetGoneException replaced() {

@@ -132,6 +132,14 @@ A command that fails removes the rest of its group, so the line is there only
 when every command before it ran
 ([`cmd-queue.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-queue.c#L752-L757)).
 
+The hook runs between two commands of the group, and while its job runs, the
+pane's own program goes on, and so do other clients. With `after-capture-pane`
+set to `run-shell 'sleep 0.6'`, rows that were read after the pane's state were
+not the rows that state was about: hundreds were missing, or they were those of
+another client's `respawn-pane`, in each of 6 and 5 runs on 3.3a and 3.8b.
+`Program.screen` therefore reads the pane's state before the rows and again
+after them, and calls the rows whole only if the two are the same.
+
 ## find-window is a chooser, not a search
 
 `find-window` opens the window browser narrowed to what matched; it does not
