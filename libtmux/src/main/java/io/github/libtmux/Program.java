@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,6 +67,15 @@ public final class Program implements AutoCloseable {
 
     /** Set by that hook on a pane that has been respawned since the program started. */
     private static final String RESPAWNED = "@libtmux-program-respawned";
+
+    /**
+     * How often a step is sent again when tmux may have cut short the condition it is behind: "A slow
+     * reply is cut short and still succeeds" in {@code docs/internals/tmux-behaviour.md}.
+     */
+    private static final int TIMES_AGAIN = 4;
+
+    /** Printed in place of a command whose condition was false, or cut short. */
+    private static final String NOT_DONE = "libtmux-program-not-done";
 
     /**
      * How long a pane may be dead with no exit status before the status is called missing.
@@ -184,9 +194,9 @@ public final class Program implements AutoCloseable {
      * cut it short.
      */
     private static String answer(Server server, ServerSnapshot daemon, String mark, List<List<String>> commands) {
-        CommandResult sent = server.tryTogether(daemon, commands);
+        CommandResult sent = again(() -> server.tryTogether(daemon, commands));
         return sent.stdout().stream()
-                .filter(line -> line.startsWith(mark + ",") && line.endsWith(",."))
+                .filter(line -> line.startsWith(mark + ",") && whole(line))
                 .findFirst()
                 .map(line -> line.substring(mark.length() + 1, line.length() - 2))
                 .orElseThrow(() -> sent.succeeded()
@@ -237,7 +247,7 @@ public final class Program implements AutoCloseable {
             ended = PaneWait.awaitCondition(
                     pane,
                     bounded -> {
-                        ProgramExit exit = exitOf(pane.id(), bounded.expand(state));
+                        ProgramExit exit = exitOf(pane.id(), again(() -> bounded.expand(state)));
                         if (exit == null) {
                             return false;
                         }
@@ -294,7 +304,7 @@ public final class Program implements AutoCloseable {
      */
     static @Nullable ProgramExit exitOf(PaneId pane, String state) {
         // From 3.7 tmux stops expanding a format after 100 ms and reports success.
-        if (!state.endsWith(",.")) {
+        if (!whole(state)) {
             return null;
         }
         String[] fields = state.substring(0, state.length() - 2).split(",", -1);
@@ -347,24 +357,29 @@ public final class Program implements AutoCloseable {
         // program with no status recorded, and the process must be a child of the tmux server, since
         // from 3.8 a respawn can leave a pane that names no process and has no status either. The job
         // runs in sh whatever the server's default shell is.
-        String running =
-                in(pane.id(), "#{&&:" + held + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}");
+        String running = "#{&&:" + held + ",#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}";
         String kill = CommandStrings.stringify(List.of("run-shell", "-b", "/bin/sh -c '" + killOwnChild(pid) + "'"));
-        CommandResult sent;
-        try {
-            sent = server.cmd(
-                    pane.snapshot(), List.of("if-shell", "-F", "-t", pane.id().value(), running, kill));
-        } catch (TargetGoneException | ServerUnavailableException gone) {
-            return new Unavailable(Reason.SERVER_GONE);
-        }
-        if (!sent.succeeded()) {
+        for (int left = TIMES_AGAIN; ; left--) {
+            CommandResult sent;
+            try {
+                sent = again(() -> when(server, pane.snapshot(), pane.id(), running, kill));
+            } catch (TargetGoneException | ServerUnavailableException gone) {
+                return new Unavailable(Reason.SERVER_GONE);
+            }
+            if (done(sent)) {
+                return awaitExit(timeout);
+            }
             ProgramExit now = awaitExit(Duration.ZERO);
-            if (now instanceof ProgramExit.TimedOut) {
+            if (!(now instanceof ProgramExit.TimedOut)) {
+                return now;
+            }
+            if (!sent.succeeded()) {
                 throw server.failed("if-shell", sent);
             }
-            return now;
+            if (left == 0) {
+                throw new MalformedResponseException("tmux did not say whether the pane still runs the program");
+            }
         }
-        return awaitExit(timeout);
     }
 
     /**
@@ -386,7 +401,7 @@ public final class Program implements AutoCloseable {
         String target = pane.id().value();
         ServerSnapshot daemon = pane.snapshot();
         // One group, so the rows are those of the process the first answer is about.
-        List<String> read = server.runTogether(
+        List<String> read = again(() -> server.runTogether(
                         daemon,
                         List.of(
                                 List.of(
@@ -396,7 +411,7 @@ public final class Program implements AutoCloseable {
                                         target,
                                         "#{pane_id}," + held
                                                 + ",#{history_size},#{history_limit},#{history_collected},."),
-                                rows.argv(target, server.version(daemon))))
+                                rows.argv(target, server.version(daemon)))))
                 .stdout();
         String[] state = read.getFirst().split(",", -1);
         if (state.length != 6 || !state[5].equals(".")) {
@@ -453,11 +468,14 @@ public final class Program implements AutoCloseable {
     private static void removeStarted(Server server, ServerSnapshot daemon, String name) {
         List<PaneId> made;
         try {
-            CommandResult listed =
-                    server.cmd(daemon, List.of("list-panes", "-a", "-F", startedAs(name) + ",#{pane_id}"));
+            List<String> panes = List.of("list-panes", "-a", "-F", startedAs(name) + ",#{pane_id},.");
+            CommandResult listed = again(() -> server.cmd(daemon, panes));
+            for (int left = TIMES_AGAIN; left > 0 && !listed.stdout().stream().allMatch(Program::whole); left--) {
+                listed = again(() -> server.cmd(daemon, panes));
+            }
             made = listed.stdout().stream()
-                    .filter(row -> row.startsWith("1,%"))
-                    .map(row -> new PaneId(row.substring(2)))
+                    .filter(row -> row.startsWith("1,%") && whole(row))
+                    .map(row -> new PaneId(row.substring(2, row.length() - 2)))
                     .distinct()
                     .toList();
             if (made.isEmpty() && !listed.succeeded()) {
@@ -476,26 +494,34 @@ public final class Program implements AutoCloseable {
      */
     private static void removePane(Server server, ServerSnapshot daemon, PaneId pane, String ours) {
         String kill = CommandStrings.stringify(List.of("kill-pane", "-t", pane.value()));
-        boolean present;
-        LibTmuxException refused;
-        try {
-            CommandResult result =
-                    server.cmd(daemon, List.of("if-shell", "-F", "-t", pane.value(), in(pane, ours), kill));
-            if (result.succeeded()) {
+        for (int left = TIMES_AGAIN; ; left--) {
+            LibTmuxException refused = new MalformedResponseException("tmux did not say whose the program's pane is");
+            try {
+                CommandResult sent = again(() -> when(server, daemon, pane, ours, kill));
+                if (done(sent)) {
+                    return;
+                }
+                if (!sent.succeeded()) {
+                    refused = server.failed("kill-pane", sent);
+                }
+                if (refused instanceof ServerUnavailableException) {
+                    return;
+                }
+                // A hook's job that failed is reported as this command's failure, and a condition that
+                // was cut short is false, so the pane decides. Its id is compared here, because
+                // display-message reads a literal % as part of a date. A pane that is gone prints none.
+                List<String> asked = List.of("display-message", "-p", "-t", pane.value(), "#{pane_id}," + ours + ",.");
+                List<String> said = again(() -> server.cmd(daemon, asked)).stdout();
+                if (said.contains(pane.value() + ",0,.") || said.contains(",0,.")) {
+                    return;
+                }
+            } catch (TargetGoneException | ServerUnavailableException gone) {
+                // Nothing of this program is on whatever answers now.
                 return;
             }
-            refused = server.failed("kill-pane", result);
-            // A hook's job that failed is reported as this command's failure, so the pane decides.
-            present = !(refused instanceof ServerUnavailableException)
-                    && server.cmd(daemon, List.of("display-message", "-p", "-t", pane.value(), "#{pane_id}," + ours))
-                            .stdout()
-                            .contains(pane.value() + ",1");
-        } catch (TargetGoneException | ServerUnavailableException gone) {
-            // Nothing of this program is on whatever answers now.
-            return;
-        }
-        if (present) {
-            throw refused;
+            if (left == 0) {
+                throw refused;
+            }
         }
     }
 
@@ -513,6 +539,38 @@ public final class Program implements AutoCloseable {
     /** A tmux condition: the pane's command, the program's or the placeholder's, is from that start. */
     private static String startedAs(String name) {
         return "#{m:*" + name + "*,#{pane_start_command}}";
+    }
+
+    /** Runs a command on that pane if the condition is true of it, and prints {@link #NOT_DONE} if not. */
+    private static CommandResult when(
+            Server server, ServerSnapshot daemon, PaneId pane, String condition, String command) {
+        String otherwise = CommandStrings.stringify(List.of("display-message", "-p", NOT_DONE));
+        return server.cmd(
+                daemon, List.of("if-shell", "-F", "-t", pane.value(), in(pane, condition), command, otherwise));
+    }
+
+    private static boolean done(CommandResult sent) {
+        return sent.succeeded() && !sent.stdout().contains(NOT_DONE);
+    }
+
+    /** Whether a line has the mark at its end, which one that tmux cut short does not. */
+    private static boolean whole(String line) {
+        return line.endsWith(",.");
+    }
+
+    /**
+     * Sends a step again when it was refused as meant for another server. tmux can cut the test of
+     * that short too, and a refused step has not run. Another server refuses it every time.
+     */
+    private static <T> T again(Supplier<T> step) {
+        for (int left = TIMES_AGAIN; left > 0; left--) {
+            try {
+                return step.get();
+            } catch (TargetGoneException refused) {
+                // Sent again, and for the last time below.
+            }
+        }
+        return step.get();
     }
 
     /**

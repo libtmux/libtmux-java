@@ -216,6 +216,56 @@ final class ProgramIntegrationTest {
         assertEquals("0", added.getFirst().expand("#{pane_dead}"), "the window that was added is still there");
     }
 
+    /**
+     * From 3.7 a slow tmux cuts a condition short, which makes it false: the program's own, and the
+     * one that says whether this is still the same server. Neither says that the pane is gone.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"#{==:#{pane_id},", "#{==:#{pid},"})
+    void closingAndEndingAskAgainWhenAConditionWasCutShort(String test, Server server) throws Exception {
+        List<PaneId> before = paneIds(server);
+        List<String> cut = new ArrayList<>();
+        TmuxTransport slow = new TmuxTransport() {
+            private final ProcessTransport delegate = new ProcessTransport();
+
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                String step = request.commands().stream()
+                        .flatMap(List::stream)
+                        .filter(word -> word.contains("kill"))
+                        .map(word -> word.contains("kill-pane") ? "kill-pane" : "kill -TERM")
+                        .findFirst()
+                        .orElse("");
+                if (step.isEmpty() || cut.contains(step)) {
+                    return delegate.execute(request);
+                }
+                cut.add(step);
+                return delegate.execute(new CommandRequest(
+                        request.endpoint(),
+                        request.commands().stream()
+                                .map(argv -> argv.stream()
+                                        .map(word -> word.replace(test, "#{==:,"))
+                                        .toList())
+                                .toList(),
+                        request.timeout(),
+                        request.input(),
+                        request.discardStdout()));
+            }
+
+            @Override
+            public void close() {
+                delegate.close();
+            }
+        };
+        try (Server asked = Server.using(server.config(), slow);
+                Program program = asked.startProgram(ProgramSpec.builder("cat").build())) {
+            assertInstanceOf(ProgramExit.Signalled.class, program.terminate(WAIT));
+        }
+
+        assertEquals(List.of("kill -TERM", "kill-pane"), cut, "a condition of each step was cut");
+        assertEquals(before, paneIds(server), "the program's pane is gone");
+    }
+
     /** The pane is the replacement's once something else has respawned it, running or ended. */
     @Test
     void closingLeavesAPaneThatSomethingElseRespawned(Server server) throws Exception {

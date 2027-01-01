@@ -315,9 +315,9 @@ the exit status.
 
 A respawn that names no command runs the same one again. `pane_pid` tells the
 two apart through 3.7c, and on 3.8 while the second one runs. From 3.8
-`respawn-pane -k -E` empties the pane and keeps its command too. On 3.8b the
-pane then has an empty `pane_tty`, which it has in no other state, and reads as
-not dead for good, so `Program` asks for that as well. On 3.8 the name stays.
+`respawn-pane -k -E` empties the pane and keeps its command too. On 3.8b such a
+pane never reads as dead, and its `pane_tty` is empty, which it is in no other
+state, so `Program` asks for that as well. On 3.8 `pane_tty` keeps its value.
 3.8 is also the first release whose panes have a `pane-created` hook, and it
 runs for both respawns
 ([`options-table.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/options-table.c#L2006-L2007),
@@ -365,9 +365,9 @@ process at all. The hook runs for that one too and records an empty process
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
 
 A start that fails or is interrupted may not have been told that id. Until the
-program replaces it, the pane runs a placeholder with the session's name among
-its arguments, and the start writes the name to the pane option
-`@libtmux-program` as well, so the cleanup removes the pane that carries it.
+program replaces it, the pane runs a placeholder, and the command of either
+holds the session's name, so the cleanup removes the pane whose
+`pane_start_command` has it.
 
 The session's name does not lead to that pane either. A hook such as
 `set-hook -g after-new-session 'split-window -h'` runs before the next command
@@ -384,10 +384,17 @@ From 3.7 tmux stops expanding a format after 100 ms, writes only to its log,
 and the command exits 0 with what it had
 ([`format.c` at 3.7](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4206),
 [`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L4748-L4764)).
-On 3.8 the state of a dead pane without its last field, the recorded process,
-is the state of a replacement. The lines `Program` reads about its pane
-therefore end in a mark: a wait looks again when it is missing, and a start or
-a read of the screen fails. A start that fails removes its pane.
+The lines `Program` reads about its pane therefore end in a mark: a wait looks
+again when it is missing, and a start or a read of the screen fails. A start
+that fails removes its pane.
+
+A condition of `if-shell -F` that is cut short is false, and the command exits
+0 with the other branch. With a 3.8 server stopped for 120 ms at a time, 1 of 60
+runs reported its program's status and left the pane there. `Program` has the
+other branch print a line, and then asks whose the pane is. The guard every
+command of a captured server runs behind is such a condition too, and reads as
+another server when it is cut. Nothing has run then, so `Program` sends the step
+up to four times more before it believes that.
 
 ## A command whose target pane is gone can read another pane
 
