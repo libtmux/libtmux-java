@@ -1,5 +1,6 @@
 package io.github.libtmux;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,9 +69,9 @@ public final class ProgramSpec {
      * one mebibyte.
      *
      * @param executable a path, or a name the pane's {@code PATH} resolves
-     * @throws IllegalArgumentException if the executable is empty, holds a NUL, or starts with
-     *     {@code -}, which {@code env} could read as an option; name that file with a path, such as
-     *     {@code ./-name}
+     * @throws IllegalArgumentException if the executable is empty, holds a NUL or an unpaired
+     *     surrogate, or starts with {@code -}, which {@code env} could read as an option; name that
+     *     file with a path, such as {@code ./-name}
      */
     public static Builder builder(String executable) {
         return new Builder(executable);
@@ -135,10 +136,13 @@ public final class ProgramSpec {
         return "ProgramSpec[" + executable + (arguments.isEmpty() ? "" : " +" + arguments.size() + " arguments") + "]";
     }
 
-    private static String withoutNul(String value, String what) {
+    private static String sendable(String value, String what) {
         Objects.requireNonNull(value, what);
         if (value.indexOf('\0') >= 0) {
             throw new IllegalArgumentException(what + " holds a NUL, which no argument can carry");
+        }
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
+            throw new IllegalArgumentException(what + " holds an unpaired surrogate, which UTF-8 cannot carry");
         }
         return value;
     }
@@ -155,7 +159,7 @@ public final class ProgramSpec {
         private int screenBytes = DEFAULT_SCREEN_BYTES;
 
         private Builder(String executable) {
-            withoutNul(executable, "executable");
+            sendable(executable, "executable");
             if (executable.isEmpty()) {
                 throw new IllegalArgumentException("executable is empty");
             }
@@ -172,7 +176,7 @@ public final class ProgramSpec {
          * <p>tmux takes no command longer than about 16 kB, so a start whose arguments come to more
          * than that fails and leaves nothing behind.
          *
-         * @throws IllegalArgumentException if an argument holds a NUL
+         * @throws IllegalArgumentException if an argument holds a NUL or an unpaired surrogate
          */
         public Builder args(String... arguments) {
             return args(List.of(arguments));
@@ -184,12 +188,12 @@ public final class ProgramSpec {
          * <p>tmux takes no command longer than about 16 kB, so a start whose arguments come to more
          * than that fails and leaves nothing behind.
          *
-         * @throws IllegalArgumentException if an argument holds a NUL
+         * @throws IllegalArgumentException if an argument holds a NUL or an unpaired surrogate
          */
         public Builder args(List<String> arguments) {
             List<String> checked = new ArrayList<>(arguments.size());
             for (String argument : arguments) {
-                checked.add(withoutNul(argument, "argument"));
+                checked.add(sendable(argument, "argument"));
             }
             this.arguments.addAll(checked);
             return this;
@@ -202,11 +206,11 @@ public final class ProgramSpec {
          * starts, and the shell prints why.
          *
          * @throws IllegalArgumentException if the path is relative, which names a different directory
-         *     to this process and to the tmux server, or holds a NUL
+         *     to this process and to the tmux server, or holds a NUL or an unpaired surrogate
          */
         public Builder in(Path directory) {
             Objects.requireNonNull(directory, "directory");
-            withoutNul(directory.toString(), "directory");
+            sendable(directory.toString(), "directory");
             if (!directory.isAbsolute()) {
                 throw new IllegalArgumentException("directory is relative: " + directory);
             }
@@ -218,14 +222,14 @@ public final class ProgramSpec {
          * Sets one variable in the program's environment.
          *
          * @throws IllegalArgumentException if the name is empty or holds {@code =}, or either holds a
-         *     NUL
+         *     NUL or an unpaired surrogate
          */
         public Builder env(String name, String value) {
-            withoutNul(name, "name");
+            sendable(name, "name");
             if (name.isEmpty() || name.indexOf('=') >= 0) {
                 throw new IllegalArgumentException("not a variable name: " + name);
             }
-            environment.put(name, withoutNul(value, "value"));
+            environment.put(name, sendable(value, "value"));
             return this;
         }
 

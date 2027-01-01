@@ -114,6 +114,21 @@ final class ProgramTest {
         assertEquals(List.of(), worker.build().arguments(), "a refused argument list adds none of its arguments");
     }
 
+    /** Half of a character has no UTF-8, and Java would send a question mark in its place. */
+    @Test
+    void aSpecRefusesAnUnpairedSurrogate() {
+        String half = "half \ud83d of it";
+        ProgramSpec.Builder worker = ProgramSpec.builder("worker");
+
+        assertThrows(IllegalArgumentException.class, () -> ProgramSpec.builder(half));
+        assertThrows(IllegalArgumentException.class, () -> worker.args(half));
+        assertThrows(IllegalArgumentException.class, () -> worker.env("NAME", half));
+        assertThrows(IllegalArgumentException.class, () -> worker.env(half, "value"));
+
+        String whole = "both \ud83d\ude00 halves";
+        assertEquals(List.of(whole), worker.args(whole).build().arguments());
+    }
+
     @Test
     void aSpecKeepsArgumentsExactlyAsGiven() {
         ProgramSpec spec = ProgramSpec.builder("printf")
