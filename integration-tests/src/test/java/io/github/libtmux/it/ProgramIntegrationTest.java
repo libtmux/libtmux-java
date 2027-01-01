@@ -47,6 +47,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -672,16 +673,7 @@ final class ProgramIntegrationTest {
                     return delegate.execute(request);
                 }
                 cut.add(step);
-                return delegate.execute(new CommandRequest(
-                        request.endpoint(),
-                        request.commands().stream()
-                                .map(argv -> argv.stream()
-                                        .map(word -> word.replace(test, "#{==:,"))
-                                        .toList())
-                                .toList(),
-                        request.timeout(),
-                        request.input(),
-                        request.discardStdout()));
+                return delegate.execute(reworded(request, word -> word.replace(test, "#{==:,")));
             }
 
             @Override
@@ -742,10 +734,16 @@ final class ProgramIntegrationTest {
         assertTrue(paneIds(server).contains(emptied.id()), "the empty pane is still there");
     }
 
-    /** The command the pane was started with tells a replacement that has ended, with no hook to help. */
+    /**
+     * The command the pane was started with tells a replacement that has ended, with no hook to help.
+     * Its terminal can have the name of the program's, and does here.
+     */
     @Test
     void aReplacementThatHasEndedIsToldByItsCommandAlone(Server server) throws Exception {
-        try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+        TmuxTransport sameTerminal = through((request, tmux) ->
+                tmux.execute(reworded(request, word -> word.replaceAll("#\\{==:#\\{pane_tty\\},[^{}]*\\}", "1"))));
+        try (Server asked = Server.using(server.config(), sameTerminal);
+                Program program = asked.startProgram(ProgramSpec.builder("cat").build())) {
             String target = program.pane().id().value();
             if (server.version().atLeast(new TmuxVersion(3, 8, ""))) {
                 assertTrue(server.cmd("set-hook", "-pu", "-t", target, "pane-created")
@@ -1842,6 +1840,18 @@ final class ProgramIntegrationTest {
                 tmux.close();
             }
         };
+    }
+
+    /** The request with each word of its commands changed. */
+    private static CommandRequest reworded(CommandRequest request, UnaryOperator<String> change) {
+        return new CommandRequest(
+                request.endpoint(),
+                request.commands().stream()
+                        .map(argv -> argv.stream().map(change).toList())
+                        .toList(),
+                request.timeout(),
+                request.input(),
+                request.discardStdout());
     }
 
     /** Whether the request has that command in it, which can be inside the text of a guard. */
