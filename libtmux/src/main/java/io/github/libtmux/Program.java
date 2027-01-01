@@ -59,8 +59,9 @@ import org.jspecify.annotations.Nullable;
  * is run a second time, once that run has ended too. It is missed when a user's hook did it, such as
  * a {@code pane-died} hook that says {@code respawn-pane}, or while a hook holds tmux's queue, and
  * then only if tmux gave the second run a terminal of the same name. The exit, the rows and the pane
- * that {@link #close} removes are then those of the second run. On 3.8 itself a respawn that empties
- * the pane is missed in the same two cases.
+ * that {@link #close} removes are then those of the second run
+ * (<a href="https://github.com/libtmux/libtmux-java/issues/385">issue 385</a>). On 3.8 itself a respawn
+ * that empties the pane is missed in the same two cases.
  *
  * @since 0.1.6
  */

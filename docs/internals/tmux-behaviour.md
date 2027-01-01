@@ -126,8 +126,9 @@ The commands of the group all run. With `after-new-session` or
 `after-set-option` set to `run-shell "exit 1"`, a group that started a program
 exited 1 on 3.3a and 3.8, and the program ran.
 
-`Program`'s start therefore ends its group with a line of its own that begins
-with the session's name, and looks for that line whatever the exit status is.
+`Program`'s start therefore has its group print a line of its own that begins
+with a word only this start knows, and looks for that line whatever the exit
+status is.
 A command that fails removes the rest of its group, so the line is there only
 when every command before it ran
 ([`cmd-queue.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/cmd-queue.c#L752-L757)).
@@ -416,8 +417,8 @@ A respawn that names no command runs the same one again. `pane_pid` tells the
 two apart through 3.7c, and on 3.8 while the second one runs. From 3.8
 `respawn-pane -k -E` empties the pane and keeps its command too. On 3.8b such a
 pane never reads as dead, and its `pane_tty` is empty, which it is in no other
-state. On 3.8 `pane_tty` keeps its value. 3.8 is also the first release whose panes have a `pane-created` hook, and it
-runs for both respawns
+state. On 3.8 `pane_tty` keeps its value. 3.8 is also the first release whose
+panes have a `pane-created` hook, and it runs for both respawns
 ([`options-table.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/options-table.c#L2006-L2007),
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L104-L110),
 [`spawn.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/spawn.c#L592)).
@@ -450,8 +451,11 @@ on 3.8 and 3.8b on a busy system, and in 0 of 20 without the name. With
 `respawn-pane -k` in a `window-renamed` hook it was told in 78 of 80, and
 always while the first run held its terminal open. Nothing else in the pane
 counts its processes, so a second run that has ended on a terminal of the same
-name passes for the program. A pane that a hook emptied on 3.8 reports the
-hangup that the respawn sent the program, and its rows can be another's.
+name passes for the program, unless a look told of it while it ran: `Program`
+remembers that. A waiting client would see each one
+([#385](https://github.com/libtmux/libtmux-java/issues/385)). A pane that a hook
+emptied on 3.8 reports the hangup that the respawn sent the program, and its
+rows can be another's.
 
 `display-message -p -t` on a pane that no longer exists does not fail on 3.3a,
 3.4 or 3.8: it expands the format against nothing and prints empty fields. A
