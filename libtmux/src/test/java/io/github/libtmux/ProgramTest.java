@@ -128,22 +128,4 @@ final class ProgramTest {
                         .args("%s", "", "two words", "ends;")
                         .build());
     }
-
-    /** From 3.8 tmux counts what it discarded; before, a history that lost rows is at least nine tenths full. */
-    @ParameterizedTest
-    @CsvSource({
-        "2000, 2000, '', true",
-        "1800, 2000, '', true",
-        "1799, 2000, '', false",
-        "4, 5, '', true",
-        "3, 5, '', false",
-        "0, 1, '', true",
-        "0, 0, '', true",
-        "1900, 2000, 0, false",
-        "1800, 2000, 200, true",
-        "0, 0, 0, true"
-    })
-    void rowsTmuxDiscardedAreToldFromAShortHistory(String size, String limit, String collected, boolean discarded) {
-        assertEquals(discarded, ProgramScreen.discarded(size, limit, collected));
-    }
 }

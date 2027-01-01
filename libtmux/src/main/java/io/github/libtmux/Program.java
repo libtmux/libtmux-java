@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -55,8 +56,18 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Program implements AutoCloseable {
 
-    /** Holds the pane until the program replaces it, so the pane's options are set before the program can end. */
-    private static final String HOLDER = "exec sleep 2147483647";
+    /**
+     * How long a start waits for its mark to be in the pane's history. A start that goes on without it
+     * reports every screen as one that can lack rows.
+     */
+    private static final Duration MARK_WAIT = Duration.ofSeconds(5);
+
+    /**
+     * The height of the program's terminal, and what changes when a client or {@code resize-window}
+     * can have made it another height in between: "Rows can go from a pane without a trace" in
+     * {@code docs/internals/tmux-behaviour.md}.
+     */
+    private static final String TERMINAL = "#{pane_height}/#{window-size}/#{session_last_attached}";
 
     /**
      * The first release whose panes have a {@code pane-created} hook, and the first that names no
@@ -93,13 +104,22 @@ public final class Program implements AutoCloseable {
     /** A tmux condition that is true while the pane is this program's. */
     private final String held;
 
+    /** What the first row of the pane's history holds until tmux has dropped a row. */
+    private final String mark;
+
+    /** What {@link #TERMINAL} was when the program started. */
+    private final String terminal;
+
     private final int screenRows;
     private final int screenBytes;
     private final AtomicBoolean exitCollected = new AtomicBoolean();
     private boolean closed;
 
-    /** The owner of the program that the start {@code name} runs as process {@code pid} of {@code pane}. */
-    Program(Server server, Pane pane, String name, String pid, ProgramSpec spec) {
+    /**
+     * The owner of the program that the start {@code name} runs as process {@code pid} of {@code pane},
+     * in a terminal that was {@code terminal}.
+     */
+    Program(Server server, Pane pane, String name, String pid, String terminal, ProgramSpec spec) {
         // The number is written into the formats and the kill command sent for this program.
         if (pid.isEmpty() || !pid.chars().allMatch(digit -> digit >= '0' && digit <= '9')) {
             throw new MalformedResponseException("tmux did not report the program's process as a number");
@@ -108,6 +128,8 @@ public final class Program implements AutoCloseable {
         this.pane = pane;
         this.pid = pid;
         this.held = held(name, pid);
+        this.mark = mark(name);
+        this.terminal = terminal;
         this.screenRows = spec.screenRows();
         this.screenBytes = spec.screenBytes();
     }
@@ -120,7 +142,7 @@ public final class Program implements AutoCloseable {
         SessionSpec.Builder holder = SessionSpec.builder()
                 .named(name)
                 .environment(spec.environment())
-                .running("/bin/sh", "-c", HOLDER, name);
+                .running("/bin/sh", "-c", holder(name), name);
         spec.size().ifPresent(holder::sized);
 
         try {
@@ -130,6 +152,7 @@ public final class Program implements AutoCloseable {
             PaneId paneId = new PaneId(
                     answer(server, daemon, name, List.of(holder.build().argv(name + ",#{pane_id},."))));
             String target = paneId.value();
+            awaitMark(server, daemon, target);
 
             List<String> spawn = new ArrayList<>(List.of("respawn-pane", "-k", "-t", target, "--"));
             spec.directory()
@@ -167,7 +190,7 @@ public final class Program implements AutoCloseable {
             }
             // From 3.8 this has to follow respawn-pane, which runs no hook that could wait: the pane
             // names no process once the program has ended.
-            commands.add(List.of("display-message", "-p", "-t", target, name + ",#{pane_pid},."));
+            commands.add(List.of("display-message", "-p", "-t", target, name + ",#{pane_pid}," + TERMINAL + ",."));
             if (running.atLeast(PANE_CREATED_HOOK_SINCE)) {
                 // tmux looks a hook up when the process starts and runs it later, in a queue that a
                 // user's hook can hold. Set after the program has started, it can only be late.
@@ -179,14 +202,14 @@ public final class Program implements AutoCloseable {
                         "pane-created",
                         CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
-            String pid = answer(server, daemon, name, commands);
+            String[] started = answer(server, daemon, name, commands).split(",", 2);
             ServerSnapshot fresh = server.refresh(daemon);
             Pane pane = fresh.panes().stream()
                     .filter(state -> state.id().equals(paneId))
                     .findFirst()
                     .map(state -> new Pane(server, fresh, state))
                     .orElseThrow(() -> new TargetGoneException("the program's pane is already gone"));
-            return new Program(server, pane, name, pid, spec);
+            return new Program(server, pane, name, started[0], started[1], spec);
         } catch (RuntimeException failure) {
             try {
                 evenIfInterrupted(() -> removeStarted(server, daemon, name));
@@ -194,6 +217,33 @@ public final class Program implements AutoCloseable {
                 failure.addSuppressed(cleanup);
             }
             throw failure;
+        }
+    }
+
+    /**
+     * What holds the pane until the program replaces it, so that the pane's options are set before the
+     * program can end. It first puts a blank cell of this start's own colour into the pane's history,
+     * where it stays above the program's rows: {@code respawn-pane} clears only what is shown.
+     */
+    private static String holder(String name) {
+        return "printf '\\033[" + mark(name) + " \\033[m\\033[10000;1H\\n'; exec sleep 2147483647";
+    }
+
+    /** The end of the escape sequence that gives a start's mark its colour. */
+    private static String mark(String name) {
+        int colour = name.hashCode();
+        return "38;2;" + (colour >> 16 & 255) + ";" + (colour >> 8 & 255) + ";" + (colour & 255) + "m";
+    }
+
+    private static void awaitMark(Server server, ServerSnapshot daemon, String target) {
+        List<String> asked =
+                List.of("display-message", "-p", "-t", target, "#{pane_id},#{history_size},#{history_limit},.");
+        long deadline = System.nanoTime() + MARK_WAIT.toNanos();
+        // A limit of 0 keeps no history for it to be in.
+        while (again(() -> server.cmd(daemon, asked)).stdout().stream()
+                        .anyMatch(line -> line.startsWith(target + ",0,") && !line.endsWith(",0,0,."))
+                && System.nanoTime() - deadline < 0) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
         }
     }
 
@@ -223,6 +273,8 @@ public final class Program implements AutoCloseable {
      * <p>A pure read. The pane belongs to this program: closing the program removes it. On tmux
      * before 3.7 the pane is piped, which is what makes tmux look for the program's last output
      * there, so {@link Pane#pipeTo} takes that pipe's place and {@link Pane#stopPiping} removes it.
+     * The pane's history starts with a blank row that the start leaves for {@link #screen}, which
+     * tells by it that tmux has dropped none.
      */
     @Operation(Kind.CAPTURED)
     public Pane pane() {
@@ -437,7 +489,8 @@ public final class Program implements AutoCloseable {
                 : newest.from(-(screenRows + 1)).build();
         String target = pane.id().value();
         ServerSnapshot daemon = pane.snapshot();
-        // One group, so the rows are those of the process the first answer is about.
+        // One group, so the rows are those of the process the first answer is about. No history is as
+        // long as the second command's bound, and tmux then ends at the first row.
         List<String> read = again(() -> server.runTogether(
                         daemon,
                         List.of(
@@ -446,22 +499,33 @@ public final class Program implements AutoCloseable {
                                         "-p",
                                         "-t",
                                         target,
-                                        "#{pane_id}," + held
-                                                + ",#{history_size},#{history_limit},#{history_collected},#{alternate_on},."),
+                                        "#{pane_id}," + held + "," + TERMINAL + ",#{history_size},#{alternate_on},."),
+                                List.of(
+                                        "capture-pane",
+                                        "-p",
+                                        "-e",
+                                        "-t",
+                                        target,
+                                        "-S",
+                                        "-",
+                                        "-E",
+                                        Integer.toString(-Integer.MAX_VALUE)),
                                 rows.argv(target, server.version(daemon)))))
                 .stdout();
         String[] state = read.getFirst().split(",", -1);
-        if (state.length != 7 || !state[6].equals(".")) {
+        if (state.length != 6 || !state[5].equals(".")) {
             throw new MalformedResponseException("tmux did not report the program's history");
         }
         if (!state[0].equals(target) || !state[1].equals("1")) {
             throw new TargetGoneException("the program's pane no longer holds the program");
         }
-        ProgramScreen kept = ProgramScreen.bounded(read.subList(1, read.size()), screenRows, screenBytes);
-        boolean hidden = state[5].equals("1");
-        return hidden || ProgramScreen.discarded(state[2], state[3], state[4])
-                ? new ProgramScreen(kept.rows(), true)
-                : kept;
+        boolean marked = read.size() > 1 && read.get(1).contains(mark);
+        // The mark is above the program's first row, and not the program's.
+        int first = marked && Long.parseLong(state[3]) <= screenRows + 1L ? 3 : 2;
+        ProgramScreen kept =
+                ProgramScreen.bounded(read.subList(Math.min(first, read.size()), read.size()), screenRows, screenBytes);
+        boolean complete = marked && state[2].equals(terminal) && state[4].equals("0");
+        return complete ? kept : new ProgramScreen(kept.rows(), true);
     }
 
     /**

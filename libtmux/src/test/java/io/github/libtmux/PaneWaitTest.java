@@ -532,6 +532,7 @@ final class PaneWaitTest {
                 pane,
                 "libtmux-program-test",
                 pid,
+                "24/latest/",
                 ProgramSpec.builder("true").build());
     }
 

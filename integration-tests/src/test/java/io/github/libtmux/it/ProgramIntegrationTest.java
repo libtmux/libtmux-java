@@ -3,6 +3,7 @@ package io.github.libtmux.it;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -397,7 +398,6 @@ final class ProgramIntegrationTest {
     @Test
     void rowsThatTmuxDiscardedAreReportedAsMissing(Server server) {
         assertTrue(server.cmd("set-option", "-g", "history-limit", "100").succeeded());
-        boolean counted = server.version().atLeast(new TmuxVersion(3, 8, ""));
 
         ProgramScreen lost = numbered(server, 500);
         assertEquals("500", lost.rows().getLast());
@@ -410,8 +410,72 @@ final class ProgramIntegrationTest {
 
         ProgramScreen nearly = numbered(server, 120);
         assertEquals("1", nearly.rows().getFirst());
-        assertEquals(
-                !counted, nearly.truncated(), "only 3.8 tells a history that is nearly full from one that lost rows");
+        assertFalse(nearly.truncated(), "every row is there, in a history that is nearly full");
+    }
+
+    /**
+     * A history that lost rows can become short again, when it is cleared or when a taller or wider
+     * terminal takes rows back from it, so its length does not tell.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"clear-history", "resize-window -x 200", "resize-window -y 60"})
+    void aHistoryThatShrankStillTellsThatRowsAreMissing(String command, Server server) {
+        assertTrue(server.cmd("set-option", "-g", "history-limit", "100").succeeded());
+        try (Program program = server.startProgram(sh("seq 1 500; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("500")), "the program drew its rows");
+
+            on(program, command);
+
+            ProgramScreen shown = program.screen();
+            assertEquals("500", shown.rows().getLast());
+            assertNotEquals("1", shown.rows().getFirst());
+            assertTrue(shown.truncated(), "rows are missing");
+        }
+    }
+
+    /** As a shell's {@code clear} does, where the terminal description has the sequence. */
+    @Test
+    void aHistoryThatTheProgramClearedIsReported(Server server) {
+        try (Program program = server.startProgram(sh("seq 1 100; printf '\\033[3J'; echo after; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("after")), "the program drew its rows");
+
+            assertTrue(program.screen().truncated(), "rows are missing");
+        }
+    }
+
+    /**
+     * tmux deletes the rows below the cursor from a window that becomes lower. Nothing in the pane
+     * says so, and they do not come back with the height.
+     */
+    @Test
+    void rowsCutByALowerWindowAreReportedAsMissing(Server server) {
+        try (Program program = server.startProgram(sh("seq 1 20; printf '\\033[15Aback\\n'; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("back")), "the program moved its cursor up");
+            assertEquals("1", program.screen().rows().getFirst());
+            assertEquals("20", program.screen().rows().getLast());
+            assertFalse(program.screen().truncated(), "every row is there");
+
+            on(program, "resize-window -y 10");
+            assertFalse(program.screen().rows().contains("20"), "tmux kept the rows below the cursor");
+            assertTrue(program.screen().truncated(), "rows are missing");
+
+            on(program, "resize-window -y 24");
+            assertFalse(program.screen().rows().contains("20"), "the rows came back");
+            assertTrue(program.screen().truncated(), "rows are missing at the first height too");
+        }
+    }
+
+    /** A client can give the window any height while it is attached, and the next one another. */
+    @Test
+    void aScreenThatAClientCanHaveResizedIsReported(Server server) throws Exception {
+        try (Program program = server.startProgram(sh("echo drawn; exec cat"))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("drawn")), "the program drew its row");
+            assertEquals(new ProgramScreen(List.of("drawn"), false), program.screen());
+            try (StoppedClient _ = StoppedClient.attach(server, program.pane().expand("#{session_name}"), true)) {
+                assertEquals(new ProgramScreen(List.of("drawn"), true), program.screen());
+            }
+            assertEquals(new ProgramScreen(List.of("drawn"), true), program.screen());
+        }
     }
 
     /** A capture has the history and the alternate screen, and not what the normal one showed. */
@@ -836,7 +900,7 @@ final class ProgramIntegrationTest {
                 CommandResult result = delegate.execute(request);
                 List<String> told = result.stdout().stream()
                         .map(line -> line.replaceFirst(
-                                "^(libtmux-program-[0-9a-f-]{36}),[0-9]+,\\.$", "$1," + stranger.pid() + ",."))
+                                "^(libtmux-program-[0-9a-f-]{36}),[0-9]+,", "$1," + stranger.pid() + ","))
                         .toList();
                 return new CommandResult(result.exitCode(), told, result.stderr());
             }
@@ -983,6 +1047,13 @@ final class ProgramIntegrationTest {
             }
             assertEquals(before, bystander.expand("#{pane_id},#{pane_pid},#{pane_dead}"));
         }
+    }
+
+    /** Runs a tmux command of words without spaces on the program's pane. */
+    private static void on(Program program, String command) {
+        List<String> argv = new ArrayList<>(List.of(command.split(" ")));
+        argv.addAll(1, List.of("-t", program.pane().id().value()));
+        assertTrue(program.pane().server().cmd(argv).succeeded(), command);
     }
 
     private static ProgramSpec sh(String script) {

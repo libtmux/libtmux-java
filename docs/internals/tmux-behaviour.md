@@ -242,23 +242,39 @@ attached
 `env` that starts the program. Without that it does not arrive, and a program
 found only there ends with status 127.
 
-## Rows past the history limit go in silence before 3.8
+## Rows can go from a pane without a trace
 
 When a pane's history holds `history-limit` rows, tmux drops the oldest tenth
 of the limit, at least one row, before it adds the next
 ([`grid.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/grid.c#L348-L371),
 [`grid.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/grid.c#L448-L475)).
-3.8 counts the dropped rows in `history_collected`
+With `history-limit` 100, a program that printed 500 rows left 120 of them on
+3.3a and on 3.8, with nothing in a capture to say so. 3.8 counts the dropped
+rows in `history_collected`
 ([`format.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/format.c#L1918-L1927));
-earlier releases have no such format. With `history-limit` 100, a program that
-printed 500 rows left 120 of them on 3.3a and on 3.8, with nothing in a
-capture to say so.
+earlier releases have no such format. The length of the history does not tell:
+it becomes shorter when a taller window takes rows back, when a wider one joins
+wrapped rows, and when the history is cleared with `clear-history` or
+`ESC[3J`, which no release counts.
 
-`ProgramScreen.truncated` therefore reads the count from 3.8. Before, it is
-true when the history is at least nine tenths full, which every history that
-lost rows is, and some that lost none are. It is always true with a limit of
-0, where tmux keeps no history and counts nothing
-([`grid-view.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/grid-view.c#L109-L122)).
+`Program` therefore leaves a mark. Before the program starts, the process that
+holds the pane prints a blank cell in a colour of its own and scrolls it into
+the history. `respawn-pane` clears what is shown and keeps the history
+([`screen.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/screen.c#L97-L121),
+[`screen.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/screen.c#L108-L141)),
+and the oldest rows go first. While the mark is the pane's first row, nothing
+above the program's rows is missing. `ProgramScreen.truncated` is true when it
+is not, and always with a limit of 0, where tmux keeps no history.
+
+A window that becomes lower loses the rows below the cursor, and nothing counts
+those either
+([`screen.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/screen.c#L329-L344),
+[`screen.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/screen.c#L430-L444)).
+With 20 rows on 80 by 24 and the cursor moved up 15, a window 10 high kept 10,
+on 3.3a, 3.7c, 3.8 and 3.8b, and the others did not come back at 24 high. The
+pane keeps no record of the heights it had. `ProgramScreen.truncated` is
+therefore true once the height, `window-size`, which `resize-window` sets to
+`manual`, or `session_last_attached` is not what it was at the start.
 
 A program that switches to the alternate screen hides the rows that were on
 the normal one. tmux puts them aside
