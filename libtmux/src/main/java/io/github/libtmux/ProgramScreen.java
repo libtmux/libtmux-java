@@ -21,7 +21,8 @@ import kotlin.annotations.jvm.ReadOnly;
  * @param rows the rows from oldest to newest, scrollback first, trailing blank rows dropped
  * @param truncated whether older rows are missing: left out to stay within
  *     {@link ProgramSpec#screenRows()} or {@link ProgramSpec#screenBytes()}, or discarded by tmux at
- *     its {@code history-limit}. Before 3.8 tmux does not say whether it discarded any, so there this
+ *     its {@code history-limit}. Always true while the program is on the alternate screen, which hides
+ *     the rows that were on the normal one. Before 3.8 tmux does not say whether it discarded any, so there this
  *     is also true while the history is within a tenth of that limit. A server whose limit is 0 keeps
  *     no history to judge by, and this is always true
  * @since 0.1.6

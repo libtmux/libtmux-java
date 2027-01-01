@@ -412,6 +412,23 @@ final class ProgramIntegrationTest {
                 !counted, nearly.truncated(), "only 3.8 tells a history that is nearly full from one that lost rows");
     }
 
+    /** A capture has the history and the alternate screen, and not what the normal one showed. */
+    @Test
+    void rowsBehindTheAlternateScreenAreReportedAsMissing(Server server) throws Exception {
+        try (Program program =
+                server.startProgram(sh("seq 1 60; printf '\\033[?1049hon the alternate screen'; exec cat"))) {
+            assertTrue(
+                    Await.until(() -> program.screen().rows().contains("on the alternate screen")),
+                    "the program switched");
+
+            ProgramScreen shown = program.screen();
+
+            assertEquals("1", shown.rows().getFirst());
+            assertFalse(shown.rows().contains("60"), "tmux returned the normal screen's rows as well");
+            assertTrue(shown.truncated(), "rows are missing");
+        }
+    }
+
     /**
      * tmux puts what a hook's job prints into the answer of the command the hook follows, and takes
      * the job's exit status for the client's. Neither says anything about the start.

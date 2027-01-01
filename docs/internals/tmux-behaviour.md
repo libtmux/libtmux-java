@@ -254,6 +254,14 @@ lost rows is, and some that lost none are. It is always true with a limit of
 0, where tmux keeps no history and counts nothing
 ([`grid-view.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/grid-view.c#L109-L122)).
 
+A program that switches to the alternate screen hides the rows that were on
+the normal one. tmux puts them aside
+([`screen.c` at 3.3a](https://github.com/tmux/tmux/blob/3.3a/screen.c#L580-L600),
+[`screen.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/screen.c#L692-L718)),
+and a capture returns the history and what is shown. After 60 rows and the
+switch, on 80 by 24, it had rows 1 to 37 and not the other 23, on 3.3a and on
+3.8. `ProgramScreen.truncated` is therefore true while `alternate_on` is.
+
 ## A dead pane's exit status arrives separately, and can be lost
 
 `pane_dead` turns `1` when the pane's terminal closes, and `pane_dead_status`
