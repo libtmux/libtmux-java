@@ -483,6 +483,28 @@ final class PaneWaitTest {
         }
     }
 
+    /**
+     * tmux holds a pane open while the command it is piped to has output to read, and would drop that
+     * output with the pane. The program's exit is known by then, and a deadline still reports it.
+     */
+    @Test
+    void anExitWaitsForACommandThatThePaneIsPipedTo() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,pipe,1,7,";
+            Program program = program(server);
+
+            long start = System.nanoTime();
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ofSeconds(2)));
+            assertTrue(System.nanoTime() - start >= Duration.ofSeconds(2).toNanos(), "the command was given the time");
+
+            tmux.programReads.set(0);
+            tmux.programStateAfterReads(20, "%1,1,1,7,");
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ofSeconds(30)));
+            assertTrue(tmux.programReads.get() > 20, "the wait ended with the pane");
+        }
+    }
+
     /** An exit that tmux has told stays the program's when its pane goes, or is taken, just after. */
     @ParameterizedTest
     @ValueSource(strings = {",,0,,", "%1,0,0,,"})

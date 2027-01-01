@@ -1732,6 +1732,52 @@ final class ProgramIntegrationTest {
         assertTrue(System.nanoTime() - started < Duration.ofSeconds(5).toNanos(), "told before the child ended");
     }
 
+    /**
+     * A command of the user's that the pane is piped to, and that reads late, is given everything before
+     * the program is removed, whether a hook opened the pipe with the session or a client did later.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aPipeOfTheUsersIsReadToItsEndBeforeTheProgramIsRemoved(boolean byHook, Server server) throws Exception {
+        Path log = directory.resolve("log");
+        Path go = directory.resolve("go");
+        Path read = directory.resolve("read");
+        String reader = "i=0; while [ ! -e " + read + " ] && [ $i -lt 1200 ]; do i=$((i+1)); sleep 0.05; done;"
+                + " exec cat > " + log;
+        if (byHook) {
+            assertTrue(server.cmd("set-hook", "-g", "after-new-session", "pipe-pane '" + reader + "'")
+                    .succeeded());
+        }
+        // More than the system keeps for a reader that is not there yet.
+        ProgramSpec spec = sh("while [ ! -e " + go + " ]; do sleep 0.05; done; seq 1 100000; exit 7");
+
+        try (Program program = server.startProgram(spec)) {
+            Pane pane = program.pane();
+            if (!byHook) {
+                assertTrue(
+                        server.cmd("pipe-pane", "-t", pane.id().value(), reader).succeeded());
+            }
+            Files.createFile(go);
+            CompletableFuture<Void> reads = CompletableFuture.runAsync(() -> {
+                Await.until(() -> pane.expand("#{pane_dead_status}").equals("7"));
+                try {
+                    // Longer than the wait gives a program whose pane is piped to nothing.
+                    TimeUnit.SECONDS.sleep(2);
+                    Files.createFile(read);
+                } catch (IOException | InterruptedException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(WAIT));
+            assertDoesNotThrow(program::close);
+            reads.get(20, TimeUnit.SECONDS);
+        }
+
+        Await.until(() -> lastLine(log).equals("100000"));
+        assertEquals("100000", lastLine(log), "the log is whole");
+    }
+
     @Test
     void aPaneClosedUnderTheProgramIsReportedAsGone(Server server) throws Exception {
         try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
@@ -1901,6 +1947,15 @@ final class ProgramIntegrationTest {
     private static int lines(Path file) {
         try {
             return Files.exists(file) ? Files.readAllLines(file).size() : 0;
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static String lastLine(Path file) {
+        try {
+            List<String> read = Files.exists(file) ? Files.readAllLines(file) : List.of();
+            return read.isEmpty() ? "" : read.getLast().strip();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

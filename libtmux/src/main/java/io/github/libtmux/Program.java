@@ -227,7 +227,14 @@ public final class Program implements AutoCloseable {
             List<List<String>> commands = new ArrayList<>();
             commands.add(spawn);
             if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
-                commands.add(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"));
+                // One that a user's hook has opened does as well, and would be closed by another.
+                commands.add(List.of(
+                        "if-shell",
+                        "-F",
+                        "-t",
+                        target,
+                        "#{==:#{pane_pipe},0}",
+                        CommandStrings.stringify(List.of("pipe-pane", "-O", "-t", target, "exec cat >/dev/null"))));
             }
             // From 3.8 this has to follow respawn-pane, which runs no hook that could wait: the pane
             // names no process once the program has ended.
@@ -394,9 +401,10 @@ public final class Program implements AutoCloseable {
      *
      * <p>A pure read. The pane belongs to this program: closing the program removes it. On tmux
      * before 3.7 the pane is piped, which is what makes tmux look for the program's last output
-     * there, so {@link Pane#pipeTo} takes that pipe's place and {@link Pane#stopPiping} removes it.
-     * The pane's history starts with a blank row that the start leaves for {@link #screen}, which
-     * tells by it that tmux has dropped none.
+     * there, so {@link Pane#pipeTo} takes that pipe's place and {@link Pane#stopPiping} removes it. A
+     * pipe that a user's hook opened as the session was made is kept instead. The pane's history starts
+     * with a blank row that the start leaves for {@link #screen}, which tells by it that tmux has
+     * dropped none.
      */
     @Operation(Kind.CAPTURED)
     public Pane pane() {
@@ -410,7 +418,9 @@ public final class Program implements AutoCloseable {
      * {@link #terminate} stops it, or {@link #close} removes it.
      *
      * <p>The end is the program's own. Something it started can go on and hold its terminal open, and
-     * the wait then gives tmux half a second to read what the program wrote.
+     * the wait then gives tmux half a second to read what the program wrote. While the pane is piped
+     * to a command, the wait goes on until the terminal is closed or the timeout has passed, and then
+     * reports the exit, because closing the program cuts off what tmux has not written to that command.
      *
      * <p>A tmux before 3.6 can miss a program's exit. On one, the first wait that finds the program's
      * terminal closed and no exit status recorded has tmux run a single {@code sh} job, once for the
@@ -429,7 +439,8 @@ public final class Program implements AutoCloseable {
     public ProgramExit awaitExit(Duration timeout) throws InterruptedException {
         Unavailable statusMissing = new Unavailable(Reason.STATUS_MISSING);
         // Ends in a mark, which an answer that tmux cut short does not.
-        String state = "#{pane_id},#{pane_dead}," + held + ",#{pane_dead_status},#{pane_dead_signal},.";
+        String state = "#{pane_id},#{?pane_dead,1,#{?pane_pipe,pipe,0}}," + held
+                + ",#{pane_dead_status},#{pane_dead_signal},.";
         AtomicReference<ProgramExit> seen = new AtomicReference<>(new ProgramExit.TimedOut());
         AtomicLong endedSince = new AtomicLong();
         PaneWait.Ended ended;
@@ -473,7 +484,7 @@ public final class Program implements AutoCloseable {
                                 collectExitIfMissed(bounded);
                             }
                         }
-                        return now - endedSince.get() >= END_GRACE.toNanos();
+                        return now - endedSince.get() >= END_GRACE.toNanos() && !piped(answer);
                     },
                     timeout,
                     PaneWait.POLL,
@@ -516,8 +527,8 @@ public final class Program implements AutoCloseable {
     }
 
     /**
-     * Reads one answer about the pane: its id, whether it is dead, whether it is the program's, the
-     * exit status, the signal and a mark at the end.
+     * Reads one answer about the pane: its id, whether it is dead, or else piped to a command, whether
+     * it is the program's, the exit status, the signal and a mark at the end.
      *
      * @return how the program ended, or null while it is still running, and when the answer is cut
      *     short or about another pane, which calls for another look
@@ -558,6 +569,10 @@ public final class Program implements AutoCloseable {
 
     private static boolean paneDead(String state) {
         return state.split(",", 3)[1].equals("1");
+    }
+
+    private static boolean piped(String state) {
+        return state.split(",", 3)[1].equals("pipe");
     }
 
     /**
@@ -734,10 +749,11 @@ public final class Program implements AutoCloseable {
      *
      * <p>tmux hangs up the program's terminal and sends nothing else. A program that ignores
      * {@code SIGHUP}, or that has outlived the close of its terminal, runs on: call
-     * {@link #terminate} first to end it, or to see it end. An interrupt, before or meanwhile, does
-     * not stop the removal, and is left set. Each step is given ten seconds, or the server's own
-     * timeout if that is longer. Does nothing when the pane or the server is already gone, or another
-     * server answers in its place. Idempotent.
+     * {@link #terminate} first to end it, or to see it end. A command that the pane is piped to loses
+     * what tmux has not written to it, unless {@link #awaitExit} saw the end first. An interrupt,
+     * before or meanwhile, does not stop the removal, and is left set. Each step is given ten seconds,
+     * or the server's own timeout if that is longer. Does nothing when the pane or the server is
+     * already gone, or another server answers in its place. Idempotent.
      *
      * @throws LibTmuxException if tmux refuses to remove a pane that is still there, or does not
      *     answer; a suppressed exception names the pane

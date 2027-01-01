@@ -230,7 +230,8 @@ command group that starts the program, which puts those releases level with
 3.8: piped, `done` was missing in 1 of 1000 runs on 3.3a, and `seq 1 3000` was
 cut short in 4 of 600 on 3.3a and 6 of 600 on 3.6. tmux keeps one pipe per
 pane, so `Pane.pipeTo` on a program's pane takes the pipe's place and
-`Pane.stopPiping` removes it.
+`Pane.stopPiping` removes it. A pipe that a user's hook opened as the session
+was made has the same effect, and `Program` opens none beside it.
 
 A larger output shows what the pipe is worth. Through `Server.runProgram`,
 `seq 1 5000; exit 7` ended before line 5000 in 5 of 900 runs on 3.3a, 17 on
@@ -331,6 +332,16 @@ hold off for as long as it runs. On 3.8 a program that exited 7 and left a child
 writing could then read as `pane_dead` 0 with `pane_dead_status` 7.
 `Program.awaitExit` reports that status, after the same 500 ms, in which tmux
 reads what the program wrote.
+
+The same function holds the terminal open while the command that the pane is
+piped to has not been given everything, and removing the pane drops the rest.
+With a user's `pipe-pane 'sleep 3; exec cat >> LOG'`, a program that printed
+100,000 rows and exited 7 left about 8,000 of them in the log when its pane was
+removed after those 500 ms, on 3.3a, 3.6b, 3.7c and 3.8b. While `pane_pipe` is
+1, `Program.awaitExit` therefore goes on until the pane is dead or the deadline
+has passed, and the log then had every row. Before 3.7 `pane_pipe` is 1 for the
+library's own pipe as well, which holds nothing up: with a child that wrote
+without a pause, 225 waits on 3.3a, 3.5 and 3.6b took 720 ms at most.
 
 On a tmux built with utempter, as Ubuntu 24.04's 3.4 package is, 3.3a through
 3.5 can miss the child's `SIGCHLD` while `utempter_remove_record` runs
