@@ -185,8 +185,22 @@ public final class Program implements AutoCloseable {
             // By its id from here on, and not through the session: a user's hook on new-session can
             // open another pane or window there, and the session's active pane is then that one.
             PaneId paneId = created(server, daemon, token, holder.build().argv(token + ",#{pane_id},."));
-            named.set(paneId);
             String target = paneId.value();
+            // Verify this start's placeholder before waiting on its mark or recording the pane as
+            // ours: a command-error hook can print the start's row for another pane.
+            whileWaiting(
+                    server,
+                    daemon,
+                    paneId,
+                    waiting,
+                    token,
+                    false,
+                    List.of(
+                            List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
+                            // Empty, or tmux writes "Pane is dead" over the program's last rows.
+                            List.of("set-option", "-p", "-t", target, "remain-on-exit-format", ""),
+                            List.of("display-message", "-p", "-t", target, token + ",#{pane_id},,.")));
+            named.set(paneId);
             awaitMark(server, daemon, target);
 
             // Always through env: tmux gives a command of one word to the default shell as a command
@@ -214,17 +228,6 @@ public final class Program implements AutoCloseable {
 
             // A step of their own: a user's hook can wait after each, and tmux checks the placeholder
             // right before it replaces it.
-            whileWaiting(
-                    server,
-                    daemon,
-                    paneId,
-                    waiting,
-                    token,
-                    List.of(
-                            List.of("set-option", "-p", "-t", target, "remain-on-exit", "on"),
-                            // Empty, or tmux writes "Pane is dead" over the program's last rows.
-                            List.of("set-option", "-p", "-t", target, "remain-on-exit-format", ""),
-                            List.of("display-message", "-p", "-t", target, token + ",#{pane_id},,.")));
             List<List<String>> commands = new ArrayList<>();
             commands.add(spawn);
             if (Capabilities.PROGRAM_OUTPUT_UNREAD_AT_EXIT.affects(running)) {
@@ -257,7 +260,7 @@ public final class Program implements AutoCloseable {
                         CommandStrings.stringify(List.of("set-option", "-p", RESPAWNED, "1"))));
             }
             commands.add(sizedBy(target));
-            List<String> answer = whileWaiting(server, daemon, paneId, waiting, token, commands);
+            List<String> answer = whileWaiting(server, daemon, paneId, waiting, token, true, commands);
             String[] started = answer.getFirst().split(",", 3);
             String terminal = terminal(started[2], answer.subList(1, answer.size()));
             ServerSnapshot fresh = listed(() -> server.refresh(daemon));
@@ -363,10 +366,18 @@ public final class Program implements AutoCloseable {
      * in place of its own.
      *
      * @param waiting a tmux condition that is true while the pane holds the placeholder
+     * @param proven whether an earlier step already proved this pane held this start's placeholder;
+     *     when false, a refusal must not name the foreign pane as the program's
      * @throws TargetGoneException if it holds something else, and the group has not run
      */
     private static List<String> whileWaiting(
-            Server server, ServerSnapshot daemon, PaneId pane, String waiting, String token, List<List<String>> group) {
+            Server server,
+            ServerSnapshot daemon,
+            PaneId pane,
+            String waiting,
+            String token,
+            boolean proven,
+            List<List<String>> group) {
         String row = token + "," + pane.value() + ",";
         for (int left = TIMES_AGAIN; ; left--) {
             CommandResult sent = again(() ->
@@ -382,8 +393,11 @@ public final class Program implements AutoCloseable {
                 return wanted;
             }
             if (othersHold(pane, sent.stdout())) {
-                throw new TargetGoneException(
-                        "pane " + pane.value() + ", which tmux named for the program, holds something else");
+                throw proven
+                        ? new TargetGoneException(
+                                "pane " + pane.value() + ", which tmux named for the program, holds something else")
+                        : new TargetGoneException(
+                                "tmux did not confirm the program's pane; another pane holds what it named");
             }
             if (left == 0 || sent.stdout().stream().noneMatch(line -> line.startsWith(NOT_DONE))) {
                 throw unanswered(server, group, sent);

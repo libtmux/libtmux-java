@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.libtmux.Dimensions;
 import io.github.libtmux.Pane;
 import io.github.libtmux.PaneId;
 import io.github.libtmux.Program;
@@ -497,24 +498,80 @@ final class ProgramIntegrationTest {
                     });
             return new CommandResult(result.exitCode(), rows, result.stderr());
         });
-        LibTmuxException refused;
         try (Server started = Server.using(server.config(), slow)) {
-            refused = assertThrows(LibTmuxException.class, () -> started.runProgram(sh("exit 7"), WAIT));
+            assertThrows(LibTmuxException.class, () -> started.runProgram(sh("exit 7"), WAIT));
         }
 
         assertEquals(before, users.expand(state), "the user's pane is as it was");
         List<PaneId> left = new ArrayList<>(paneIds(server));
         left.removeAll(panes);
-        if (own.equals("empty")) {
-            String session = server.pane(left.getFirst())
-                    .orElseThrow()
-                    .window()
-                    .session()
-                    .name();
-            assertEquals(1, left.size(), "what the start made is left");
-            assertEquals("could not remove the program's session " + session, refused.getSuppressed()[0].getMessage());
-        } else {
-            assertEquals(List.of(), left, "what the start made is gone");
+        assertEquals(List.of(), left, "what the start made is gone");
+    }
+
+    /**
+     * When {@code new-session} fails (here width 100000), a {@code command-error} hook can print
+     * this start's creation row for a pre-existing user pane or another program's pane, with or
+     * without a trailing {@code run-shell 'true'} that turns tmux's exit status to 0. The start
+     * must refuse without touching or naming the foreign pane, without waiting on its mark, and
+     * later runs must still work.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"user:exit1", "user:exit0", "program:exit1", "program:exit0"})
+    void aRefusedStartBesideACommandErrorHookNamesAndTouchesNoForeignPane(String variant, Server server)
+            throws Exception {
+        Session users = server.newSession(session -> session.named("keep").running("sleep", "600"));
+        Pane userPane = users.activePane().orElseThrow();
+        String userState = "#{pane_pid} #{pane_dead} #{remain-on-exit} #{pane_start_command}";
+        String userBefore = userPane.expand(userState);
+
+        try (Program other = server.startProgram(sh("echo OTHER; exec sleep 600"))) {
+            String target = variant.startsWith("user:")
+                    ? "keep:"
+                    : other.pane().id().value();
+            String suffix = variant.endsWith("exit0") ? " ; run-shell 'true'" : "";
+            String hook = "display-message -p -t " + target + " '#{E:hook_flag_F}'" + suffix;
+            String foreignId = variant.startsWith("user:")
+                    ? userPane.id().value()
+                    : other.pane().id().value();
+            assertTrue(server.cmd("set-hook", "-g", "command-error", hook).succeeded());
+            try {
+                long started = System.nanoTime();
+                LibTmuxException refused = assertThrows(
+                        LibTmuxException.class,
+                        () -> server.runProgram(
+                                ProgramSpec.builder("/bin/sh")
+                                        .args("-c", "echo hi; exit 7")
+                                        .sized(new Dimensions(100_000, 24))
+                                        .build(),
+                                WAIT));
+                long elapsedMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
+
+                assertFalse(
+                        refused.getMessage() != null && refused.getMessage().contains(foreignId),
+                        "refused start must not name foreign pane " + foreignId + ": " + refused.getMessage());
+                for (Throwable suppressed : refused.getSuppressed()) {
+                    assertFalse(
+                            suppressed.getMessage() != null
+                                    && suppressed.getMessage().contains(foreignId),
+                            "cleanup must not name foreign pane " + foreignId + ": " + suppressed.getMessage());
+                }
+                assertEquals(0, refused.getSuppressed().length, "no failed cleanup on a refused start");
+                assertTrue(elapsedMs < 3_000, "must not poll the foreign pane's mark for 5 s, took " + elapsedMs + " ms");
+            } finally {
+                server.cmd("set-hook", "-gu", "command-error");
+            }
+
+            assertEquals(userBefore, userPane.expand(userState), "the user's pane is untouched");
+            assertEquals(
+                    new ProgramExit.TimedOut(),
+                    other.awaitExit(Duration.ofMillis(200)),
+                    "the other program is still running");
+            assertTrue(
+                    server.sessions().stream().noneMatch(s -> s.name().startsWith("libtmux-program-")
+                            && !s.id().equals(other.pane().window().session().id())),
+                    "no extra program session left");
+            ProgramResult later = server.runProgram(sh("exit 3"), WAIT);
+            assertEquals(new ProgramExit.Exited(3), later.exit());
         }
     }
 
