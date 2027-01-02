@@ -1,11 +1,15 @@
 package io.github.libtmux;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libtmux.exception.DispatchException;
+import io.github.libtmux.exception.MalformedResponseException;
+import io.github.libtmux.exception.UnsupportedFeatureException;
 import io.github.libtmux.format.RowFormat;
 import io.github.libtmux.transport.CommandRequest;
 import io.github.libtmux.transport.CommandResult;
@@ -14,11 +18,16 @@ import io.github.libtmux.transport.TmuxTransport;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * What a pane wait promises about time, pinned where tmux's timing can be chosen.
@@ -123,6 +132,43 @@ final class PaneWaitTest {
             } finally {
                 Thread.interrupted();
             }
+        }
+    }
+
+    /**
+     * The interrupt can come while a read is under way, or while a wait asks what a failed read
+     * means. The transport reports it as the failure of what it was sending.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"the read", "the question after it"})
+    void anInterruptDuringAReadIsACancellationToo(String during) {
+        SlowTmux tmux = new SlowTmux() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                boolean reads = request.commands().toString().contains("capture-pane");
+                if (reads || asked) {
+                    if (!reads || during.equals("the read")) {
+                        Thread.currentThread().interrupt();
+                    }
+                    asked = true;
+                    throw new DispatchException.Failed(
+                            "interrupted while awaiting tmux", DispatchOutcome.UNKNOWN, null);
+                }
+                return super.execute(request);
+            }
+
+            private boolean asked;
+        };
+        try (Server server = tmux.server()) {
+            Pane pane = server.panes().get(0);
+
+            InterruptedException cancelled =
+                    assertThrows(InterruptedException.class, () -> pane.awaitText("listening", Duration.ofSeconds(5)));
+
+            assertInstanceOf(DispatchException.Failed.class, cancelled.getCause());
+            assertFalse(Thread.interrupted(), "the exception carries the interrupt");
+        } finally {
+            Thread.interrupted();
         }
     }
 
@@ -332,6 +378,279 @@ final class PaneWaitTest {
         }
     }
 
+    /**
+     * A pane can be dead with no exit status: tmux marks it dead when its terminal closes and records
+     * the status when it reaps the child, and some builds lose that. The wait says so once the status
+     * has had its moment to arrive, instead of holding the caller to the deadline.
+     */
+    @Test
+    void aDeadPaneWithNoExitStatusIsReportedAsMissingItAfterAMoment() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,1,,";
+
+            long started = System.nanoTime();
+            ProgramExit ended = program(server).awaitExit(Duration.ofSeconds(30));
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
+
+            assertEquals(new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING), ended);
+            assertTrue(took.compareTo(Duration.ofMillis(400)) > 0, "the status was given no time to arrive: " + took);
+            assertTrue(took.compareTo(Duration.ofSeconds(10)) < 0, "a missing status held the wait for " + took);
+        }
+    }
+
+    /** The program has ended, so a deadline that arrives first is not the program still running. */
+    @Test
+    void aDeadlineThatFindsThePaneDeadDoesNotReportARunningProgram() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,1,,";
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING),
+                    program(server).awaitExit(Duration.ofMillis(100)));
+        }
+    }
+
+    /** Nothing was read, so the answer is the deadline's and says nothing of the program, which ended. */
+    @Test
+    void aLookThatTmuxDoesNotAnswerInTimeIsATimeout() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            Program program = program(server);
+            tmux.programState = "%1,1,1,7,";
+            tmux.programStateTakes = Duration.ofSeconds(30);
+
+            assertEquals(new ProgramExit.TimedOut(), program.awaitExit(Duration.ZERO));
+
+            tmux.programStateTakes = Duration.ZERO;
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ZERO));
+        }
+    }
+
+    @Test
+    void anExitStatusRecordedJustAfterThePaneDiedIsReported() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,1,,";
+            tmux.programStateAfterReads(2, "%1,1,1,7,");
+
+            assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
+        }
+    }
+
+    /** The wait gives the terminal a moment to close, for the program's last rows, and then ends. */
+    @Test
+    void anExitIsReportedWhileSomethingElseHoldsTheTerminal() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,7,";
+            Program program = program(server);
+
+            long start = System.nanoTime();
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ofSeconds(30)));
+            long waited = System.nanoTime() - start;
+
+            assertTrue(waited >= Duration.ofMillis(400).toNanos(), "the terminal was given time to close");
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ZERO));
+            assertEquals(List.of(), tmux.jobs);
+        }
+    }
+
+    /** The library refuses every command to a tmux older than it supports, which can take the other's place. */
+    @Test
+    void aServerReplacedByOneThatIsTooOldIsGone() throws InterruptedException {
+        AtomicBoolean old = new AtomicBoolean();
+        SlowTmux tmux = new SlowTmux() {
+            @Override
+            public CommandResult execute(CommandRequest request) {
+                if (old.get()) {
+                    throw new UnsupportedFeatureException("this server runs 3.3");
+                }
+                return super.execute(request);
+            }
+        };
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,,";
+            Program program = program(server);
+            ProgramExit gone = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.SERVER_GONE);
+            old.set(true);
+
+            assertEquals(gone, program.awaitExit(Duration.ofSeconds(30)));
+            assertEquals(gone, program.terminate(Duration.ofSeconds(30)));
+            assertThrows(UnsupportedFeatureException.class, program::screen);
+            program.close();
+        }
+    }
+
+    /**
+     * tmux holds a pane open while the command it is piped to has output to read, and would drop that
+     * output with the pane. The program's exit is known by then, and a deadline still reports it.
+     */
+    @Test
+    void anExitWaitsForACommandThatThePaneIsPipedTo() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,pipe,1,7,";
+            Program program = program(server);
+
+            long start = System.nanoTime();
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ofSeconds(2)));
+            assertTrue(System.nanoTime() - start >= Duration.ofSeconds(2).toNanos(), "the command was given the time");
+
+            tmux.programReads.set(0);
+            tmux.programStateAfterReads(20, "%1,1,1,7,");
+            assertEquals(new ProgramExit.Exited(7), program.awaitExit(Duration.ofSeconds(30)));
+            assertTrue(tmux.programReads.get() > 20, "the wait ended with the pane");
+        }
+    }
+
+    /** An exit that tmux has told stays the program's when its pane goes, or is taken, just after. */
+    @ParameterizedTest
+    @ValueSource(strings = {",,0,,", "%1,0,0,,"})
+    void anExitThatWasReadOutlivesThePane(String afterwards) throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,7,";
+            tmux.programStateAfterReads(2, afterwards);
+
+            assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
+        }
+    }
+
+    /**
+     * tmux before 3.6 built with utempter can miss a program's exit, and then records its status only
+     * when another of its own children ends. The wait has it run one.
+     */
+    @Test
+    void anExitThatTmuxMissedIsCollectedByHavingItRunAChild() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        tmux.version = "3.4";
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,1,,";
+            tmux.programStateAfterAJob = "%1,1,1,7,";
+
+            assertEquals(new ProgramExit.Exited(7), program(server).awaitExit(Duration.ofSeconds(30)));
+            assertEquals(List.of(List.of("run-shell", "-b", "-t", "%1", "/bin/sh -c :")), tmux.jobs);
+        }
+    }
+
+    /**
+     * One child is enough for a program, however many waits find no status, and from 3.6 tmux looks
+     * again by itself.
+     */
+    @ParameterizedTest
+    @CsvSource({"3.3a, 1", "3.5, 1", "3.5a, 1", "3.6, 0", "3.6a, 0"})
+    void onlyATmuxThatCanMissAnExitRunsAChildAndOnlyOnceForAProgram(String version, int jobs)
+            throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        tmux.version = version;
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,1,,";
+            Program program = program(server);
+            ProgramExit missing = new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.STATUS_MISSING);
+
+            assertEquals(missing, program.awaitExit(Duration.ofMillis(200)));
+            assertEquals(missing, program.awaitExit(Duration.ZERO));
+            assertEquals(missing, program.awaitExit(Duration.ofMillis(200)));
+            assertEquals(jobs, tmux.jobs.size());
+        }
+    }
+
+    /**
+     * With a client attached, tmux reads an {@code if-shell} whose target pane is gone against that
+     * client's pane. So the test that guards the signal names the program's pane before its process:
+     * a pane that only holds a process of the same number is not the program's. tmux 3.8 names no
+     * process once the program has closed its terminal, so the command the pane was started with
+     * is tested as well.
+     */
+    @Test
+    void terminateSignalsOnlyBehindATestOfTheProgramsPaneAndProcess() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,1,1,,15";
+
+            assertEquals(new ProgramExit.Signalled("15"), program(server).terminate(Duration.ofSeconds(30)));
+
+            assertEquals(1, tmux.signals.size());
+            List<String> sent = tmux.signals.getFirst();
+            assertEquals(
+                    List.of(
+                            "if-shell",
+                            "-F",
+                            "-t",
+                            "%1",
+                            "#{?#{&&:#{==:#{pane_id},%1},#{&&:"
+                                    + "#{&&:#{m:/usr/bin/env -u libtmux-start-test -- *,#{pane_start_command}},"
+                                    + "#{&&:#{&&:#{==:#{pane_tty},/dev/pts/9},#{==:#{@libtmux-program-respawned},}},"
+                                    + "#{||:#{==:#{pane_pid},11},#{==:#{pane_pid},}}}},"
+                                    + "#{&&:#{==:#{pane_dead_status},},#{==:#{pane_dead_signal},}}}},1,0}"),
+                    sent.subList(0, 5));
+            // The double splits a command that is quoted twice, so the signal is looked for among its words.
+            String job = sent.subList(5, sent.size()).stream()
+                    .filter(word -> word.contains("kill"))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(job.contains("[ \"$p\" -eq #{pid} ] && kill -TERM 11;"), sent.toString());
+        }
+    }
+
+    /** The look that follows a refused signal can run out of time, and the refusal has told enough. */
+    @Test
+    void aSignalThatNoServerTakesTellsThatTheServerIsGone() throws InterruptedException {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            tmux.programState = "%1,0,1,,";
+            Program program = program(server);
+            tmux.programStateTakes = Duration.ofSeconds(30);
+            tmux.signalled = new CommandResult(1, List.of(), List.of("no server running on /tmp/tmux-1000/fixture"));
+
+            assertEquals(
+                    new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.SERVER_GONE),
+                    program.terminate(Duration.ofSeconds(30)));
+        }
+    }
+
+    /**
+     * The process is written into the formats tmux evaluates and into the {@code kill} it runs, so
+     * an answer that is not a number is refused before either is sent.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "11 ", "11; true", "#{pane_pid}", "-1"})
+    void aProcessThatIsNotANumberIsRefused(String pid) {
+        SlowTmux tmux = new SlowTmux();
+        try (Server server = tmux.server()) {
+            assertThrows(MalformedResponseException.class, () -> program(server, pid, "/dev/pts/9"));
+            assertTrue(tmux.signals.isEmpty());
+        }
+    }
+
+    /** So is the terminal's name, and one that tmux did not give would take every pane for another's. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "#{pane_tty}", "/dev/pts/9,", "/dev/pts/9}"})
+    void aTerminalWithoutAUsableNameIsRefused(String tty) {
+        try (Server server = new SlowTmux().server()) {
+            assertThrows(MalformedResponseException.class, () -> program(server, "11", tty));
+        }
+    }
+
+    /** The owner of a program that the fixture's first pane, {@code %1}, runs as process 11. */
+    private static Program program(Server server) {
+        return program(server, "11", "/dev/pts/9");
+    }
+
+    private static Program program(Server server, String pid, String tty) {
+        Pane pane = server.panes().get(0);
+        return new Program(
+                server,
+                pane,
+                "libtmux-start-test",
+                pid,
+                tty,
+                "24/latest/",
+                ProgramSpec.builder("true").build());
+    }
+
     // ------------------------------------------------------------------------------- fixtures
 
     /**
@@ -349,6 +668,22 @@ final class PaneWaitTest {
         private volatile @Nullable List<String> screen;
         private volatile int screenChangesAfter = Integer.MAX_VALUE;
         private volatile List<String> screenAfterwards = List.of();
+        private final AtomicInteger programReads = new AtomicInteger();
+        private volatile @Nullable String programState;
+        private volatile Duration programStateTakes = Duration.ZERO;
+        private volatile int programStateChangesAfter = Integer.MAX_VALUE;
+        private volatile String programStateAfterwards = "";
+        private volatile @Nullable String programStateAfterAJob;
+        private volatile String version = "3.6";
+        private final List<List<String>> jobs = new CopyOnWriteArrayList<>();
+        private final List<List<String>> signals = new CopyOnWriteArrayList<>();
+        private volatile CommandResult signalled = new CommandResult(0, List.of(), List.of());
+
+        /** What a program's pane answers once it has been asked this many times. */
+        void programStateAfterReads(int reads, String state) {
+            programStateChangesAfter = reads;
+            programStateAfterwards = state;
+        }
 
         /** What the pane shows once it has been read this many times, so output can arrive mid-wait. */
         void screenAfterReads(int reads, List<String> lines) {
@@ -381,19 +716,33 @@ final class PaneWaitTest {
                     if (argv.size() == 3 && argv.get(2).equals("#{pid}")) {
                         liveness.incrementAndGet();
                     }
-                    yield new CommandResult(0, List.of(row("4242", "3.6", "1790000000")), List.of());
+                    String program = programState;
+                    if (program != null && argv.getLast().contains("pane_dead_status")) {
+                        answerWithin(deadline, programStateTakes, "display-message");
+                        boolean changed = programReads.incrementAndGet() > programStateChangesAfter;
+                        yield new CommandResult(
+                                0, List.of((changed ? programStateAfterwards : program) + ",."), List.of());
+                    }
+                    yield new CommandResult(0, List.of(row("4242", version, "1790000000")), List.of());
+                }
+                case "if-shell" -> {
+                    signals.add(List.copyOf(argv));
+                    yield signalled;
+                }
+                case "run-shell" -> {
+                    jobs.add(List.copyOf(argv));
+                    String collected = programStateAfterAJob;
+                    if (collected != null) {
+                        programState = collected;
+                    }
+                    yield new CommandResult(0, List.of(), List.of());
                 }
                 default -> new CommandResult(0, rows(argv.get(0)), List.of());
             };
         }
 
         CommandResult capture(Duration deadline) {
-            if (captureTakes.compareTo(deadline) > 0) {
-                pause(deadline);
-                throw new DispatchException.TimedOut(
-                        "capture-pane outlived its deadline", DispatchOutcome.UNKNOWN, null);
-            }
-            pause(captureTakes);
+            answerWithin(deadline, captureTakes, "capture-pane");
             int read = reads.incrementAndGet();
             recordClock.addAndGet(Duration.ofSeconds(secondsPerRead).toNanos());
             List<String> scripted = screen;
@@ -404,6 +753,14 @@ final class PaneWaitTest {
             boolean arrived = now >= textFrom;
             String shown = arrived ? "server listening" : "booting";
             return new CommandResult(0, List.of(shown), List.of());
+        }
+
+        private static void answerWithin(Duration deadline, Duration takes, String command) {
+            if (takes.compareTo(deadline) > 0) {
+                pause(deadline);
+                throw new DispatchException.TimedOut(command + " outlived its deadline", DispatchOutcome.UNKNOWN, null);
+            }
+            pause(takes);
         }
 
         private static void pause(Duration duration) {

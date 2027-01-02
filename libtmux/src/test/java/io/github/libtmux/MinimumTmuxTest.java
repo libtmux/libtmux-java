@@ -48,6 +48,21 @@ final class MinimumTmuxTest {
         }
     }
 
+    /** A program needs nothing newer than the floor, so the floor's refusal is the only one it has. */
+    @ParameterizedTest
+    @ValueSource(strings = {"3.2a", "3.3", "next-3.3", "3.3-rc"})
+    void oldDaemonsRefuseAProgramBeforeItsSessionIsMade(String version) {
+        FakeTmux tmux = new FakeTmux(version);
+        ProgramSpec spec = ProgramSpec.builder("true").build();
+        try (Server server = Server.using(ServerConfig.builder().build(), tmux)) {
+            UnsupportedFeatureException refused =
+                    assertThrows(UnsupportedFeatureException.class, () -> server.startProgram(spec));
+            assertTrue(refused.belowFloor(), refused.getMessage());
+            assertThrows(UnsupportedFeatureException.class, () -> server.runProgram(spec, Duration.ofSeconds(1)));
+            assertEquals(0, tmux.effects.get());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"3.3a", "3.3b", "3.4", "3.7a", "3.8", "next-3.9"})
     void supportedDaemonWinsOverAnOlderClient(String version) {

@@ -14,6 +14,43 @@ changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`Server.runProgram` and `Server.startProgram` run a program in a session of
+  its own and report how it ended.** `ProgramSpec` takes an executable and its
+  arguments as an argument array that no shell reads, so a space, a `$`, an
+  empty argument, a trailing `;` and an executable with no arguments reach the
+  program as given. `ProgramExit` tells an exit status from a signal,
+  `ProgramScreen` holds the newest rows within a row and a byte bound,
+  `Program.terminate` sends `SIGTERM`, and closing the `Program` removes its
+  pane, and its session with it unless something else has put a window or a
+  pane there. A pane that something else respawned is left to it. Works on
+  every supported tmux, 3.3a included. The end of the output of a program
+  that exits right after writing can be missing from the screen, on every
+  supported tmux; the exit status and the signal are exact.
+  `ProgramScreen.truncated` is also true when tmux dropped rows at its
+  `history-limit`, when the history was cleared, while the program is on the
+  alternate screen, which hides rows of the normal one, and once a client has
+  attached or `resize-window` has sized the window, which can cut rows with no
+  trace.
+  This is the Java API only: the Kotlin, Scala and Clojure modules and the MCP
+  server do not offer it yet. Tested on Linux only; macOS is untested and
+  Windows/ConPTY is unsupported. (#172)
+
+### Fixed
+
+- **An interrupt during `Pane.awaitText`, `Pane.watchText` or `Pane.await`
+  always throws `InterruptedException`.** One that arrived while tmux was being
+  read threw `DispatchException.Failed` instead. (#379)
+- **Refused `startProgram` calls verify the placeholder before recording or
+  polling the pane.** A `command-error` hook printing this start's creation row
+  for a foreign pane (exit 1 or exit 0 via `run-shell 'true'`) no longer polls
+  or names that pane. (#379)
+- **`Program.awaitExit` ignores extra lines printed by a user's
+  `after-display-message` hook.** Previously a printing hook made `awaitExit`
+  reject the reply until the caller's deadline killed the client, which crashes
+  tmux 3.5 through 3.7c. (#379)
+
 ## 0.1.5 — 2026-12-22
 
 No entries for `libtmux`.

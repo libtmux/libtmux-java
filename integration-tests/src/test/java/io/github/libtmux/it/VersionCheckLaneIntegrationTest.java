@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.libtmux.ProgramSpec;
 import io.github.libtmux.Server;
 import io.github.libtmux.ServerConfig;
 import io.github.libtmux.ServerEndpoint;
@@ -88,6 +89,9 @@ final class VersionCheckLaneIntegrationTest {
                                 .add("set-option", "-g", "@sentinel", "changed")
                                 .run());
                 assertThrows(UnsupportedFeatureException.class, () -> server.newSession("intruder"));
+                assertThrows(
+                        UnsupportedFeatureException.class,
+                        () -> server.startProgram(ProgramSpec.builder("true").build()));
                 assertThrows(UnsupportedFeatureException.class, server::sessions);
                 assertThrows(
                         UnsupportedFeatureException.class,
@@ -96,6 +100,7 @@ final class VersionCheckLaneIntegrationTest {
             }
             assertEquals(List.of("kept"), raw(binary, socket, "show-options", "-gqv", "@sentinel"));
             assertEquals(List.of("keep"), raw(binary, socket, "show-buffer", "-b", "sentinel"));
+            assertEquals(1, raw(binary, socket, "list-panes", "-a").size(), "a refused call made a pane");
             assertEquals(List.of("sentinel"), raw(binary, socket, "list-sessions", "-F", "#{session_name}"));
         } finally {
             try {

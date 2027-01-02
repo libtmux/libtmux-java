@@ -138,6 +138,14 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@link #newSession}, {@link #killSession}, {@link #killServer}, {@link #lock}
  *
+ * <p><strong>Running a program.</strong> Run an executable and its arguments, which no shell reads,
+ * in a session made for it, and get back its exit status or signal and what it drew. One call runs
+ * it to its end and removes its pane; the other returns a {@link Program} to wait on, read, send
+ * input to and stop, which removes the pane when closed. The session goes with the pane, unless
+ * something else has put a window or a pane there.
+ *
+ * <p>{@link #runProgram}, {@link #startProgram}
+ *
  * <p><strong>Options, hooks, and environment.</strong> These return a handle on what tmux keeps for
  * the whole server: the options it keeps once per server, the session options every session inherits
  * unless it sets its own, the hooks every session inherits, and the environment every new process is
@@ -300,6 +308,99 @@ public final class Server implements AutoCloseable {
         SessionId id =
                 SessionLookup.named(this, name).orElseThrow(() -> new TargetGoneException("no session named " + name));
         run(List.of("kill-session", "-t", id.value()));
+    }
+
+    /**
+     * Starts a program in a new session that the returned handle owns.
+     *
+     * <p>The session is detached and holds one pane, which runs the program and nothing else. tmux
+     * keeps that pane when the program ends, so its exit status is there for a wait that starts
+     * late. Sessions, windows and clients already on the server are not touched.
+     *
+     * <p>A start fails where the option {@code destroy-unattached} is {@code on}, which has tmux
+     * remove every session that no client is attached to. So does a start or a read whose answer a
+     * user's hook spoils: one on {@code display-message}, {@code capture-pane} or a {@code list-}
+     * command that runs a job that fails or, from tmux 3.8, prints.
+     *
+     * <pre>{@code
+     * // Given: Server server
+     * try (Program program = server.startProgram(ProgramSpec.builder("cat").build())) {
+     *     program.pane().sendLine("hello");
+     *     ProgramExit exit = program.terminate(Duration.ofSeconds(5));
+     * }
+     * }</pre>
+     *
+     * @param spec the executable, its arguments, and where and how it runs
+     * @return the program's owner; close it to remove the program's pane, and its session with it
+     *     when nothing else is there
+     * @throws ServerUnavailableException if no daemon is running, since a program's session is not
+     *     what starts one
+     * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
+     *     session is made
+     * @throws LibTmuxException if tmux refuses to make the session or to start the program in it, or
+     *     this thread is interrupted, which stays set; what the start had made is removed again, or
+     *     named by a suppressed exception when tmux does not let it or a user's hook has made it
+     *     impossible to tell from a pane of the user's
+     * @since 0.1.6
+     */
+    @Operation(Kind.LIFECYCLE)
+    public Program startProgram(ProgramSpec spec) {
+        return Program.start(this, spec);
+    }
+
+    /**
+     * Runs a program to its end, and returns how it ended and what it drew.
+     *
+     * <p>As {@link #startProgram}, then a wait, a read of the screen, and {@link Program#close}. A
+     * program still running at the deadline is reported as {@link ProgramExit.TimedOut} with the
+     * screen it had drawn, and closing it hangs up its terminal. An interrupt closes it as well. A
+     * program that ignores {@code SIGHUP} runs on after that, with nothing left here to stop it: run
+     * one with {@link #startProgram}, whose {@link Program#terminate} sends {@code SIGTERM}.
+     *
+     * <p>The exit status and the signal are exact. The screen can lack the end of what the program
+     * wrote just before it exited, as {@link ProgramScreen} describes, so this example reads the
+     * answer from the exit status: {@code git diff --quiet} exits 1 when there are changes.
+     *
+     * <pre>{@code
+     * // Given: Server server
+     * ProgramSpec spec = ProgramSpec.builder("git").args("diff", "--quiet").build();
+     * ProgramResult result = server.runProgram(spec, Duration.ofSeconds(30));
+     * boolean changed = result.exit() instanceof ProgramExit.Exited exited && exited.status() == 1;
+     * }</pre>
+     *
+     * @param spec the executable, its arguments, and where and how it runs
+     * @param timeout how long to wait for the program to end
+     * @throws IllegalArgumentException if the timeout is negative; nothing is started
+     * @throws InterruptedException if this thread is interrupted while waiting
+     * @throws ServerUnavailableException if no daemon is running
+     * @throws UnsupportedFeatureException if the server is older than {@link TmuxVersion#MINIMUM}; no
+     *     session is made
+     * @throws LibTmuxException if tmux refuses to start the program, or to read or remove its pane
+     * @since 0.1.6
+     */
+    @Operation(Kind.WAIT)
+    public ProgramResult runProgram(ProgramSpec spec, Duration timeout) throws InterruptedException {
+        Objects.requireNonNull(spec, "spec");
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout is negative: " + timeout);
+        }
+        try (Program program = startProgram(spec)) {
+            ProgramExit exit = program.awaitExit(timeout);
+            ProgramScreen unread = new ProgramScreen(List.of(), false);
+            if (exit instanceof ProgramExit.Unavailable gone
+                    && gone.reason() != ProgramExit.Unavailable.Reason.STATUS_MISSING) {
+                return new ProgramResult(exit, unread);
+            }
+            try {
+                return new ProgramResult(exit, program.screen());
+            } catch (TargetGoneException replaced) {
+                // Something else took the pane after the program's end was read, which stays exact.
+                return new ProgramResult(exit, unread);
+            }
+        } catch (LibTmuxException failure) {
+            throw unlessInterrupted("a program", failure);
+        }
     }
 
     /**
@@ -716,7 +817,7 @@ public final class Server implements AutoCloseable {
             }
         } catch (DispatchException.TimedOut e) {
             if (Thread.interrupted()) {
-                throw cancelled(channel, e);
+                throw cancelled("channel " + channel, e);
             }
             if (reserveSignalCapacity && e.outcome() == DispatchOutcome.NOT_DISPATCHED) {
                 throw e;
@@ -725,7 +826,7 @@ public final class Server implements AutoCloseable {
             return isAlive() ? WakeReason.TIMED_OUT : WakeReason.SERVER_GONE;
         } catch (DispatchException e) {
             if (Thread.interrupted()) {
-                throw cancelled(channel, e);
+                throw cancelled("channel " + channel, e);
             }
             throw e;
         }
@@ -740,10 +841,22 @@ public final class Server implements AutoCloseable {
      * which of the two happened. Reported the way {@link Pane#awaitText} reports it, because a caller
      * cancelling one wait and cancelling the other is doing the same thing.
      */
-    private static InterruptedException cancelled(String channel, Throwable cause) {
-        InterruptedException interrupted = new InterruptedException("interrupted while waiting on channel " + channel);
+    private static InterruptedException cancelled(String what, Throwable cause) {
+        InterruptedException interrupted = new InterruptedException("interrupted while waiting on " + what);
         interrupted.initCause(cause);
         return interrupted;
+    }
+
+    /**
+     * That failure, unless it is how the transport reported an interrupt.
+     *
+     * @since 0.1.6
+     */
+    static LibTmuxException unlessInterrupted(String what, LibTmuxException failure) throws InterruptedException {
+        if (Thread.interrupted()) {
+            throw cancelled(what, failure);
+        }
+        return failure;
     }
 
     /** The server's key bindings: {@code prefix} when binding, every table when listing. */
@@ -1510,10 +1623,43 @@ public final class Server implements AutoCloseable {
                 input,
                 new TmuxFeatures.Intent(commands, false, namedBufferCleanup));
         if (!result.succeeded()) {
-            String verbs = commands.stream().map(List::getFirst).collect(Collectors.joining(" then "));
-            throw failed(verbs, result);
+            throw failedTogether(commands, result);
         }
         return result;
+    }
+
+    /**
+     * As {@link #runTogether}, for a caller that can tell from the answer whether the group ran.
+     *
+     * @since 0.1.6
+     */
+    CommandResult tryTogether(ServerSnapshot snapshot, List<List<String>> commands) {
+        return fence.guarded(
+                snapshot, CommandStrings.group(commands), "", new TmuxFeatures.Intent(commands, false, false));
+    }
+
+    /**
+     * As {@link #tryTogether(ServerSnapshot, List)}, while a condition is true of {@code target}, and
+     * {@code otherwise} in the group's place while it is not.
+     *
+     * @since 0.1.6
+     */
+    CommandResult tryTogether(
+            ServerSnapshot snapshot,
+            String target,
+            String condition,
+            List<List<String>> commands,
+            List<String> otherwise) {
+        return fence.guardedWhile(snapshot, target, condition, commands, otherwise);
+    }
+
+    /**
+     * The failure of a group, which names every command in it because tmux does not say which failed.
+     *
+     * @since 0.1.6
+     */
+    LibTmuxException failedTogether(List<List<String>> commands, CommandResult result) {
+        return failed(commands.stream().map(List::getFirst).collect(Collectors.joining(" then ")), result);
     }
 
     CommandResult runBreak(ServerSnapshot snapshot, List<List<String>> commands, TmuxVersion version, boolean named) {

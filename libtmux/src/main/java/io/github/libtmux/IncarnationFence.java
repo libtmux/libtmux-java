@@ -93,6 +93,42 @@ final class IncarnationFence {
         return result;
     }
 
+    /**
+     * Runs a group only while {@code condition} is true in the context of {@code target}, and
+     * {@code otherwise} in its place when it is not, or when tmux cut it short.
+     *
+     * @since 0.1.6
+     */
+    CommandResult guardedWhile(
+            ServerSnapshot snapshot,
+            String target,
+            String condition,
+            List<List<String>> commands,
+            List<String> otherwise) {
+        long pid = snapshot.serverPid()
+                .orElseThrow(() -> new IllegalStateException("a live handle has no server process identity"));
+        String stale = "libtmux-stale-handle-" + pid;
+        String same = incarnation(pid, snapshot.serverStartTime());
+        String refused =
+                CommandStrings.stringify(List.of("if-shell", "-F", same, CommandStrings.stringify(otherwise), stale));
+        CommandResult result = server.cmd(
+                List.of(
+                        "if-shell",
+                        "-F",
+                        "-t",
+                        target,
+                        "#{&&:" + same + "," + condition + "}",
+                        CommandStrings.group(commands),
+                        refused),
+                server.config().defaultTimeout(),
+                "",
+                TmuxFeatures.Intent.literal(commands));
+        if (!result.succeeded() && result.stderr().stream().anyMatch(line -> line.contains(stale))) {
+            throw new TargetGoneException("the tmux server this handle belonged to has ended");
+        }
+        return result;
+    }
+
     /** As {@link #guarded(ServerSnapshot, String, String)}, refused as well once the window has gone. */
     CommandResult run(ServerSnapshot snapshot, WindowContext expected, List<String> argv) {
         long pid = snapshot.serverPid()

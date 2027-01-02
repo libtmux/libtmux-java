@@ -196,6 +196,113 @@
       "name": "Clipboard query",
       "since": "3.6a",
       "summary": "Ask a client's terminal for its clipboard with refresh-client -l. On 3.3a the server exits when a client attached from xterm or tmux-256color receives it, and on 3.4 to 3.6 it exits when the client leaves before its terminal answers."
+    },
+    {
+      "apis": [
+        "ProgramSpec.builder",
+        "ProgramSpec.Builder.args",
+        "Server.startProgram",
+        "Server.runProgram"
+      ],
+      "commands": [
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        }
+      ],
+      "error": "UnsupportedFeatureException",
+      "handling": "refuse",
+      "id": "program-argv",
+      "name": "Start a program from literal arguments",
+      "since": "3.3a",
+      "summary": "Start a program in a pane from an executable and arguments that no shell reads, a lone executable and an argument ending in a semicolon included. Java core only; Kotlin, Scala, Clojure and MCP modules do not expose it yet."
+    },
+    {
+      "apis": [
+        "Server.startProgram",
+        "Server.runProgram",
+        "Program.awaitExit",
+        "Program.terminate",
+        "Program.screen",
+        "Program.close"
+      ],
+      "commands": [
+        {
+          "command": "new-session"
+        },
+        {
+          "command": "set-option",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "set-hook",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        },
+        {
+          "command": "pipe-pane",
+          "flags": [
+            "-O"
+          ]
+        },
+        {
+          "command": "display-message",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "show-options",
+          "flags": [
+            "-w"
+          ]
+        },
+        {
+          "command": "capture-pane",
+          "flags": [
+            "-S",
+            "-e"
+          ]
+        },
+        {
+          "command": "if-shell",
+          "flags": [
+            "-F"
+          ]
+        },
+        {
+          "command": "run-shell",
+          "flags": [
+            "-b"
+          ]
+        },
+        {
+          "command": "list-panes",
+          "flags": [
+            "-a"
+          ]
+        },
+        {
+          "command": "kill-pane"
+        }
+      ],
+      "error": "UnsupportedFeatureException",
+      "handling": "refuse",
+      "id": "program-owned",
+      "name": "Own a program to its end",
+      "since": "3.3a",
+      "summary": "Run a program in a session made for it, report its exit status or signal from the pane remain-on-exit keeps, return a bounded screen that can lack what the program wrote as it exited, end it on request, and remove its pane, and the session with it unless something else has a window or a pane there. Java core only; Kotlin, Scala, Clojure and MCP modules do not expose it yet."
     }
   ],
   "floor": {
@@ -303,6 +410,58 @@
         "3.7"
       ],
       "summary": "On 3.7, new-session, new-window, rename-session and rename-window reject a name that contains a colon or a period, so the library refuses it first."
+    },
+    {
+      "apis": [
+        "Server.startProgram",
+        "Server.runProgram"
+      ],
+      "commands": [
+        {
+          "command": "pipe-pane",
+          "flags": [
+            "-O"
+          ]
+        }
+      ],
+      "handling": "repair",
+      "id": "program-output-unread-at-exit",
+      "name": "A program's last output is not looked for",
+      "releases": [
+        "3.3a",
+        "3.4",
+        "3.5",
+        "3.5a",
+        "3.6",
+        "3.6a",
+        "3.6b"
+      ],
+      "summary": "Before 3.7, tmux looks for output it has not read from a program that has exited only when the pane is piped, so a program's pane is piped to cat >/dev/null. The end of the output can still be missing, on every release."
+    },
+    {
+      "apis": [
+        "Program.awaitExit",
+        "Program.terminate",
+        "Server.runProgram"
+      ],
+      "commands": [
+        {
+          "command": "run-shell",
+          "flags": [
+            "-b"
+          ]
+        }
+      ],
+      "handling": "repair",
+      "id": "program-exit-missed",
+      "name": "A program's exit can be missed",
+      "releases": [
+        "3.3a",
+        "3.4",
+        "3.5",
+        "3.5a"
+      ],
+      "summary": "Before 3.6, a tmux built with utempter can miss a program's exit and record its status only when another of its children ends, so the first wait that finds a program's pane dead with no status has tmux run one sh job, once for the program."
     }
   ]
 }
