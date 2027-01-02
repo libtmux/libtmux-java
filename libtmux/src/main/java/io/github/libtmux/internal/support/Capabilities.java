@@ -231,7 +231,8 @@ public final class Capabilities {
             "program-argv",
             "Start a program from literal arguments",
             "Start a program in a pane from an executable and arguments that no shell reads, a lone"
-                    + " executable and an argument ending in a semicolon included.",
+                    + " executable and an argument ending in a semicolon included. Java core only; Kotlin,"
+                    + " Scala, Clojure and MCP modules do not expose it yet.",
             new TmuxVersion(3, 3, "a"),
             List.of(),
             Handling.REFUSE,
@@ -250,7 +251,8 @@ public final class Capabilities {
             "Run a program in a session made for it, report its exit status or signal from the pane"
                     + " remain-on-exit keeps, return a bounded screen that can lack what the program"
                     + " wrote as it exited, end it on request, and remove its pane, and the session"
-                    + " with it unless something else has a window or a pane there.",
+                    + " with it unless something else has a window or a pane there. Java core only;"
+                    + " Kotlin, Scala, Clojure and MCP modules do not expose it yet.",
             new TmuxVersion(3, 3, "a"),
             List.of(),
             Handling.REFUSE,
@@ -269,7 +271,8 @@ public final class Capabilities {
                     new Command("respawn-pane", List.of("k")),
                     new Command("pipe-pane", List.of("O")),
                     new Command("display-message", List.of("p")),
-                    new Command("capture-pane", List.of("S")),
+                    new Command("show-options", List.of("w")),
+                    new Command("capture-pane", List.of("S", "e")),
                     new Command("if-shell", List.of("F")),
                     new Command("run-shell", List.of("b")),
                     new Command("list-panes", List.of("a")),

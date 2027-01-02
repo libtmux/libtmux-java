@@ -12,6 +12,24 @@ import java.util.OptionalInt;
  * signal are different answers: a program that calls {@code exit 143} is {@link Exited}, and one
  * ended by {@code SIGTERM} is {@link Signalled}, where a shell would report 143 for both.
  *
+ * <table>
+ *   <caption>Outcomes, meanings, and next steps</caption>
+ *   <thead>
+ *     <tr><th>Outcome</th><th>Meaning</th><th>Next step</th></tr>
+ *   </thead>
+ *   <tbody>
+ *     <tr><td>{@code Exited(0)}</td><td>Program exited normally</td><td>Done</td></tr>
+ *     <tr><td>{@code Exited(125/126/127)}</td><td>Program status, or wrapper shell could not enter directory, exec, or find executable</td><td>Check stderr/screen, directory, and {@code PATH}</td></tr>
+ *     <tr><td>{@code Exited(other)}</td><td>Program returned a nonzero exit status</td><td>Handle program failure</td></tr>
+ *     <tr><td>{@code Signalled(sig)}</td><td>A signal ended the program</td><td>Inspect {@code number()} or raw {@code signal()}</td></tr>
+ *     <tr><td>{@code TimedOut}</td><td>Wait deadline passed first</td><td>Wait again, call {@link Program#terminate}, or close</td></tr>
+ *     <tr><td>{@code Unavailable(SERVER_GONE)}</td><td>Server exited or another server answers at its socket</td><td>Restart or reconnect; do not reuse handle</td></tr>
+ *     <tr><td>{@code Unavailable(PANE_GONE)}</td><td>Pane was closed externally or by {@link Program#close}</td><td>Stop waiting; no exit status remains</td></tr>
+ *     <tr><td>{@code Unavailable(PROCESS_REPLACED)}</td><td>Another process took the pane (sticky for this handle)</td><td>Stop using this handle; {@code close()} leaves their pane alone</td></tr>
+ *     <tr><td>{@code Unavailable(STATUS_MISSING)}</td><td>Pane is dead with no status yet (or closed its terminal on &lt;3.7)</td><td>Wait again or inspect screen</td></tr>
+ *   </tbody>
+ * </table>
+ *
  * @since 0.1.6
  */
 public sealed interface ProgramExit {

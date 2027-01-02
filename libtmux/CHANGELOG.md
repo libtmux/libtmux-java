@@ -34,13 +34,22 @@ changelog](../CHANGELOG.md).
   attached or `resize-window` has sized the window, which can cut rows with no
   trace.
   This is the Java API only: the Kotlin, Scala and Clojure modules and the MCP
-  server do not offer it yet. (#172)
+  server do not offer it yet. Tested on Linux only; macOS is untested and
+  Windows/ConPTY is unsupported. (#172)
 
 ### Fixed
 
 - **An interrupt during `Pane.awaitText`, `Pane.watchText` or `Pane.await`
   always throws `InterruptedException`.** One that arrived while tmux was being
   read threw `DispatchException.Failed` instead. (#379)
+- **Refused `startProgram` calls verify the placeholder before recording or
+  polling the pane.** A `command-error` hook printing this start's creation row
+  for a foreign pane (exit 1 or exit 0 via `run-shell 'true'`) no longer polls
+  or names that pane. (#379)
+- **`Program.awaitExit` ignores extra lines printed by a user's
+  `after-display-message` hook.** Previously a printing hook made `awaitExit`
+  reject the reply until the caller's deadline killed the client, which crashes
+  tmux 3.5 through 3.7c. (#379)
 
 ## 0.1.5 — 2026-12-22
 

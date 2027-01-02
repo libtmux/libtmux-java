@@ -55,13 +55,21 @@ import org.jspecify.annotations.Nullable;
  * still runs or has ended, {@link #screen} refuses, and {@link #close} leaves the pane to it. Once
  * one of them has found that out, they all keep to it.
  *
- * <p>On tmux 3.8 and later one respawn can be missed: one that names no command, so that the program
- * is run a second time, once that run has ended too. It is missed when a user's hook did it, such as
- * a {@code pane-died} hook that says {@code respawn-pane}, or while a hook holds tmux's queue, and
- * then only if tmux gave the second run a terminal of the same name. The exit, the rows and the pane
- * that {@link #close} removes are then those of the second run
- * (<a href="https://github.com/libtmux/libtmux-java/issues/385">issue 385</a>). On 3.8 itself a respawn
- * that empties the pane is missed in the same two cases.
+ * <p>On tmux 3.8 and later, if a user's hook (such as a {@code pane-died} hook running
+ * {@code respawn-pane} with no command) runs the program a second time and that run ends on a
+ * reused terminal name before a look sees it running, the second run's exit and rows can be
+ * reported and its pane removed
+ * (<a href="https://github.com/libtmux/libtmux-java/issues/385">issue 385</a>). On 3.8 itself (not
+ * 3.8b), a respawn that empties the pane can be missed in the same cases.
+ *
+ * <p>Defaults: 2,000 screen rows, 1 MiB UTF-8 bytes, tmux's default terminal size, 50 ms poll
+ * interval, 500 ms end grace, 5 s mark wait, and at least 10 s per cleanup step. The server host
+ * needs {@code /usr/bin/env} and {@code /bin/sh}; see {@link ProgramSpec} for inherited
+ * environment details. Tested on Linux only; macOS is untested (no CI job runs {@code Program}
+ * there) and Windows/ConPTY is unsupported. On tmux 3.5 through 3.7c, stopping any client while a
+ * user's printing or failing {@code run-shell} hook runs can end the tmux server; this library
+ * never stops a client on an internal timeout, so only a caller-supplied deadline, cancellation,
+ * or process exit can trigger it.
  *
  * @since 0.1.6
  */

@@ -341,6 +341,50 @@ writes them to a file, or stays until they have been read:
 [`Server.startProgram`][server-startprogram] returns a [`Program`][program] to
 wait on, read, send input to and stop while it runs.
 
+This API is in the Java core (`libtmux`) only. The Kotlin, Scala, Clojure and
+MCP modules do not expose it yet (tracked in
+[#172](https://github.com/libtmux/libtmux-java/issues/172)). Defaults are
+2,000 screen rows, 1 MiB UTF-8 bytes, tmux's default size, a 50 ms poll, a
+500 ms end grace, and at least 10 s per cleanup step. The tmux server host
+needs `/usr/bin/env` and `/bin/sh`; `Program` is tested on Linux only (macOS
+is untested; Windows/ConPTY is unsupported).
+
+```java
+import io.github.libtmux.ProgramExit;
+import io.github.libtmux.ProgramResult;
+import io.github.libtmux.ProgramSpec;
+import java.nio.file.Path;
+import java.time.Duration;
+
+// Given: Server server
+ProgramSpec spec = ProgramSpec.builder("env")
+        .in(Path.of("/"))
+        .env("MODE", "check")
+        .args("sh", "-c", "test \"$MODE\" = check")
+        .build();
+ProgramResult result = server.runProgram(spec, Duration.ofSeconds(30));
+
+String outcome = switch (result.exit()) {
+    case ProgramExit.Exited exited -> "exit " + exited.status();
+    case ProgramExit.Signalled signalled -> "signal " + signalled.signal();
+    case ProgramExit.TimedOut ignored -> "timed out";
+    case ProgramExit.Unavailable why -> "unavailable: " + why.reason();
+};
+outcome;                       // → exit 0
+```
+
+| Outcome | Meaning | Next step |
+| --- | --- | --- |
+| `Exited(0)` | Program exited normally | Done |
+| `Exited(125/126/127)` | Program status, or wrapper could not enter directory, exec, or find executable | Check screen, directory, and `PATH` |
+| `Exited(other)` | Nonzero program exit | Handle failure |
+| `Signalled(sig)` | Ended by a signal | Inspect `number()` or `signal()` |
+| `TimedOut` | Wait deadline passed first | Wait again, call `terminate`, or close |
+| `Unavailable(SERVER_GONE)` | Server gone or replaced | Reconnect; discard handle |
+| `Unavailable(PANE_GONE)` | Pane closed externally or via `close()` | Stop waiting |
+| `Unavailable(PROCESS_REPLACED)` | Another process took the pane (sticky) | Stop using handle; `close()` leaves it |
+| `Unavailable(STATUS_MISSING)` | Dead pane with no status yet (or closed tty on <3.7) | Wait again or inspect screen |
+
 ### [`io.github.libtmux.query`](https://github.com/libtmux/libtmux-java/tree/master/libtmux/src/main/java/io/github/libtmux/query): filters that run and print
 
 [`FilterExpr`][filterexpr] is a `Predicate` and also a value that prints itself,
