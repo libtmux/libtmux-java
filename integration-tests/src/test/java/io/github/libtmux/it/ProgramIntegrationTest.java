@@ -519,6 +519,7 @@ final class ProgramIntegrationTest {
     @ValueSource(strings = {"user:exit1", "user:exit0", "program:exit1", "program:exit0"})
     void aRefusedStartBesideACommandErrorHookNamesAndTouchesNoForeignPane(String variant, Server server)
             throws Exception {
+        assumeTrue(server.version().atLeast(new TmuxVersion(3, 5, "")), "command-error is new in 3.5");
         Session users = server.newSession(session -> session.named("keep").running("sleep", "600"));
         Pane userPane = users.activePane().orElseThrow();
         String userState = "#{pane_pid} #{pane_dead} #{remain-on-exit} #{pane_start_command}";
