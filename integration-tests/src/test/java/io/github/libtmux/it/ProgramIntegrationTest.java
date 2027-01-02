@@ -1191,6 +1191,47 @@ final class ProgramIntegrationTest {
     }
 
     /**
+     * A user's {@code after-display-message} hook that prints or fails after a delay must not make
+     * {@link Program#awaitExit} reject the reply and spin until the caller's deadline (which would
+     * kill the waiting client and crash tmux 3.5 to 3.7c when the job prints or fails).
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "false, run-shell 'sleep 0.5; echo saved'",
+        "false, run-shell 'sleep 0.5; exit 1'",
+        "true, run-shell 'sleep 0.5; echo saved'",
+        "true, run-shell 'sleep 0.5; exit 1'"
+    })
+    void aHookThatPrintsOrFailsAfterDisplayMessageDoesNotBreakWait(boolean gone, String hook, Server server)
+            throws Exception {
+        server.newSession(session -> session.named("keep").running("sleep", "600"));
+        try (Program program = server.startProgram(sh("exit 7"))) {
+            String id = program.pane().id().value();
+            assertTrue(Await.until(() -> server.cmd("display-message", "-p", "-t", id, "#{pane_dead_status}")
+                    .stdout()
+                    .equals(List.of("7"))));
+            if (gone) {
+                assertTrue(server.cmd("kill-pane", "-t", id).succeeded());
+            }
+            assertTrue(server.cmd("set-hook", "-g", "after-display-message", hook).succeeded());
+            try {
+                long started = System.nanoTime();
+                ProgramExit exit = program.awaitExit(Duration.ofSeconds(15));
+                long elapsedMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
+
+                ProgramExit expected = gone
+                        ? new ProgramExit.Unavailable(ProgramExit.Unavailable.Reason.PANE_GONE)
+                        : new ProgramExit.Exited(7);
+                assertEquals(expected, exit);
+                assertTrue(elapsedMs < 8_000, "awaitExit spun instead of reading the reply: " + elapsedMs + " ms");
+            } finally {
+                server.cmd("set-hook", "-gu", "after-display-message");
+            }
+        }
+        assertTrue(server.hasSession("keep"), "the tmux server and user session survived");
+    }
+
+    /**
      * The command that prints the program's process runs a user's hook as well, whose job then sets
      * the exit status of the whole start. The program runs, and the start says so. The hook is set
      * for that step alone, because every read of a server needs the same command.

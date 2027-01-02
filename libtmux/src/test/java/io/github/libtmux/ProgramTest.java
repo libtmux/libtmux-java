@@ -71,6 +71,20 @@ final class ProgramTest {
         assertThrows(MalformedResponseException.class, () -> Program.exitOf(PANE, "%3,1,1,seven,,."));
     }
 
+    /** A user's after-display-message hook can print lines around tmux's own reply. */
+    @Test
+    void stateLineIgnoresHookOutputAndRejectsAmbiguousRows() {
+        assertEquals("%3,1,1,7,,.", Program.stateLine(PANE, List.of("%3,1,1,7,,.", "saved")));
+        assertEquals("%3,1,1,7,,.", Program.stateLine(PANE, List.of("saved", "%3,1,1,7,,.")));
+        assertEquals(",0,0,,,.", Program.stateLine(PANE, List.of(",0,0,,,.", "saved")));
+        assertEquals(",0,0,,,.", Program.stateLine(PANE, List.of(",noise,.", ",0,0,,,.")));
+        assertEquals("%3,1,1,7,,.", Program.stateLine(PANE, List.of("%0,1,1,0,,.", "%3,1,1,7,,.")));
+        assertNull(Program.stateLine(PANE, List.of("%0,1,1,0,,.", "saved")));
+        assertNull(Program.stateLine(PANE, List.of("%3,1,1,7,")));
+        assertNull(Program.stateLine(PANE, List.of("%3,1,1,7,,.", "%3,0,1,,,.")));
+        assertNull(Program.stateLine(PANE, List.of()));
+    }
+
     /** tmux prints the number on Linux and the name where the platform lists names, in either case. */
     @ParameterizedTest
     @CsvSource({"15,15", "TERM,15", "term,15", "SIGTERM,15", "9,9", "KILL,9", "HUP,1", "2,2", "31,31"})

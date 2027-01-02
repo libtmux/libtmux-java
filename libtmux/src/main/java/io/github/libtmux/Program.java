@@ -467,13 +467,29 @@ public final class Program implements AutoCloseable {
                             seen.set(knownOr(seen.get(), Reason.PROCESS_REPLACED));
                             return true;
                         }
-                        String answer;
+                        CommandResult sent;
                         try {
-                            answer = again(() -> bounded.expand(state));
+                            sent = again(() -> bounded.server()
+                                    .cmd(
+                                            bounded.snapshot(),
+                                            List.of(
+                                                    "display-message",
+                                                    "-p",
+                                                    "-t",
+                                                    bounded.id().value(),
+                                                    "--",
+                                                    state)));
                         } catch (TargetGoneException | UnsupportedFeatureException another) {
                             // A pane that is gone does not fail here, so another server has answered.
                             seen.set(knownOr(seen.get(), Reason.SERVER_GONE));
                             return true;
+                        }
+                        String answer = stateLine(pane.id(), sent.stdout());
+                        if (answer == null) {
+                            if (!sent.succeeded() && sent.stdout().isEmpty()) {
+                                throw bounded.server().failed("display-message", sent);
+                            }
+                            return false;
                         }
                         ProgramExit exit = exitOf(pane.id(), answer);
                         if (exit == null) {
@@ -539,6 +555,22 @@ public final class Program implements AutoCloseable {
                     bounded.snapshot(),
                     List.of("run-shell", "-b", "-t", bounded.id().value(), "/bin/sh -c :"));
         }
+    }
+
+    /**
+     * Picks the single complete state row for {@code pane} (or the empty-id row tmux prints for a
+     * pane that is gone), ignoring lines a user's {@code after-display-message} hook printed.
+     *
+     * @return the row, or null when none or two distinct rows match
+     */
+    static @Nullable String stateLine(PaneId pane, List<String> lines) {
+        List<String> matching = lines.stream()
+                .filter(line -> whole(line)
+                        && (line.startsWith(pane.value() + ",") || line.startsWith(","))
+                        && line.substring(0, line.length() - 2).split(",", -1).length == 5)
+                .distinct()
+                .toList();
+        return matching.size() == 1 ? matching.getFirst() : null;
     }
 
     /**
