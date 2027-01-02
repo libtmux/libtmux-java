@@ -525,9 +525,8 @@ final class ProgramIntegrationTest {
         String userBefore = userPane.expand(userState);
 
         try (Program other = server.startProgram(sh("echo OTHER; exec sleep 600"))) {
-            String target = variant.startsWith("user:")
-                    ? "keep:"
-                    : other.pane().id().value();
+            String target =
+                    variant.startsWith("user:") ? "keep:" : other.pane().id().value();
             String suffix = variant.endsWith("exit0") ? " ; run-shell 'true'" : "";
             String hook = "display-message -p -t " + target + " '#{E:hook_flag_F}'" + suffix;
             String foreignId = variant.startsWith("user:")
@@ -556,7 +555,8 @@ final class ProgramIntegrationTest {
                             "cleanup must not name foreign pane " + foreignId + ": " + suppressed.getMessage());
                 }
                 assertEquals(0, refused.getSuppressed().length, "no failed cleanup on a refused start");
-                assertTrue(elapsedMs < 3_000, "must not poll the foreign pane's mark for 5 s, took " + elapsedMs + " ms");
+                assertTrue(
+                        elapsedMs < 3_000, "must not poll the foreign pane's mark for 5 s, took " + elapsedMs + " ms");
             } finally {
                 server.cmd("set-hook", "-gu", "command-error");
             }
@@ -567,8 +567,12 @@ final class ProgramIntegrationTest {
                     other.awaitExit(Duration.ofMillis(200)),
                     "the other program is still running");
             assertTrue(
-                    server.sessions().stream().noneMatch(s -> s.name().startsWith("libtmux-program-")
-                            && !s.id().equals(other.pane().window().session().id())),
+                    server.sessions().stream()
+                            .noneMatch(s -> s.name().startsWith("libtmux-program-")
+                                    && !s.id().equals(other.pane()
+                                            .window()
+                                            .session()
+                                            .id())),
                     "no extra program session left");
             ProgramResult later = server.runProgram(sh("exit 3"), WAIT);
             assertEquals(new ProgramExit.Exited(3), later.exit());
@@ -1213,7 +1217,8 @@ final class ProgramIntegrationTest {
             if (gone) {
                 assertTrue(server.cmd("kill-pane", "-t", id).succeeded());
             }
-            assertTrue(server.cmd("set-hook", "-g", "after-display-message", hook).succeeded());
+            assertTrue(
+                    server.cmd("set-hook", "-g", "after-display-message", hook).succeeded());
             try {
                 long started = System.nanoTime();
                 ProgramExit exit = program.awaitExit(Duration.ofSeconds(15));
