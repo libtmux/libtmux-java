@@ -1498,6 +1498,45 @@ final class ProgramIntegrationTest {
                 shown(server, fiftyLines().screenBytes(6).build()));
     }
 
+    /** Every terminal and Unicode row documented on {@link ProgramScreen}, verified on real tmux. */
+    @Test
+    void screenReadsUnicodeAndTerminalSequencesAsDocumented(Server server) {
+        String script = "printf 'cjk:\\346\\227\\245\\346\\234\\254\\350\\252\\236\\n'"
+                + "; printf 'comb:e\\314\\201\\n'"
+                + "; printf 'sgr:\\033[31mred\\033[0m\\n'"
+                + "; printf 'bad:\\377end\\n'"
+                + "; printf 'older\\rnew\\n'"
+                + "; printf 'osc:\\033]2;title\\007ok\\n'"
+                + "; printf 'dcs:\\033P1;2\\033\\\\ok\\n'"
+                + "; printf 'emo:\\360\\237\\230\\200\\n'"
+                + "; printf 'done\\n'"
+                + "; exec cat";
+        try (Program program = server.startProgram(sh(script))) {
+            assertTrue(Await.until(() -> program.screen().rows().contains("done")), "all rows arrived");
+            String expectedBad = server.version().atLeast(new TmuxVersion(3, 6, "")) ? "bad:\uFFFDend" : "bad:end";
+            List<String> expected = List.of(
+                    "cjk:\u65e5\u672c\u8a9e",
+                    "comb:e\u0301",
+                    "sgr:red",
+                    expectedBad,
+                    "newer",
+                    "osc:ok",
+                    "dcs:ok",
+                    "emo:\ud83d\ude00",
+                    "done");
+            assertEquals(new ProgramScreen(expected, false), program.screen());
+        }
+        // Real-tmux UTF-8 whole-row byte bound: "雪雪\n" is 7 UTF-8 bytes, so 6 drops it whole.
+        ProgramSpec narrow = ProgramSpec.builder("/bin/sh")
+                .args("-c", "printf '\\351\\233\\252\\351\\233\\252\\n'; exec cat")
+                .screenBytes(6)
+                .build();
+        try (Program program = server.startProgram(narrow)) {
+            assertTrue(Await.until(() -> program.screen().truncated()), "row exceeded 6 UTF-8 bytes");
+            assertEquals(new ProgramScreen(List.of(), true), program.screen());
+        }
+    }
+
     /** The program stays until a second reader has seen its line on a screen, and only then exits. */
     @Test
     void aRunReturnsTheScreenAsItWasWhenTheProgramEnded(Server server) throws Exception {

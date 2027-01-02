@@ -214,7 +214,7 @@ not catch all of it. On 3.8, a pane kept by `remain-on-exit` whose program ran
 `seq 1 3000` and exited was dead, held its exit status and ended before line
 3000 in 15 of 600 runs, at lines from 1 to 2906. A program that printed `done`
 and exited showed nothing in 1 of 1000. A capture half a second later showed
-the same rows each time it was tried, so the output was gone and not late.
+the same rows each time it was tried, so the output was gone.
 
 Before 3.7 the check is weaker: 3.3a through 3.6b look for waiting bytes only
 when the pane is piped
@@ -303,9 +303,29 @@ not show it where the user's default is `manual` too, so it is read with
 
 Some ways to another height and back leave none of these signs. The same rows
 went, and `truncated` was false, on 3.3a, 3.7c and 3.8b after a split that was
-closed again, and after a client of a second session that the window was linked
-into for a while. So it was after `resize-window` and back with `window-size`
-unset again.
+closed again, a `swap-pane` with a shorter pane and back, and a client of a
+second session that the window was linked into for a while. So it was after
+`resize-window` and back with `window-size` unset again, after
+`resize-pane -T`, and after `send-keys -R` with `scroll-on-clear` off.
+
+## Terminal bytes, colours and invalid UTF-8
+
+`Program.screen` captures without `-e`, so SGR colours and text attributes are
+dropped. On 3.3a through 3.5a, tmux drops an invalid UTF-8 byte written to a
+pane (`bad:end` for `bad:\377end`). From 3.6 onward, `input_stop_utf8` writes
+`U+FFFD` (`\357\277\275`) instead
+([`input.c` at 3.6](https://github.com/tmux/tmux/blob/3.6/input.c#L777-L789),
+[`input.c` at 3.8](https://github.com/tmux/tmux/blob/3.8/input.c#L781-L793)).
+The transport escapes any remaining malformed byte on tmux stdout as `\xNN`.
+
+Arguments and environment values passed to `ProgramSpec` can appear in tmux's
+message log (`tmux show-messages`) after the pane is gone.
+
+On tmux 3.5 through 3.7c, stopping any tmux client while a user's printing or
+failing `run-shell` hook runs can end the tmux server; this applies to every
+command, not only to one hook. The library never stops a client on an internal
+timeout, so only a caller-supplied deadline, cancellation, or process exit can
+trigger this.
 
 A program that switches to the alternate screen hides the rows that were on
 the normal one. tmux puts them aside
@@ -550,8 +570,7 @@ and prints every field empty, and `capture-pane`, `kill-pane` and
 `Program.terminate` therefore tests `#{pane_id}` against the program's pane
 before it tests the process, and sends the signal to the process number it
 recorded at the start, never to `#{pane_pid}`. A read of the program's end
-compares `#{pane_id}` too, so empty fields are a pane that is gone and neither
-a running program nor an exit status.
+compares `#{pane_id}` too, so empty fields mean a pane that is gone.
 
 The job that sends the signal first reads the process's parent, which has to be
 the tmux server. On 3.8 a respawn whose `fork` failed, or `respawn-pane -k -E`

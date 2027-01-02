@@ -34,6 +34,12 @@ import org.jspecify.annotations.Nullable;
  * copied, and {@code PATH}, which tmux takes from the command that starts the program. A variable set
  * here comes before all of these.
  *
+ * <p>Because the executable, arguments, directory and environment names and values are Java
+ * {@link String}s, they carry UTF-8 text (NUL and unpaired surrogates are rejected); arbitrary
+ * non-UTF-8 byte sequences cannot be passed. Arguments and environment values can be read from
+ * the tmux client's command line, {@code pane_start_command}, and tmux's message log
+ * ({@code tmux show-messages}) even after the pane is gone.
+ *
  * <p>{@code /bin/sh} can leave out a variable whose name no shell allows, such as
  * {@code spring.profiles.active}. One that is set here arrives all the same, unless the executable's
  * path holds {@code =}. Where {@code /bin/sh} is bash, a warning of its own, such as one about a locale

@@ -9,7 +9,14 @@ import kotlin.annotations.jvm.ReadOnly;
  *
  * <p>These are terminal rows, not a byte stream: standard output and standard error share them, a
  * line longer than the terminal is wide is several rows, and a program that redraws leaves only what
- * it drew last.
+ * it drew last. Captures omit tmux's {@code -e} flag, so SGR colours and text attributes are
+ * dropped; OSC and DCS sequences are consumed by the terminal and do not appear in the rows; a bare
+ * CR moves the cursor back to column 0 and overwrites earlier characters. Wide CJK characters,
+ * combining marks and supplementary-plane code points are preserved as UTF-8. An invalid UTF-8 byte
+ * written to the terminal is dropped by tmux on 3.3a through 3.5a and replaced with {@code U+FFFD}
+ * from 3.6 onward; any raw malformed byte that still appears on tmux stdout is escaped as
+ * {@code \xNN} by the transport. Whole rows are kept when applying byte bounds, so a multi-byte
+ * scalar is never split.
  *
  * <p>The end of a program's output can be missing when the program exits right after writing it,
  * on every supported tmux. tmux closes the terminal when it learns of the exit, and can learn of it
@@ -26,8 +33,9 @@ import kotlin.annotations.jvm.ReadOnly;
  *     rows missing or not, once a client has attached to the program's session or
  *     {@code resize-window} has sized its window, and while the pane has another height than at the
  *     start, is in another window, or shares its window with another session. A height that changed in
- *     another way and changed back goes unnoticed, such as by a split that was closed again, or by a
- *     client of another session that had the window for a while
+ *     another way and changed back goes unnoticed (such as a closed split, a {@code swap-pane} with a
+ *     shorter pane and back, {@code resize-pane -T}, or a client of another session that had the
+ *     window for a while), as does {@code send-keys -R} with {@code scroll-on-clear} off
  * @since 0.1.6
  */
 public record ProgramScreen(@ReadOnly List<String> rows, boolean truncated) {
